@@ -25,6 +25,8 @@ import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.extractor.DefaultExtractorsFactory;
+import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory;
 import androidx.media3.ui.AspectRatioFrameLayout;
 import androidx.media3.ui.PlayerView;
 import androidx.media3.ui.SubtitleView;
@@ -98,6 +100,7 @@ public class NativePlayerPlugin extends Plugin {
         }
         double start = call.getDouble("startSeconds", 0d);
         String subtitle = call.getString("subtitleUrl", "");
+        String mimeType = call.getString("mimeType", "");
         JSObject headers = call.getObject("headers", new JSObject());
         Activity activity = getActivity();
         if (activity == null) {
@@ -120,12 +123,16 @@ public class NativePlayerPlugin extends Plugin {
                 http.setUserAgent("Mirufin");
                 http.setDefaultRequestProperties(headerMap);
                 DefaultDataSource.Factory data = new DefaultDataSource.Factory(activity, http);
+                DefaultExtractorsFactory extractors = new DefaultExtractorsFactory()
+                    .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES);
+                DefaultMediaSourceFactory mediaSources = new DefaultMediaSourceFactory(data)
+                    .setExtractorsFactory(extractors);
                 DefaultRenderersFactory renderers = new DefaultRenderersFactory(activity);
                 renderers.setEnableDecoderFallback(true);
                 renderers.setMediaCodecSelector(safeDecoders());
                 ExoPlayer exo = new ExoPlayer.Builder(activity)
                     .setRenderersFactory(renderers)
-                    .setMediaSourceFactory(new DefaultMediaSourceFactory(data))
+                    .setMediaSourceFactory(mediaSources)
                     .build();
                 player = exo;
                 exo.setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF);
@@ -136,6 +143,19 @@ public class NativePlayerPlugin extends Plugin {
                     /* Playback continues if the device refuses a wake lock. */
                 }
                 MediaItem.Builder item = new MediaItem.Builder().setUri(url);
+                String lower = url.toLowerCase(Locale.US);
+                String mime = mimeType == null ? "" : mimeType.trim();
+                if (!mime.isEmpty()) {
+                    item.setMimeType(mime);
+                } else if (lower.contains(".m3u8")) {
+                    item.setMimeType(MimeTypes.APPLICATION_M3U8);
+                } else if (lower.contains(".ts") || lower.contains("mpegts")) {
+                    item.setMimeType(MimeTypes.VIDEO_MP2T);
+                } else if (lower.contains(".mp4") || lower.contains(".m4v")) {
+                    item.setMimeType(MimeTypes.VIDEO_MP4);
+                } else if (lower.contains(".mkv")) {
+                    item.setMimeType(MimeTypes.VIDEO_MATROSKA);
+                }
                 if (subtitle != null && !subtitle.isEmpty()) item.setSubtitleConfigurations(sidecar(subtitle));
                 exo.setMediaItem(item.build(), Math.max(0L, (long) (start * 1000)));
                 exo.addListener(listener);
@@ -383,6 +403,7 @@ public class NativePlayerPlugin extends Plugin {
             data.put("paused", PlayerState.paused(hasPlayer, hasPlayer && player.getPlayWhenReady()));
             data.put("buffering", PlayerState.buffering(hasPlayer, state));
             data.put("ended", PlayerState.ended(hasPlayer, state));
+            data.put("rendered", revealed);
             if (error != null) data.put("error", error);
             notifyListeners("state", data);
         } catch (RuntimeException failure) {
@@ -420,6 +441,7 @@ public class NativePlayerPlugin extends Plugin {
     private void applyReveal() {
         WebView webView = getBridge() == null ? null : getBridge().getWebView();
         if (webView != null) webView.setBackgroundColor(Color.TRANSPARENT);
+        publish(null);
     }
 
     private void releasePlayer() {

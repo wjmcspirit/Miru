@@ -13,6 +13,7 @@ import { backdropSrc, primarySrc, trickplayUrl } from "../lib/images"
 import { nativeEngine, nativePlayer } from "../lib/nativePlayer"
 import { isTrailerItem } from "../lib/trailer"
 import { pickTrickplay, segmentAt, segmentEnd, segmentKey, segmentLabel } from "../lib/segments"
+import { isLiveTvChannel } from "../lib/liveTv"
 import { playbackStep, skipAction, skipMode, startTicks, type PlaybackMark } from "../lib/playback"
 import { itemCardHref } from "../lib/seasons"
 import type { Chapter, Item, MediaSegment, SegmentType, TrickplayInfo } from "../lib/types"
@@ -30,6 +31,7 @@ interface PlayRequest {
   subtitleStreamIndex?: number | null
   burnSubtitle: boolean
   forceTranscode: boolean
+  liveAltStream?: boolean
   nonce: number
 }
 
@@ -37,6 +39,7 @@ export function PlayerPage() {
   const { id = "" } = useParams()
   const [params] = useSearchParams()
   const resume = params.get("resume") !== "0"
+  const liveRoute = params.get("live") === "1"
   const restSeason = params.get("rest") === "season"
   const { userId } = useSession()
   const { prefs, setPrefs } = usePrefs()
@@ -117,9 +120,9 @@ export function PlayerPage() {
       .item(userId, id)
       .then(async (loaded) => {
         if (cancel) return
-        const ticks = startTicks(loaded, resume, prefsRef.current.resumeRewind)
+        const ticks = isLiveTvChannel(loaded) ? 0 : startTicks(loaded, resume, prefsRef.current.resumeRewind)
         let intro: Item | null = null
-        if (prefsRef.current.cinemaMode && ticks === 0 && loaded.MediaType !== "Audio") {
+        if (!isLiveTvChannel(loaded) && prefsRef.current.cinemaMode && ticks === 0 && loaded.MediaType !== "Audio") {
           const preroll = await api.intros(userId, loaded.Id)
           intro = preroll.Items?.find((entry) => entry.Id && entry.Id !== loaded.Id) || null
         }
@@ -210,6 +213,7 @@ export function PlayerPage() {
     const playback = {
       playSessionId: undefined as string | undefined,
       mediaSourceId: undefined as string | undefined,
+      liveStreamId: undefined as string | undefined,
       mode: "direct" as PlaybackPlan["mode"],
       offsetTicks: fromTicks,
       started: false,
@@ -226,6 +230,7 @@ export function PlayerPage() {
       const offset = playback.mode === "hls" ? ticksToSeconds(playback.offsetTicks) : 0
       return offset + (video.currentTime || 0)
     }
+    const liveChannel = liveRoute || isLiveTvChannel(source)
     const report = (kind: "start" | "progress" | "stop", isPaused = video.paused) => {
       positionRef.current = currentSeconds()
       // Reporting the start is what marks this item as playing. The progress timer and the stop
@@ -239,6 +244,7 @@ export function PlayerPage() {
         positionTicks: secondsToTicks(positionRef.current),
         paused: isPaused,
         mode: playback.mode,
+        live: liveChannel,
       })
     }
 
@@ -269,6 +275,13 @@ export function PlayerPage() {
     }
     const onError = (detail?: string | Event) => {
       if (cancel) return
+      if (isLiveTvChannel(source) && !request.liveAltStream && !fallback.current) {
+        fallback.current = true
+        setRequest((current) =>
+          current ? { ...current, liveAltStream: true, nonce: current.nonce + 1 } : current,
+        )
+        return
+      }
       if (playback.mode !== "hls" && !fallback.current) {
         fallback.current = true
         setRequest((current) =>
@@ -277,7 +290,10 @@ export function PlayerPage() {
         return
       }
       const message = typeof detail === "string" ? detail : ""
-      setError(message ? `Playback failed: ${message}` : "Playback failed. Jellyfin could not play this file.")
+      const failureHint = liveChannel
+        ? "Playback failed. Jellyfin could not open this channel — check Live TV and ffmpeg on the server."
+        : "Playback failed. Jellyfin could not play this file."
+      setError(message ? `Playback failed: ${message}` : failureHint)
       setLoading(false)
     }
 
@@ -303,6 +319,9 @@ export function PlayerPage() {
         burnSubtitle: request.burnSubtitle,
         forceTranscode: request.forceTranscode,
         native: nativeEngine(),
+        itemType: source.Type,
+        alternateLiveStream: request.liveAltStream,
+        forceLive: liveRoute || isLiveTvChannel(source),
       })
       if (cancel) {
         if (nextPlan.mode === "hls" && nextPlan.playSessionId) void api.stopEncoding(nextPlan.playSessionId)
@@ -310,6 +329,7 @@ export function PlayerPage() {
       }
       playback.playSessionId = nextPlan.playSessionId
       playback.mediaSourceId = nextPlan.mediaSourceId
+      playback.liveStreamId = nextPlan.liveStreamId
       playback.mode = nextPlan.mode
       playback.offsetTicks = nextPlan.offsetTicks
       setPlan(nextPlan)
@@ -317,6 +337,21 @@ export function PlayerPage() {
       const offset = ticksToSeconds(nextPlan.offsetTicks)
       setPosition(offset)
       positionRef.current = offset
+
+      if (liveChannel) {
+        // Jellyfin often waits for a Playing session before it feeds a live transcoder or tuner.
+        await api.reportPlayback("start", {
+          itemId: source.Id,
+          playSessionId: nextPlan.playSessionId,
+          mediaSourceId: nextPlan.mediaSourceId,
+          positionTicks: 0,
+          paused: false,
+          mode: nextPlan.mode,
+          live: true,
+        })
+        playback.started = true
+        mark = { started: true, paused: false }
+      }
 
       if (nativeEngine()) {
         document.documentElement.classList.add("native-playing")
@@ -333,7 +368,11 @@ export function PlayerPage() {
           positionRef.current = seconds
           setPosition(seconds)
           if (event.duration > 0) setDuration(base + event.duration)
-          setBuffering(event.buffering && !event.ended)
+          if (liveChannel) {
+            setBuffering(!event.rendered && event.buffering && !event.ended)
+          } else {
+            setBuffering(event.buffering && !event.ended)
+          }
           const step = playbackStep(mark, event)
           mark = step.mark
           if (event.ended) {
@@ -344,10 +383,7 @@ export function PlayerPage() {
             setPaused(true)
           } else {
             setPaused(false)
-            // The spinner is cleared only once frames are actually rolling. A stream that is
-            // still filling its buffer has not started, and saying it has would take the
-            // spinner away while the screen is still empty.
-            if (!event.buffering) {
+            if (event.rendered || !event.buffering) {
               setLoading(false)
               setReady(true)
             }
@@ -364,6 +400,7 @@ export function PlayerPage() {
         await nativePlayer.play({
           url: nextPlan.url,
           startSeconds: nextPlan.mode === "hls" ? 0 : offset,
+          mimeType: nextPlan.mimeType,
           headers: { Authorization: authorization, "X-Emby-Authorization": authorization },
         })
         if (trailerPlayback) ignoreNativeFailure(nativePlayer.selectText({ ordinal: -1 }))
@@ -372,15 +409,36 @@ export function PlayerPage() {
         return
       }
 
+      const authorization = api.authHeader()
       const hlsSource = nextPlan.mode === "hls" || nextPlan.url.includes(".m3u8")
       if (hlsSource && video.canPlayType("application/vnd.apple.mpegurl")) {
         video.src = nextPlan.url
       } else if (hlsSource && Hls.isSupported()) {
-        hls = new Hls({ enableWorker: !Capacitor.isNativePlatform(), backBufferLength: 30 })
+        hls = new Hls({
+          enableWorker: !Capacitor.isNativePlatform(),
+          backBufferLength: 30,
+          xhrSetup: (xhr) => {
+            xhr.setRequestHeader("Authorization", authorization)
+            xhr.setRequestHeader("X-Emby-Authorization", authorization)
+          },
+        })
         hls.on(Hls.Events.ERROR, (_event, data) => {
           if (!data.fatal || cancel) return
+          if (liveChannel && !request.liveAltStream) {
+            fallback.current = true
+            setRequest((current) =>
+              current ? { ...current, liveAltStream: true, nonce: current.nonce + 1 } : current,
+            )
+            return
+          }
           setError("The transcoded stream stopped. Try playback again.")
           setLoading(false)
+        })
+        hls.on(Hls.Events.FRAG_BUFFERED, () => {
+          if (cancel) return
+          setLoading(false)
+          setBuffering(false)
+          setReady(true)
         })
         hls.loadSource(nextPlan.url)
         hls.attachMedia(video)
@@ -419,9 +477,21 @@ export function PlayerPage() {
       if (!isPaused && playback.started) report("progress", false)
     }, 10000)
 
+    const liveStall =
+      liveChannel && !request.liveAltStream
+        ? window.setTimeout(() => {
+            if (cancel) return
+            fallback.current = true
+            setRequest((current) =>
+              current ? { ...current, liveAltStream: true, nonce: current.nonce + 1 } : current,
+            )
+          }, 12000)
+        : undefined
+
     return () => {
       cancel = true
       window.clearInterval(progressTimer)
+      if (liveStall != null) window.clearTimeout(liveStall)
       document.documentElement.classList.remove("native-playing")
       if (nativeListening) ignoreNativeFailure(nativeListening.remove())
       if (nativeEngine()) ignoreNativeFailure(nativePlayer.stop())
@@ -437,6 +507,7 @@ export function PlayerPage() {
       video.removeAttribute("src")
       video.load()
       if (playback.mode === "hls" && playback.playSessionId) void api.stopEncoding(playback.playSessionId)
+      if (playback.liveStreamId) void api.closeLiveStream(playback.liveStreamId)
     }
   }, [prelude, request, source, trailerPlayback, userId])
 
@@ -1071,6 +1142,8 @@ export function PlayerPage() {
   const modeLabel = plan?.mode === "hls" ? "Transcoding" : plan?.mode === "remux" ? "Direct stream" : plan ? "Direct play" : ""
   const showFullscreen = !Capacitor.isNativePlatform()
   const audioIndex = request?.audioStreamIndex ?? plan?.audio[0]?.index
+  const liveTv = liveRoute || isLiveTvChannel(item)
+  const showBufferSpinner = loading || (!liveTv && buffering && !paused && !error)
   const volumeLevel = muted ? 0 : volume
   return (
     <div
@@ -1092,7 +1165,7 @@ export function PlayerPage() {
             ))}
       </video>
       {audioOnly && artwork && <img className="player-art" src={artwork} alt="" />}
-      {(loading || (buffering && !paused && !error)) && (
+      {(showBufferSpinner) && (
         <div className="player-center">
           <Loading label={loading ? "Starting playback" : "Buffering"} />
         </div>

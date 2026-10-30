@@ -100,7 +100,7 @@ export function jellyfinProxy(req: IncomingMessage, res: ServerResponse, next: (
       upstreamResponse.on("data", (chunk: Buffer) => chunks.push(Buffer.from(chunk)))
       upstreamResponse.on("end", () => {
         const origin = `${target.protocol}//${target.host}`
-        const body = Buffer.from(Buffer.concat(chunks).toString("utf8").replaceAll(origin, "/jf"))
+        const body = Buffer.from(rewritePlaylist(Buffer.concat(chunks).toString("utf8"), origin))
         outgoing["content-type"] = type || "application/vnd.apple.mpegurl"
         outgoing["content-length"] = body.length
         if (!res.headersSent) res.writeHead(upstreamResponse.statusCode || 502, outgoing)
@@ -126,6 +126,30 @@ export function jellyfinProxy(req: IncomingMessage, res: ServerResponse, next: (
   })
   req.on("error", () => upstream.destroy())
   req.pipe(upstream)
+}
+
+/** Rewrite Jellyfin HLS playlists so segments load through the dev proxy. */
+function rewritePlaylist(text: string, origin: string) {
+  return text
+    .split("\n")
+    .map((line) => {
+      const trimmed = line.trim()
+      if (!trimmed || trimmed.startsWith("#")) return line
+      if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+        try {
+          const url = new URL(trimmed)
+          if (`${url.protocol}//${url.host}` === origin) {
+            return `/jf${url.pathname}${url.search}`
+          }
+        } catch {
+          /* keep the line */
+        }
+        return line
+      }
+      if (trimmed.startsWith("/")) return `/jf${trimmed}`
+      return line
+    })
+    .join("\n")
 }
 
 function proxyHeaders(source: http.IncomingHttpHeaders, target: URL) {

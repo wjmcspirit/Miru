@@ -11,7 +11,7 @@ import { comingUpEpisodes, continueWatching, resumeCardDetail, resumeCardTitle, 
 import { itemCardHref } from "../lib/seasons"
 import { followingEpisodes } from "../lib/watch"
 import { HERO_CANDIDATE_LIMIT, HERO_DECK_LIMIT, topUpLimit } from "../lib/heroDeck"
-import { heroDeck, isShowLibrary, latestTitle, libraryRowId, mergeHomeRows, rowSize } from "../lib/homeLayout"
+import { heroDeck, isLiveTvLibrary, isShowLibrary, latestTitle, libraryRowId, mergeHomeRows, rowSize } from "../lib/homeLayout"
 import type { Item } from "../lib/types"
 import { usePrefs, useSession } from "../session"
 
@@ -70,6 +70,7 @@ export function HomePage() {
     setStatus("loading")
     const run = async () => {
       const library = await api.views(userId)
+      const homeViews = (library.Items || []).filter((view) => !isLiveTvLibrary(view))
       // The rail draws its Movies, TV Shows and Collections from this same list, and it has its
       // own request - one that is retried for a while and then gives up. Home's request has just
       // succeeded, so the list is handed over rather than asked for a second time: the rail
@@ -80,7 +81,7 @@ export function HomePage() {
         settle(api.nextUp(userId), { Items: [] }),
         settle(api.playedEpisodes(userId), { Items: [] }),
         Promise.all(
-          (library.Items || []).map(async (view) => ({
+          homeViews.map(async (view) => ({
             view,
             items: await settle(api.latest(userId, view.Id, HOME_ROW_LIMIT), []),
           })),
@@ -90,7 +91,7 @@ export function HomePage() {
       const following = await followingEpisodes(userId, playedList.Items || [], progress)
       // The hero's candidates are settled before the screen is drawn, so the deck is never briefly
       // short of the ten titles it is meant to turn through.
-      const heroRows = await topUpHeroRows(latestRows, library.Items || [], userId)
+      const heroRows = await topUpHeroRows(latestRows, homeViews, userId)
       setResumeItems(resumeList.Items || [])
       setNextItems(nextList.Items || [])
       setUpcomingItems(following)

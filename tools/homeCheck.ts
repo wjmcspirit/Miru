@@ -13,7 +13,7 @@
  */
 import { readFileSync } from "node:fs"
 import { comingUpEpisodes, continueWatching, resumeCardDetail, resumeCardTitle } from "../src/lib/format"
-import { heroDeck, mergeHomeRows, orderMainRailLibraries, sectionTitle, sortLibraries } from "../src/lib/homeLayout"
+import { heroDeck, mergeHomeRows, orderMainRailLibraries, sectionTitle, sortLibraries, viewsForNavigation } from "../src/lib/homeLayout"
 import type { Item } from "../src/lib/types"
 
 let failures = 0
@@ -874,17 +874,38 @@ check(
 const movies = { Id: "m1", Name: "Movies", CollectionType: "movies" } satisfies Item
 const shows = { Id: "s1", Name: "TV Shows", CollectionType: "tvshows" } satisfies Item
 const collections = { Id: "c1", Name: "Collections", CollectionType: "boxsets" } satisfies Item
+const live = { Id: "l1", Name: "Live TV", CollectionType: "livetv" } satisfies Item
 const music = { Id: "u1", Name: "Music", CollectionType: "music" } satisfies Item
 
 same(
-  "a fresh library list is ordered TV shows, then Movies, then Collections",
-  sortLibraries([movies, collections, shows, music]).map((entry) => entry.Id),
-  ["s1", "m1", "c1", "u1"],
+  "a fresh library list is ordered TV shows, then Movies, then Collections, then Live TV",
+  sortLibraries([movies, collections, shows, music, live]).map((entry) => entry.Id),
+  ["s1", "m1", "c1", "l1", "u1"],
 )
 same(
   "the main rail keeps that order between Home and Favorites even when the viewer saved another",
-  orderMainRailLibraries([movies, music, shows, collections]).map((entry) => entry.Id),
-  ["s1", "m1", "c1", "u1"],
+  orderMainRailLibraries([movies, music, shows, collections, live]).map((entry) => entry.Id),
+  ["s1", "m1", "c1", "l1", "u1"],
+)
+same(
+  "channel-plugin folders from Jellyfin are kept out of the rail beside Live TV",
+  viewsForNavigation([
+    movies,
+    live,
+    { Id: "ch1", Name: "Sports", CollectionType: "channels" },
+    { Id: "ch2", Name: "News", Type: "Channel" },
+  ]).map((entry) => entry.Id),
+  ["m1", "l1"],
+)
+check(
+  "the library list asks Jellyfin for Live TV in the view list",
+  readFileSync("src/lib/api.ts", "utf8").includes("includeExternalContent=true"),
+  "api.ts",
+)
+check(
+  "Home does not ask for latest titles in the Live TV view",
+  home.includes("isLiveTvLibrary") && home.includes(".filter((view) => !isLiveTvLibrary(view))"),
+  "Home.tsx",
 )
 
 function mainNavBlock(source: string) {
@@ -895,7 +916,7 @@ function mainNavBlock(source: string) {
 function mainNavLabels(source: string) {
   const block = mainNavBlock(source)
   const labels: string[] = []
-  const re = /label="([^"]+)"/g
+  const re = /<NavItem[^>]*label="([^"]+)"/g
   let hit: RegExpExecArray | null
   while ((hit = re.exec(block))) labels.push(hit[1])
   return labels
@@ -914,10 +935,11 @@ check(
 check(
   "each main destination uses its own icon component",
   mainNav.includes("<HomeIcon") &&
-    mainNav.includes("libraryNavIcon(library)") &&
-    mainNav.includes('type="tvshows"') &&
-    mainNav.includes('type="movies"') &&
-    mainNav.includes('type="boxsets"') &&
+    shell.includes("libraryNavIcon(library)") &&
+    shell.includes('type="tvshows"') &&
+    shell.includes('type="movies"') &&
+    shell.includes('type="boxsets"') &&
+    shell.includes('type="livetv"') &&
     mainNav.includes("<HeartIcon"),
   "Shell.tsx",
 )

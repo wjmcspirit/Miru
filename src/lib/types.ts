@@ -56,6 +56,11 @@ export interface MediaSource {
   DefaultSubtitleStreamIndex?: number
   MediaStreams?: MediaStream[]
   RunTimeTicks?: number
+  LiveStreamId?: string
+  RequiresOpening?: boolean
+  OpenToken?: string
+  TranscodingSubProtocol?: string
+  TranscodingContainer?: string
 }
 
 export interface Chapter {
@@ -191,6 +196,11 @@ export interface PublicInfo {
 export interface PlaybackInfo {
   PlaySessionId?: string
   MediaSources?: MediaSource[]
+  ErrorCode?: string
+}
+
+export interface LiveStreamResponse {
+  MediaSource?: MediaSource
 }
 
 export type HomeCardStyle = "poster" | "landscape"

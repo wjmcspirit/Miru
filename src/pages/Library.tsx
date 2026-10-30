@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { useParams, useSearchParams } from "react-router-dom"
+import { LiveTvGuide, liveChannelNote } from "../components/LiveTvGuide"
 import { PosterCard } from "../components/Cards"
 import { Hero } from "../components/Hero"
 import { useHeroQuiet, useHeroRotation } from "../components/HeroDeck"
@@ -18,6 +19,7 @@ import { DEFAULT_LIBRARY_VIEW, EPISODE_SORT, LIBRARY_FILTERS, librarySorts, save
 import { isBackKey, noteBackKeydown, ownArrows, ownBack, placeFocus } from "../lib/remote"
 import { libraryToolNeighbor, placeToolMenu, type LibraryTool } from "../lib/toolMenu"
 import { emptyResultsLine, resultsLine } from "../lib/discovery"
+import { guideWindowEnd, guideWindowStart } from "../lib/liveTv"
 import type { HomeCardSize, HomeCardStyle, Item, LibraryView } from "../lib/types"
 import { usePrefs, useSession } from "../session"
 
@@ -153,6 +155,7 @@ export function LibraryPage() {
   const [addedInfo, setAddedInfo] = useState<Record<string, { note: string; episodeId: string; resume: boolean }>>({})
   const [addedMore, setAddedMore] = useState(false)
   const [onNow, setOnNow] = useState<Record<string, string>>({})
+  const [guidePrograms, setGuidePrograms] = useState<Item[]>([])
   const [saved, setSaved] = useState<Item[]>([])
   const toolsRef = useRef<HTMLDivElement>(null)
   const lettersRef = useRef<HTMLElement>(null)
@@ -381,17 +384,22 @@ export function LibraryPage() {
     }
     const run = async () => {
       if (library?.CollectionType === "livetv") {
-        const [result, programs, recorded] = await Promise.all([
-          api.channels(userId),
-          api.onNow(userId),
+        const windowStart = guideWindowStart()
+        const windowEnd = guideWindowEnd()
+        const result = await api.channels(userId)
+        const channelIds = (result.Items || []).map((channel) => channel.Id)
+        const [programs, recorded] = await Promise.all([
+          api.guidePrograms(userId, windowStart, windowEnd, channelIds),
           api.recordings(userId),
         ])
         if (cancel) return
         const airing: Record<string, string> = {}
-        for (const program of programs.Items || []) {
-          if (program.ChannelId && program.Name && !airing[program.ChannelId]) airing[program.ChannelId] = program.Name
+        for (const channel of result.Items || []) {
+          const name = liveChannelNote(programs.Items || [], channel)
+          if (name) airing[channel.Id] = name
         }
         setOnNow(airing)
+        setGuidePrograms(programs.Items || [])
         setSaved(recorded.Items || [])
         setItems(result.Items || [])
         setTotal(result.TotalRecordCount || result.Items?.length || 0)
@@ -1012,6 +1020,7 @@ export function LibraryPage() {
           ))}
         </nav>
       )}
+      {live && items.length > 0 && <LiveTvGuide channels={items} programs={guidePrograms} />}
       {live && saved.length > 0 && (
         <Row title="Recordings">
           {saved.map((entry) => (
@@ -1024,7 +1033,13 @@ export function LibraryPage() {
           <p>{emptyResultsLine({ library: library?.Name || "", filters: narrowedTo, narrowed: Boolean(filter || genreId || studioId || letter) })}</p>
         </div>
       ) : (
-        <div className={`grid ${style} size-${size}`}>
+        <>
+          {live && items.length > 0 && (
+            <div className="row-head">
+              <h2>Channels</h2>
+            </div>
+          )}
+          <div className={`grid ${style} size-${size}`}>
           {items.map((entry) => (
             <PosterCard
               key={entry.Id}
@@ -1035,7 +1050,8 @@ export function LibraryPage() {
               note={onNow[entry.Id] || addedInfo[entry.Id]?.note || ""}
             />
           ))}
-        </div>
+          </div>
+        </>
       )}
       {hasMore && <div ref={sentinel} className="more-sentinel" aria-hidden="true" />}
       {status === "error" && <p className="error">{error}</p>}

@@ -1,6 +1,8 @@
-import type { AuthResult, Favorites, Item, ItemList, MediaSegment, MediaSource, PlaybackInfo, PublicInfo, PublicUser } from "./types"
+import { viewsForNavigation } from "./homeLayout"
+import { isLiveTvChannel } from "./liveTv"
+import type { AuthResult, Favorites, Item, ItemList, LiveStreamResponse, MediaSegment, MediaSource, PlaybackInfo, PublicInfo, PublicUser } from "./types"
 import { jellyfinFetchUrl, mediaUrl, playbackUrl } from "./media"
-import { getDeviceId, getToken, loadPrefs } from "./storage"
+import { getDeviceId, getToken, getUserId, loadPrefs } from "./storage"
 import { APP_VERSION } from "./version"
 
 export class ApiError extends Error {
@@ -254,7 +256,10 @@ export function quickConnectFinish(secret: string) {
 }
 
 export function views(userId: string) {
-  return jf<ItemList>(`/Users/${userId}/Views`)
+  return jf<ItemList>(`/Users/${userId}/Views?includeExternalContent=true`).then((result) => ({
+    ...result,
+    Items: viewsForNavigation(result.Items || []),
+  }))
 }
 
 export function resume(userId: string) {
@@ -313,11 +318,37 @@ export function onNow(userId: string) {
   const params = new URLSearchParams({
     userId,
     IsAiring: "true",
-    Limit: "40",
+    Limit: "200",
     SortBy: "StartDate",
-    Fields: `${CARD_FIELDS},ChannelName,ChannelId,StartDate`,
+    Fields: `${CARD_FIELDS},ChannelName,ChannelId,StartDate,EndDate`,
   })
   return jf<ItemList>(`/LiveTv/Programs?${params}`).catch(() => ({ Items: [] as Item[] }))
+}
+
+/** Programs overlapping a time window, for the Live TV guide grid. */
+export async function guidePrograms(userId: string, start: Date, end: Date, channelIds: string[] = []) {
+  const load = (ids: string[]) => {
+    const params = new URLSearchParams({
+      userId,
+      SortBy: "StartDate",
+      EnableTotalRecordCount: "false",
+      Limit: "500",
+      Fields: `${CARD_FIELDS},ChannelId,ChannelName,StartDate,EndDate,Overview`,
+    })
+    // Overlap with [start, end]: End >= start and Start <= end. MinStartDate alone would drop
+    // programs that began before the window but are still airing.
+    params.set("MinEndDate", start.toISOString())
+    params.set("MaxStartDate", end.toISOString())
+    if (ids.length > 0) params.set("channelIds", ids.join(","))
+    return jf<ItemList>(`/LiveTv/Programs?${params}`)
+  }
+  try {
+    const primary = await load(channelIds)
+    if ((primary.Items?.length || 0) > 0 || channelIds.length === 0) return primary
+    return await load([])
+  } catch {
+    return { Items: [] as Item[] }
+  }
 }
 
 export function recordings(userId: string) {
@@ -859,6 +890,9 @@ interface PlaybackRequest {
   autoOpen: boolean
   direct: boolean
   native: boolean
+  live?: boolean
+  /** Live TV retry: ask Jellyfin for direct stream/remux only (no ffmpeg transcode). */
+  directOnly?: boolean
 }
 
 function deviceProfile(maxBitrate: number, burnSubtitle: boolean, native: boolean) {
@@ -898,7 +932,7 @@ function deviceProfile(maxBitrate: number, burnSubtitle: boolean, native: boolea
   const directPlay = native
     ? [
         {
-          Container: "mkv,mp4,m4v,mov,webm,ts,m2ts,avi,mpeg,mpg,wmv,ogv,3gp",
+          Container: "mkv,mp4,m4v,mov,webm,ts,m2ts,mpegts,hls,avi,mpeg,mpg,wmv,ogv,3gp",
           Type: "Video",
           VideoCodec: "h264,hevc,vp8,vp9,av1,mpeg2video,mpeg4,vc1,h263",
           AudioCodec: "aac,mp3,mp2,opus,flac,vorbis,ac3,eac3,dts,truehd,mlp,alac,pcm_s16le,pcm_s24le",
@@ -918,7 +952,7 @@ function deviceProfile(maxBitrate: number, burnSubtitle: boolean, native: boolea
       ]
 
   return {
-    Name: native ? "Mirufin TV" : "Mirufin",
+    Name: native ? "AndroidTV-Default" : "Mirufin",
     MaxStreamingBitrate: maxBitrate,
     MaxStaticBitrate: native ? 1_000_000_000 : maxBitrate,
     MusicStreamingTranscodingBitrate: 384000,
@@ -934,6 +968,7 @@ function deviceProfile(maxBitrate: number, burnSubtitle: boolean, native: boolea
         MaxAudioChannels: "2",
         MinSegments: "1",
         BreakOnNonKeyFrames: true,
+        EnableSubtitlesInManifest: true,
       },
       {
         Container: "mp3",
@@ -965,25 +1000,78 @@ function deviceProfile(maxBitrate: number, burnSubtitle: boolean, native: boolea
 
 async function requestPlayback(request: PlaybackRequest) {
   const prefsBitrate = request.maxBitrate
+  const live = Boolean(request.live)
+  const directOnly = Boolean(request.directOnly)
+  const profile = deviceProfile(prefsBitrate, Boolean(request.burnSubtitle), request.native)
   const body: Record<string, unknown> = {
     UserId: request.userId,
     StartTimeTicks: request.startTicks,
-    IsPlayback: request.autoOpen,
-    AutoOpenLiveStream: request.autoOpen,
+    IsPlayback: live ? true : request.autoOpen,
+    AutoOpenLiveStream: live,
     MaxStreamingBitrate: prefsBitrate,
-    EnableDirectPlay: request.direct,
-    EnableDirectStream: request.direct,
-    EnableTranscoding: true,
-    AllowVideoStreamCopy: request.direct,
-    AllowAudioStreamCopy: request.direct,
-    DeviceProfile: deviceProfile(prefsBitrate, Boolean(request.burnSubtitle), request.native),
+    EnableDirectPlay: live ? true : request.direct,
+    EnableDirectStream: live ? true : request.direct,
+    EnableTranscoding: live ? !directOnly : true,
+    AllowVideoStreamCopy: live ? true : request.direct,
+    AllowAudioStreamCopy: live ? true : request.direct,
+    DeviceProfile: profile,
   }
   if (request.audioStreamIndex != null) body.AudioStreamIndex = request.audioStreamIndex
   if (request.subtitleStreamIndex != null) body.SubtitleStreamIndex = request.subtitleStreamIndex
-  return jf<PlaybackInfo>(`/Items/${request.itemId}/PlaybackInfo?userId=${encodeURIComponent(request.userId)}`, {
+  const info = await jf<PlaybackInfo>(`/Items/${request.itemId}/PlaybackInfo?userId=${encodeURIComponent(request.userId)}`, {
     method: "POST",
     body: JSON.stringify(body),
   })
+  if (info.ErrorCode) {
+    throw new Error(`Jellyfin rejected playback (${info.ErrorCode}).`)
+  }
+  return info
+}
+
+async function openLiveStream(
+  userId: string,
+  itemId: string,
+  playSessionId: string | undefined,
+  mediaSource: MediaSource,
+  maxBitrate: number,
+  native: boolean,
+  burnSubtitle: boolean,
+) {
+  const params = new URLSearchParams({
+    UserId: userId,
+    ItemId: itemId,
+    StartTimeTicks: "0",
+    MaxStreamingBitrate: String(maxBitrate),
+  })
+  if (playSessionId) params.set("PlaySessionId", playSessionId)
+  const profile = deviceProfile(maxBitrate, burnSubtitle, native)
+  return jf<LiveStreamResponse>(`/LiveStreams/Open?${params}`, {
+    method: "POST",
+    body: JSON.stringify({
+      DeviceProfile: profile,
+      OpenToken: mediaSource.OpenToken,
+    }),
+  })
+}
+
+async function resolveLiveMediaSource(
+  userId: string,
+  itemId: string,
+  opened: PlaybackInfo,
+  maxBitrate: number,
+  native: boolean,
+  burnSubtitle: boolean,
+) {
+  let source = opened.MediaSources?.[0]
+  if (!source) throw new Error("Jellyfin did not return a playable stream for this channel.")
+  if (source.RequiresOpening && !source.LiveStreamId) {
+    const live = await openLiveStream(userId, itemId, opened.PlaySessionId, source, maxBitrate, native, burnSubtitle)
+    source = live.MediaSource || source
+  }
+  if (!source.LiveStreamId && !source.DirectStreamUrl && !source.TranscodingUrl) {
+    throw new Error("Jellyfin could not open this live channel. Check Live TV and ffmpeg on the server.")
+  }
+  return source
 }
 
 function streamByType(source: MediaSource, type: string, index?: number) {
@@ -1033,8 +1121,10 @@ export interface AudioChoice {
 export interface PlaybackPlan {
   playSessionId?: string
   mediaSourceId: string
+  liveStreamId?: string
   url: string
   mode: "direct" | "remux" | "hls"
+  mimeType?: string
   offsetTicks: number
   subtitles: SubtitleChoice[]
   audio: AudioChoice[]
@@ -1064,6 +1154,94 @@ function audioChoices(source: MediaSource): AudioChoice[] {
     }))
 }
 
+function liveDirectStreamUrl(
+  itemId: string,
+  source: MediaSource,
+  playSessionId: string | undefined,
+) {
+  if (source.DirectStreamUrl) return playbackUrl(source.DirectStreamUrl)
+  const container = (source.Container || "ts").toLowerCase()
+  const params = new URLSearchParams({
+    Static: "true",
+    MediaSourceId: source.Id,
+    DeviceId: getDeviceId(),
+  })
+  if (playSessionId) params.set("PlaySessionId", playSessionId)
+  if (source.LiveStreamId) params.set("LiveStreamId", source.LiveStreamId)
+  return mediaUrl(`/Videos/${itemId}/stream.${container}?${params}`)
+}
+
+function liveTranscodeStreamUrl(
+  itemId: string,
+  source: MediaSource,
+  playSessionId: string | undefined,
+  maxBitrate: number,
+) {
+  if (source.TranscodingUrl) return playbackUrl(source.TranscodingUrl)
+  const params = new URLSearchParams({
+    DeviceId: getDeviceId(),
+    MediaSourceId: source.Id,
+    VideoCodec: "h264",
+    AudioCodec: "aac",
+    AudioStreamCopy: "false",
+    VideoStreamCopy: "false",
+    TranscodingMaxAudioChannels: "2",
+    MaxWidth: "1920",
+    MaxHeight: "1080",
+    MaxFramerate: "60",
+    MaxBitrate: String(maxBitrate),
+    StartTimeTicks: "0",
+    SegmentContainer: "ts",
+    MinSegments: "1",
+    BreakOnNonKeyFrames: "True",
+  })
+  if (playSessionId) params.set("PlaySessionId", playSessionId)
+  if (source.LiveStreamId) params.set("LiveStreamId", source.LiveStreamId)
+  return mediaUrl(`/Videos/${itemId}/master.m3u8?${params}`)
+}
+
+function liveStreamMode(source: MediaSource, url: string): PlaybackPlan["mode"] {
+  const lower = url.toLowerCase()
+  const sub = (source.TranscodingSubProtocol || "").toLowerCase()
+  if (sub === "hls" || lower.includes(".m3u8")) return "hls"
+  return "remux"
+}
+
+function playbackMimeType(url: string, mode: PlaybackPlan["mode"], source?: MediaSource) {
+  if (mode === "hls") return "application/vnd.apple.mpegurl"
+  const lower = url.toLowerCase()
+  if (lower.includes(".m3u8") || source?.TranscodingSubProtocol?.toLowerCase() === "hls") {
+    return "application/vnd.apple.mpegurl"
+  }
+  if (lower.includes(".ts") || lower.includes("mpegts")) return "video/mp2t"
+  if (lower.includes(".mp4") || lower.includes(".m4v")) return "video/mp4"
+  if (lower.includes(".mkv")) return "video/x-matroska"
+  if (mode === "remux") return "video/mp2t"
+  return undefined
+}
+
+function liveChannelPlan(
+  itemId: string,
+  source: MediaSource,
+  playSessionId: string | undefined,
+  maxBitrate: number,
+  alternateStream: boolean,
+): { url: string; mode: PlaybackPlan["mode"]; mimeType?: string } {
+  if (alternateStream) {
+    const url = liveDirectStreamUrl(itemId, source, playSessionId)
+    const mode = "remux" as const
+    return { url, mode, mimeType: playbackMimeType(url, mode, source) }
+  }
+  if (source.TranscodingUrl) {
+    const url = playbackUrl(source.TranscodingUrl)
+    const mode = liveStreamMode(source, url)
+    return { url, mode, mimeType: playbackMimeType(url, mode, source) }
+  }
+  const url = liveTranscodeStreamUrl(itemId, source, playSessionId, maxBitrate)
+  const mode = liveStreamMode(source, url)
+  return { url, mode, mimeType: playbackMimeType(url, mode, source) }
+}
+
 export async function openPlayback(options: {
   itemId: string
   userId: string
@@ -1073,18 +1251,63 @@ export async function openPlayback(options: {
   burnSubtitle?: boolean
   forceTranscode?: boolean
   native?: boolean
+  itemType?: string
+  /** Second attempt for live TV: try the other stream type (direct MPEG-TS vs HLS transcode). */
+  alternateLiveStream?: boolean
+  /** Route flag `live=1` — use Jellyfin live TV playback even if Type is missing. */
+  forceLive?: boolean
 }): Promise<PlaybackPlan> {
   const maxBitrate = loadPrefs().maxBitrate
   const native = Boolean(options.native)
+  const isChannel = Boolean(options.forceLive) || isLiveTvChannel({ Type: options.itemType })
   const base = {
     itemId: options.itemId,
     userId: options.userId,
-    startTicks: options.startTicks,
+    startTicks: isChannel ? 0 : options.startTicks,
     maxBitrate,
     audioStreamIndex: options.audioStreamIndex,
     subtitleStreamIndex: options.subtitleStreamIndex,
     burnSubtitle: options.burnSubtitle,
     native,
+  }
+
+  if (isChannel) {
+    const directOnly = Boolean(options.alternateLiveStream && native)
+    const opened = await requestPlayback({
+      ...base,
+      autoOpen: true,
+      live: true,
+      directOnly,
+      direct: false,
+      burnSubtitle: Boolean(options.burnSubtitle),
+    })
+    const source = await resolveLiveMediaSource(
+      options.userId,
+      options.itemId,
+      opened,
+      maxBitrate,
+      native,
+      Boolean(options.burnSubtitle),
+    )
+    const stream = liveChannelPlan(
+      options.itemId,
+      source,
+      opened.PlaySessionId,
+      maxBitrate,
+      Boolean(options.alternateLiveStream),
+    )
+    return {
+      playSessionId: opened.PlaySessionId,
+      mediaSourceId: source.Id,
+      liveStreamId: source.LiveStreamId,
+      url: stream.url,
+      mode: stream.mode,
+      mimeType: stream.mimeType,
+      offsetTicks: 0,
+      subtitles: subtitleChoices(options.itemId, source),
+      audio: audioChoices(source),
+      runTimeTicks: source.RunTimeTicks,
+    }
   }
 
   if (!options.forceTranscode && !options.burnSubtitle) {
@@ -1164,6 +1387,7 @@ export async function reportPlayback(
     positionTicks: number
     paused?: boolean
     mode?: PlaybackPlan["mode"]
+    live?: boolean
   },
 ) {
   const path = kind === "start" ? "/Sessions/Playing" : kind === "progress" ? "/Sessions/Playing/Progress" : "/Sessions/Playing/Stopped"
@@ -1172,12 +1396,13 @@ export async function reportPlayback(
     await jf(path, {
       method: "POST",
       body: JSON.stringify({
+        UserId: getUserId(),
         ItemId: body.itemId,
         PlaySessionId: body.playSessionId,
         MediaSourceId: body.mediaSourceId,
         PositionTicks: body.positionTicks,
         IsPaused: Boolean(body.paused),
-        CanSeek: true,
+        CanSeek: body.live ? false : true,
         PlayMethod: playMethod,
         EventName: kind === "progress" ? (body.paused ? "Pause" : "TimeUpdate") : undefined,
       }),
@@ -1196,5 +1421,13 @@ export async function stopEncoding(playSessionId: string) {
     await jf(`/Videos/ActiveEncodings?${params}`, { method: "DELETE" })
   } catch {
     /* The stream may already be closed. */
+  }
+}
+
+export async function closeLiveStream(liveStreamId: string) {
+  try {
+    await jf(`/LiveStreams/${encodeURIComponent(liveStreamId)}/Close`, { method: "POST" })
+  } catch {
+    /* The tuner may already be closed. */
   }
 }

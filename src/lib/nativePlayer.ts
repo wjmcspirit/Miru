@@ -6,11 +6,18 @@ export interface NativePlaybackState {
   paused: boolean
   buffering: boolean
   ended: boolean
+  rendered?: boolean
   error?: string
 }
 
 interface NativePlayerPlugin {
-  play(options: { url: string; startSeconds: number; headers: Record<string, string>; subtitleUrl?: string }): Promise<void>
+  play(options: {
+    url: string
+    startSeconds: number
+    headers: Record<string, string>
+    subtitleUrl?: string
+    mimeType?: string
+  }): Promise<void>
   pause(): Promise<void>
   resume(): Promise<void>
   seek(options: { seconds: number }): Promise<void>

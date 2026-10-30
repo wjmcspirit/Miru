@@ -1,3 +1,4 @@
+import { channelPlayHref, isLiveTvChannel } from "./liveTv"
 import { isInProgress } from "./format"
 import type { Item } from "./types"
 
@@ -79,6 +80,9 @@ export function seasonBrowseHref(episode: Item) {
 export function itemCardHref(item: Item, intent: EpisodeSelectIntent = "season") {
   if (item.Type === "Episode") {
     return intent === "play" ? episodePlayHref(item) : seasonBrowseHref(item)
+  }
+  if (isLiveTvChannel(item)) {
+    return channelPlayHref(item.Id)
   }
   return `/item/${item.Id}`
 }

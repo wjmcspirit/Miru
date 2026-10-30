@@ -40,6 +40,12 @@ export function isShowLibrary(view: Item) {
   return type === "tvshows" || name === "shows" || name === "tv shows"
 }
 
+export function isLiveTvLibrary(view: Item) {
+  const type = (view.CollectionType || "").toLowerCase()
+  const name = (view.Name || "").toLowerCase()
+  return type === "livetv" || name === "live tv"
+}
+
 export function latestTitle(view: Item) {
   const type = (view.CollectionType || "").toLowerCase()
   const name = (view.Name || "").toLowerCase()
@@ -60,16 +66,30 @@ export function libraryRank(view: Item) {
   if (isShowLibrary(view)) return 0
   if (type === "movies" || name === "movies") return 1
   if (type === "boxsets" || name === "collections" || name === "collection") return 2
-  return 3
+  if (isLiveTvLibrary(view)) return 3
+  return 4
 }
 
 /**
  * The main rail's fixed buckets between Home and Favorites. A viewer may reorder
- * libraries in settings, but TV shows, Movies and Collections always keep these
- * relative places; everything else follows in the order the viewer gave it.
+ * libraries in settings, but TV shows, Movies, Collections and Live TV always keep
+ * these relative places; everything else follows in the order the viewer gave it.
  */
 export function mainRailBucket(view: Item) {
   return libraryRank(view)
+}
+
+/**
+ * Jellyfin's view list with external content includes channel-plugin folders beside
+ * Live TV. The rail only needs libraries and the Live TV view itself.
+ */
+export function viewsForNavigation(items: Item[]) {
+  return items.filter((item) => {
+    const kind = (item.CollectionType || "").toLowerCase()
+    if (kind === "channels") return false
+    if ((item.Type || "").toLowerCase() === "channel") return false
+    return true
+  })
 }
 
 export function orderMainRailLibraries(libraries: Item[]) {

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from "react"
 import { NavLink, Outlet, useLocation } from "react-router-dom"
-import { isShowLibrary, orderMainRailLibraries, railLibraries } from "../lib/homeLayout"
+import { isLiveTvLibrary, isShowLibrary, orderMainRailLibraries, railLibraries } from "../lib/homeLayout"
 import { usePrefs, useSession } from "../session"
 import { ErrorBoundary } from "./ErrorBoundary"
 import { HeartIcon, HomeIcon, LibraryIcon, SearchIcon, SettingsIcon } from "./Icons"
@@ -76,6 +76,9 @@ export function Shell() {
     }
     if (kind === "boxsets" || name === "collections" || name === "collection") {
       return <LibraryIcon type="boxsets" name={library.Name} size={icon} />
+    }
+    if (isLiveTvLibrary(library)) {
+      return <LibraryIcon type="livetv" name={library.Name} size={icon} />
     }
     return <LibraryIcon type={library.CollectionType} name={library.Name} size={icon} />
   }

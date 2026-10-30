@@ -22,6 +22,7 @@
     "metacheck": "esbuild tools/metaCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.mirufin/metaCheck.mjs && node node_modules/.mirufin/metaCheck.mjs",
     "foldcheck": "esbuild tools/foldCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.mirufin/foldCheck.mjs && node node_modules/.mirufin/foldCheck.mjs",
     "synopsischeck": "esbuild tools/synopsisCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.mirufin/synopsisCheck.mjs && node node_modules/.mirufin/synopsisCheck.mjs",
+    "livetvcheck": "esbuild tools/liveTvCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.mirufin/liveTvCheck.mjs && node node_modules/.mirufin/liveTvCheck.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
