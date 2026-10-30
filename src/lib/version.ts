@@ -1,6 +1,6 @@
 import { Capacitor, registerPlugin } from "@capacitor/core"
 
-export const APP_VERSION = "0.1.97"
+export const APP_VERSION = "0.1.98"
 
 const REPO = "wjmcspirit/mirufin"
 
