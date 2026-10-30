@@ -125,8 +125,7 @@ public class NativePlayerPlugin extends Plugin {
                 DefaultDataSource.Factory data = new DefaultDataSource.Factory(activity, http);
                 DefaultExtractorsFactory extractors = new DefaultExtractorsFactory()
                     .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES);
-                DefaultMediaSourceFactory mediaSources = new DefaultMediaSourceFactory(data)
-                    .setExtractorsFactory(extractors);
+                DefaultMediaSourceFactory mediaSources = new DefaultMediaSourceFactory(data, extractors);
                 DefaultRenderersFactory renderers = new DefaultRenderersFactory(activity);
                 renderers.setEnableDecoderFallback(true);
                 renderers.setMediaCodecSelector(safeDecoders());
