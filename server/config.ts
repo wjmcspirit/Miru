@@ -97,7 +97,11 @@ export function freshConfig(): MiruConfig {
 
 export async function loadConfig(): Promise<MiruConfig | null> {
   try {
-    const raw = JSON.parse(await fs.readFile(configPath(), "utf8")) as Partial<MiruConfig>
+    // A byte order mark at the front of the file is not JSON, and a settings file written that way
+    // would otherwise read as missing and be replaced by a fresh one. It is dropped here so a
+    // server whose settings file already has one keeps its folders, account and port.
+    const text = (await fs.readFile(configPath(), "utf8")).replace(/^\uFEFF/, "")
+    const raw = JSON.parse(text) as Partial<MiruConfig>
     const base = freshConfig()
     return {
       ...base,

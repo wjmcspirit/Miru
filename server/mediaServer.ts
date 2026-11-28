@@ -30,6 +30,7 @@ import {
   type MetaKind,
 } from "./metadata"
 import { createLibraryMeta } from "./libraryMeta"
+import { createScanJob, type ScanState } from "./scanJob"
 import { hashPassword, type MiruConfig } from "./config"
 import { discoverServers } from "./discover"
 
@@ -341,6 +342,11 @@ export interface MediaServer {
   serverId: string
   apply: (next: { serverName?: string; userName?: string; password?: string; folders?: string[] }) => Promise<void>
   rescan: () => Promise<void>
+  /** Starts a scan unless one is running, in which case it is refused. */
+  startScan: () => { started: boolean; state: ScanState }
+  /** Asks the running scan to stop at its next safe boundary. */
+  cancelScan: () => { cancelled: boolean; state: ScanState }
+  scanState: () => ScanState
   stats: () => AdminStats
   close: () => Promise<void>
 }
@@ -359,9 +365,12 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
 
   // The TMDb key never leaves this process: the browser only ever asks for the answer. It is read
   // from the environment of an installed server, or from the settings file a fresh install writes.
+  const tmdbKeyFromEnvironment = () => (process.env.MIRU_TMDB_KEY || process.env.TMDB_API_KEY || "").trim()
   const metadata = createMetadataProvider({
     cacheDir,
-    apiKey: () => process.env.MIRU_TMDB_KEY || process.env.TMDB_API_KEY || options.store?.config().tmdbApiKey || "",
+    // Read on every lookup, so a key saved in the dashboard is used without a restart. An
+    // environment key wins when it is set: that is how a development checkout supplies one.
+    apiKey: () => tmdbKeyFromEnvironment() || (options.store?.config().tmdbApiKey || "").trim(),
     log,
   })
 
@@ -398,9 +407,8 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
   await store.load()
   await libraryMeta.load()
 
-  let scanning = false
   let lastScan: string | null = null
-  let library: MediaLibrary = { libraries: [], entries: new Map(), playable: [] }
+  let library: MediaLibrary = { libraries: [], entries: new Map(), playable: [], skipped: [], errors: 0 }
   let folderStats: AdminStats["folders"] = []
 
   const user = () => ({ Id: userId, Name: userName, HasPassword: Boolean(options.store ? Boolean(options.store.config().passwordHash) : password), PrimaryImageTag: undefined })
@@ -425,10 +433,12 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     return target === base || target.startsWith(base.endsWith(path.sep) ? base : base + path.sep)
   }
 
-  const rescan = async () => {
-    scanning = true
-    try {
-      const next = await scanLibrary({ roots, cacheFile: path.join(cacheDir, "probe-cache.json"), log })
+  const scanJob = createScanJob({
+    scan: ({ signal, onProgress }) =>
+      // The folders are copied so a change made while this scan runs is read by the next one.
+      scanLibrary({ roots: [...roots], cacheFile: path.join(cacheDir, "probe-cache.json"), log, signal, onProgress }),
+    current: () => library,
+    commit: async (next) => {
       library = next
       lastScan = new Date().toISOString()
       const playable = [...next.entries.values()].filter((entry) => entry.file)
@@ -439,15 +449,21 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
           exists: await fs.stat(root).then((info) => info.isDirectory()).catch(() => false),
         })),
       )
-    } finally {
-      scanning = false
-    }
+    },
+    log,
+  })
+
+  /** Starts a scan and lets it run; a request while one is active does not start a second. */
+  const startScan = () => {
+    const result = scanJob.start()
+    if (result.started) void result.done
+    return { started: result.started, state: result.state }
   }
 
   // A caller that defers the scan owns it: it runs one itself once the tray or the console is ready.
   // Scanning here as well would read every folder twice at once, which is what a doubled progress
   // log and a longer first start looked like.
-  if (!options.deferScan) await rescan()
+  if (!options.deferScan) await scanJob.rescan()
 
   /** A change made in the dashboard is saved to the settings file and to the running server. */
   const apply = async (next: { serverName?: string; userName?: string; password?: string; folders?: string[] }) => {
@@ -476,18 +492,28 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     }
     await settings.save(updated)
     // A first scan of a large library takes minutes; the dashboard follows it instead of the
-    // request waiting for it.
-    if (next.folders) void rescan().catch((error: unknown) => log(error instanceof Error ? error.message : "The scan failed."))
+    // request waiting for it. Changing folders while a scan runs does not run a second one: the
+    // new folders are read by a scan started as soon as the active one stops.
+    if (next.folders) {
+      const scan = scanJob.start()
+      if (scan.started) void scan.done
+      else scanJob.requestFollowUp()
+    }
   }
 
-  const stats = (): AdminStats => ({
-    items: playableEntries().length,
-    movies: playableEntries().filter((entry) => entry.item.Type === "Movie").length,
-    shows: playableEntries().filter((entry) => entry.item.Type === "Series").length,
-    scanning,
-    lastScan,
-    folders: folderStats.length > 0 ? folderStats : roots.map((root) => ({ path: root, videos: 0, exists: true })),
-  })
+  const stats = (): AdminStats => {
+    const scan = scanJob.state()
+    return {
+      items: playableEntries().length,
+      movies: playableEntries().filter((entry) => entry.item.Type === "Movie").length,
+      shows: playableEntries().filter((entry) => entry.item.Type === "Series").length,
+      scanning: scan.status === "running" || scan.status === "cancelling",
+      lastScan,
+      scan,
+      folders: folderStats.length > 0 ? folderStats : roots.map((root) => ({ path: root, videos: 0, exists: true })),
+      skipped: library.skipped,
+    }
+  }
   const episodesOf = (seriesId: string) =>
     playableEntries()
       .filter((entry) => entry.item.Type === "Episode" && entry.item.SeriesId === seriesId)
@@ -1082,7 +1108,15 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         config: () => options.store!.config(),
         persist: (next) => options.store!.save(next),
         apply,
-        rescan,
+        // Booleans only: the key itself never leaves the server.
+        tmdb: () => {
+          const environment = Boolean(tmdbKeyFromEnvironment())
+          const saved = Boolean((options.store?.config().tmdbApiKey || "").trim())
+          return { configured: environment || saved, saved, fromEnvironment: environment }
+        },
+        scan: () => scanJob.state(),
+        startScan,
+        cancelScan: () => scanJob.cancel(),
         stats,
         port: () => boundPort || Number(options.port) || 8096,
         host: () => options.host || "127.0.0.1",
@@ -1155,8 +1189,24 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       return
     }
 
+    // The same scan a manual request runs: it takes the lock, updates the counts and the scan
+    // time every client reads, and reports a failure instead of answering as if it succeeded.
     if (url.pathname === "/Library/Refresh" && method === "POST") {
-      library = await scanLibrary({ roots, cacheFile: path.join(cacheDir, "probe-cache.json"), log })
+      const started = scanJob.start()
+      if (!started.started) {
+        sendJson(res, 409, { Message: "A library scan is already running. Wait for it to finish, or cancel it in the dashboard." })
+        return
+      }
+      await started.done
+      const result = scanJob.state()
+      if (result.status === "failed") {
+        sendJson(res, 500, { Message: result.error || "The library scan failed." })
+        return
+      }
+      if (result.status === "cancelled") {
+        sendJson(res, 409, { Message: "The library scan was cancelled." })
+        return
+      }
       sendEmpty(res, 204)
       return
     }
@@ -1743,7 +1793,18 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     await store.flush()
   }
 
-  return { server, port: address.port, serverId, apply, rescan, stats, close }
+  return {
+    server,
+    port: address.port,
+    serverId,
+    apply,
+    rescan: () => scanJob.rescan(),
+    startScan,
+    cancelScan: () => scanJob.cancel(),
+    scanState: () => scanJob.state(),
+    stats,
+    close,
+  }
 }
 
 /**

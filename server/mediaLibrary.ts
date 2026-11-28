@@ -123,11 +123,68 @@ export interface LibraryEntry {
   size: number
 }
 
+/** A video the scan found but did not put in the library, and why. */
+export interface SkippedFile {
+  file: string
+  reason: string
+}
+
 export interface MediaLibrary {
   libraries: LibraryEntry[]
   entries: Map<string, LibraryEntry>
   /** Every playable entry, in scan order. */
   playable: LibraryEntry[]
+  /** Videos the scan found and could not place. Reported, so none of them is lost silently. */
+  skipped: SkippedFile[]
+  /** Files the scan found but could not read at all. */
+  errors: number
+}
+
+/**
+ * What a scan is doing while it runs. Every number is counted from the work itself: a total is
+ * given only once discovery has found the files, so the dashboard never shows an invented
+ * percentage.
+ */
+export interface ScanProgress {
+  phase: "discovering" | "probing" | "indexing"
+  /** Video files found so far. Grows while the folders are walked. */
+  filesFound: number
+  /** Files the scan has finished reading. */
+  filesProcessed: number
+  /** How many files will be read. Null while discovery has not finished counting them. */
+  filesTotal: number | null
+  /** The file being read at this moment, if one is. */
+  currentFile: string | null
+  movies: number
+  shows: number
+  episodes: number
+  skipped: number
+  errors: number
+}
+
+/** The totals one scan produced, compared with the library it replaced. */
+export interface ScanCounts {
+  movies: number
+  shows: number
+  episodes: number
+  /** Items that were not in the library before. */
+  added: number
+  /** Items that were already there and whose record changed. */
+  updated: number
+  skipped: number
+  errors: number
+}
+
+export interface ScanSummary extends ScanCounts {
+  durationMs: number
+}
+
+/** Thrown when a scan was asked to stop at a safe boundary. */
+export class ScanCancelledError extends Error {
+  constructor() {
+    super("The scan was cancelled.")
+    this.name = "ScanCancelledError"
+  }
 }
 
 const VIDEO_EXT = new Set([
@@ -357,11 +414,16 @@ function probeFile(ffprobe: string, file: string): Promise<ProbeData | null> {
   })
 }
 
-/** Runs `work` over every item with at most `limit` in flight. */
-async function forEachLimited<T>(items: T[], limit: number, work: (item: T) => Promise<void>) {
+/**
+ * Runs `work` over every item with at most `limit` in flight. A `stop` that turns true ends the
+ * queue: no new item starts, and the work already running is allowed to finish before this
+ * returns, so a cancelled scan leaves nothing running behind it.
+ */
+async function forEachLimited<T>(items: T[], limit: number, work: (item: T) => Promise<void>, stop?: () => boolean) {
   let next = 0
   const workers = Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, async () => {
     while (true) {
+      if (stop?.()) return
       const index = next
       next += 1
       if (index >= items.length) return
@@ -416,19 +478,21 @@ async function sidecarArt(dir: string, baseName: string) {
   return art
 }
 
-async function videoFiles(dir: string, depth = 0): Promise<string[]> {
-  if (depth > 4) return []
+async function videoFiles(dir: string, depth = 0, stop?: () => boolean): Promise<string[]> {
+  if (depth > 4 || stop?.()) return []
   const files: string[] = []
   for (const entry of await readDir(dir)) {
+    if (stop?.()) return files
     const full = path.join(dir, entry.name)
     if (entry.isDirectory()) {
       // `.trickplay`, `.actors` and friends hold images, not episodes.
       if (entry.name.startsWith(".")) continue
-      files.push(...(await videoFiles(full, depth + 1)))
+      files.push(...(await videoFiles(full, depth + 1, stop)))
       continue
     }
     if (entry.isFile() && VIDEO_EXT.has(path.extname(entry.name).toLowerCase())) files.push(full)
   }
+
   return files
 }
 
@@ -458,6 +522,10 @@ export interface ScanOptions {
   cacheFile?: string
   ffprobe?: string
   log?: (message: string) => void
+  /** Asked to stop, the scan gives up at its next safe boundary and throws ScanCancelledError. */
+  signal?: AbortSignal
+  /** Called while the scan runs, so a dashboard can follow it. */
+  onProgress?: (progress: ScanProgress) => void
 }
 
 /**
@@ -468,6 +536,37 @@ export interface ScanOptions {
 export async function scanLibrary(options: ScanOptions): Promise<MediaLibrary> {
   const ffprobe = options.ffprobe || process.env.MIRU_FFPROBE || "ffprobe"
   const log = options.log || (() => {})
+
+  // What the scan has done so far, all of it counted from the work. `filesTotal` stays null until
+  // discovery has actually found the files, so nothing downstream has to guess a percentage.
+  let phase: ScanProgress["phase"] = "discovering"
+  let filesFound = 0
+  let filesProcessed = 0
+  let filesTotal: number | null = null
+  let currentFile: string | null = null
+  let movies = 0
+  let shows = 0
+  let episodes = 0
+  let errors = 0
+  let lastReport = 0
+
+  const stopped = () => Boolean(options.signal?.aborted)
+
+  const report = (force = false) => {
+    const listener = options.onProgress
+    if (!listener) return
+    // A large library probes eight files at a time; reporting every finished file would wake the
+    // page far more often than it can show. A quarter of a second is enough to look live.
+    const now = Date.now()
+    if (!force && now - lastReport < 250) return
+    lastReport = now
+    listener({ phase, filesFound, filesProcessed, filesTotal, currentFile, movies, shows, episodes, skipped: skipped.length, errors })
+  }
+
+  /** A safe place to stop: no library has been touched and no file is half-recorded. */
+  const checkpoint = () => {
+    if (stopped()) throw new ScanCancelledError()
+  }
   const cache = new Map<string, ProbeData>()
   if (options.cacheFile) {
     try {
@@ -480,6 +579,7 @@ export async function scanLibrary(options: ScanOptions): Promise<MediaLibrary> {
 
   const entries = new Map<string, LibraryEntry>()
   const playable: LibraryEntry[] = []
+  const skipped: SkippedFile[] = []
 
   interface Probed {
     data: ProbeData
@@ -491,10 +591,12 @@ export async function scanLibrary(options: ScanOptions): Promise<MediaLibrary> {
 
   /** Size, timestamps and streams for one file, from the cache when it has not changed. */
   const readOne = async (file: string) => {
+    currentFile = file
     let stat
     try {
       stat = await fs.stat(file)
     } catch {
+      errors += 1
       log(`Could not open ${file} - skipped.`)
       return
     }
@@ -506,6 +608,7 @@ export async function scanLibrary(options: ScanOptions): Promise<MediaLibrary> {
     }
     const data = await probeFile(ffprobe, file)
     if (!data) {
+      errors += 1
       log(`Could not read ${file} - skipped.`)
       return
     }
@@ -575,6 +678,8 @@ export async function scanLibrary(options: ScanOptions): Promise<MediaLibrary> {
       durationTicks: data.durationTicks,
       size: stat.size,
     })
+    movies += 1
+    report()
   }
 
   const addSeries = async (dir: string, files: string[]) => {
@@ -583,10 +688,18 @@ export async function scanLibrary(options: ScanOptions): Promise<MediaLibrary> {
     const seriesArt = await sidecarArt(dir, path.basename(dir))
     const seasons = new Map<number, { id: string; name: string }>()
 
-    const ordered = files
-      .map((file) => ({ file, episode: parseEpisode(path.basename(file)) }))
-      .filter((entry): entry is { file: string; episode: NonNullable<ReturnType<typeof parseEpisode>> } => Boolean(entry.episode))
-      .sort((a, b) => a.episode.season - b.episode.season || a.episode.episode - b.episode.episode)
+    const ordered: { file: string; episode: NonNullable<ReturnType<typeof parseEpisode>> }[] = []
+    for (const file of files) {
+      const episode = parseEpisode(path.basename(file))
+      if (episode) {
+        ordered.push({ file, episode })
+        continue
+      }
+      // This folder is a show because another file in it names an episode, so a file that does
+      // not would vanish without a word. It is reported instead, and the dashboard lists it.
+      skipped.push({ file, reason: `The name does not say which episode it is, so it is not part of ${parsed.title}.` })
+    }
+    ordered.sort((a, b) => a.episode.season - b.episode.season || a.episode.episode - b.episode.episode)
 
     let newest = 0
     let firstFile = ""
@@ -650,6 +763,8 @@ export async function scanLibrary(options: ScanOptions): Promise<MediaLibrary> {
         durationTicks: data.durationTicks,
         size: stat.size,
       })
+      episodes += 1
+      report()
     }
 
     if (ordered.length === 0) return
@@ -723,56 +838,16 @@ export async function scanLibrary(options: ScanOptions): Promise<MediaLibrary> {
       durationTicks: 0,
       size: 0,
     })
+    shows += 1
+    report()
   }
 
   const movieFiles: string[] = []
   const seriesDirs: { dir: string; files: string[] }[] = []
 
-  for (const root of options.roots) {
-    const rootEntries = await readDir(root)
-    if (rootEntries.length === 0) {
-      log(`Nothing to read at ${root}`)
-      continue
-    }
-
-    const rootFiles = rootEntries
-      .filter((entry) => entry.isFile() && VIDEO_EXT.has(path.extname(entry.name).toLowerCase()))
-      .map((entry) => path.join(root, entry.name))
-
-    if (rootFiles.some((file) => parseEpisode(path.basename(file)))) {
-      seriesDirs.push({ dir: root, files: rootFiles })
-      continue
-    }
-
-    for (const entry of rootEntries) {
-      const full = path.join(root, entry.name)
-      if (entry.isFile()) {
-        if (VIDEO_EXT.has(path.extname(entry.name).toLowerCase())) movieFiles.push(full)
-        continue
-      }
-      if (!entry.isDirectory() || entry.name.startsWith(".")) continue
-      const files = await videoFiles(full)
-      if (files.length === 0) continue
-      if (files.some((file) => parseEpisode(path.basename(file)))) seriesDirs.push({ dir: full, files })
-      else movieFiles.push(...files)
-    }
-  }
-
-  // Probing is a process per file, so a large library is read in parallel rather than one file at
-  // a time; everything after this point works from what was read.
-  const wanted = [...new Set([...movieFiles, ...seriesDirs.flatMap((series) => series.files)])]
-  if (wanted.length > 0) log(`Reading ${wanted.length} files...`)
-  let read = 0
-  await forEachLimited(wanted, 8, async (file) => {
-    await readOne(file)
-    read += 1
-    if (read % 250 === 0) log(`Read ${read}/${wanted.length} files`)
-  })
-
-  for (const file of movieFiles) await addMovie(file)
-  for (const series of seriesDirs) await addSeries(series.dir, series.files)
-
-  if (options.cacheFile) {
+  /** Everything read so far is valid, so a cancelled scan keeps the cache it filled. */
+  const saveCache = async () => {
+    if (!options.cacheFile) return
     try {
       await fs.mkdir(path.dirname(options.cacheFile), { recursive: true })
       const raw: ProbeCache = {}
@@ -782,6 +857,89 @@ export async function scanLibrary(options: ScanOptions): Promise<MediaLibrary> {
       // A cache that cannot be written only costs a probe next time.
     }
   }
+
+  try {
+    for (const root of options.roots) {
+      checkpoint()
+      const rootEntries = await readDir(root)
+      if (rootEntries.length === 0) {
+        log(`Nothing to read at ${root}`)
+        continue
+      }
+
+      const rootFiles = rootEntries
+        .filter((entry) => entry.isFile() && VIDEO_EXT.has(path.extname(entry.name).toLowerCase()))
+        .map((entry) => path.join(root, entry.name))
+
+      if (rootFiles.some((file) => parseEpisode(path.basename(file)))) {
+        seriesDirs.push({ dir: root, files: rootFiles })
+        filesFound += rootFiles.length
+        report()
+        continue
+      }
+
+      for (const entry of rootEntries) {
+        checkpoint()
+        const full = path.join(root, entry.name)
+        if (entry.isFile()) {
+          if (VIDEO_EXT.has(path.extname(entry.name).toLowerCase())) {
+            movieFiles.push(full)
+            filesFound += 1
+            report()
+          }
+          continue
+        }
+        if (!entry.isDirectory() || entry.name.startsWith(".")) continue
+        const files = await videoFiles(full, 0, stopped)
+        checkpoint()
+        if (files.length === 0) continue
+        if (files.some((file) => parseEpisode(path.basename(file)))) seriesDirs.push({ dir: full, files })
+        else movieFiles.push(...files)
+        filesFound += files.length
+        report()
+      }
+    }
+
+    // Probing is a process per file, so a large library is read in parallel rather than one file
+    // at a time; everything after this point works from what was read.
+    const wanted = [...new Set([...movieFiles, ...seriesDirs.flatMap((series) => series.files)])]
+    if (wanted.length > 0) log(`Reading ${wanted.length} files...`)
+    phase = "probing"
+    filesFound = wanted.length
+    filesTotal = wanted.length
+    report(true)
+    let read = 0
+    await forEachLimited(
+      wanted,
+      8,
+      async (file) => {
+        await readOne(file)
+        read += 1
+        filesProcessed += 1
+        if (read % 250 === 0) log(`Read ${read}/${wanted.length} files`)
+        report()
+      },
+      stopped,
+    )
+    checkpoint()
+    currentFile = null
+
+    phase = "indexing"
+    report(true)
+    for (const file of movieFiles) {
+      checkpoint()
+      await addMovie(file)
+    }
+    for (const series of seriesDirs) {
+      checkpoint()
+      await addSeries(series.dir, series.files)
+    }
+  } catch (error) {
+    // Cancelling keeps the probe results already read; the library itself is not touched.
+    if (error instanceof ScanCancelledError) await saveCache()
+    throw error
+  }
+  await saveCache()
 
   const libraries: LibraryEntry[] = []
   const hasMovies = [...entries.values()].some((entry) => entry.item.Type === "Movie")
@@ -838,7 +996,56 @@ export async function scanLibrary(options: ScanOptions): Promise<MediaLibrary> {
   }
   for (const library of libraries) entries.set(library.item.Id, library)
 
-  return { libraries, entries, playable }
+  if (skipped.length > 0) {
+    const files = skipped.length === 1 ? "file" : "files"
+    log(`${skipped.length} ${files} could not be placed in a show - the dashboard lists them.`)
+  }
+
+  report(true)
+  return { libraries, entries, playable, skipped, errors }
+}
+
+/** What one scan changed, compared with the library it replaces. */
+export function summarizeLibrary(previous: MediaLibrary, next: MediaLibrary): ScanCounts {
+  const every = [...next.entries.values()]
+  let added = 0
+  let updated = 0
+  for (const entry of every) {
+    // Folders and seasons are structure, not titles somebody added.
+    if (entry.item.Type !== "Movie" && entry.item.Type !== "Series" && entry.item.Type !== "Episode") continue
+    const before = previous.entries.get(entry.item.Id)
+    if (!before) added += 1
+    else if (fingerprint(before.item) !== fingerprint(entry.item)) updated += 1
+  }
+  return {
+    movies: every.filter((entry) => entry.item.Type === "Movie").length,
+    shows: every.filter((entry) => entry.item.Type === "Series").length,
+    episodes: every.filter((entry) => entry.item.Type === "Episode").length,
+    added,
+    updated,
+    skipped: next.skipped.length,
+    errors: next.errors,
+  }
+}
+
+/** The parts of an item a rescan can change. Artwork and dates alone are not a new item. */
+function fingerprint(item: MediaItem) {
+  return [
+    item.Name,
+    item.Type,
+    item.ParentId,
+    item.SeriesId,
+    item.SeasonId,
+    item.IndexNumber,
+    item.ParentIndexNumber,
+    item.ProductionYear,
+    item.DateCreated,
+    item.RunTimeTicks,
+    item.Size,
+    item.ChildCount,
+    item.RecursiveItemCount,
+    item.ImageTags?.Primary,
+  ].join("|")
 }
 
 function sourceFor(

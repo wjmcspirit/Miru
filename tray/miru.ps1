@@ -150,7 +150,11 @@ function Set-Startup([bool]$enabled) {
   try {
     $config = Get-Content -Raw -Path $configFile | ConvertFrom-Json
     $config | Add-Member -NotePropertyName startAtLogin -NotePropertyValue $enabled -Force
-    $config | ConvertTo-Json -Depth 5 | Set-Content -Path $configFile -Encoding UTF8
+    # Set-Content -Encoding UTF8 writes a byte order mark with Windows PowerShell, and the server's
+    # JSON.parse rejects one: the settings would read as missing and be replaced by fresh ones.
+    # Plain UTF-8 is written instead, leaving every other setting in the file as it was.
+    $json = $config | ConvertTo-Json -Depth 5
+    [System.IO.File]::WriteAllText($configFile, $json, (New-Object System.Text.UTF8Encoding($false)))
   } catch { }
 }
 

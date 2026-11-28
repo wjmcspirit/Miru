@@ -5,6 +5,7 @@ import path from "node:path"
 import { randomBytes } from "node:crypto"
 import { spawn } from "node:child_process"
 import { hasPassword, networkAddresses, passwordMatches, type MiruConfig } from "./config"
+import type { ScanState } from "./scanJob"
 
 /**
  * The server's own web pages: the first-run setup and the dashboard that replaces it afterwards.
@@ -18,14 +19,23 @@ export interface AdminStats {
   shows: number
   scanning: boolean
   lastScan: string | null
+  /** The scan lifecycle: idle, running, cancelling, and how the last one ended. */
+  scan: ScanState
   folders: { path: string; videos: number; exists: boolean }[]
+  /** Videos the last scan found but could not place, each with the reason. */
+  skipped: { file: string; reason: string }[]
 }
 
 export interface AdminBridge {
   config: () => MiruConfig
   persist: (config: MiruConfig) => Promise<void>
   apply: (next: { serverName?: string; userName?: string; password?: string; folders?: string[] }) => Promise<void>
-  rescan: () => Promise<void>
+  /** Whether TMDb has a key, and whether an environment variable overrides a saved one. */
+  tmdb: () => { configured: boolean; saved: boolean; fromEnvironment: boolean }
+  scan: () => ScanState
+  /** Starts a scan unless one is running; the answer says which. */
+  startScan: () => { started: boolean; state: ScanState }
+  cancelScan: () => { cancelled: boolean; state: ScanState }
   stats: () => AdminStats
   port: () => number
   host: () => string
@@ -261,6 +271,8 @@ input[type=text], input[type=password] {
   width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line);
   background: #0b0d13; color: var(--text); font: inherit;
 }
+.key-row { display: flex; gap: 8px; align-items: center; }
+.key-row input { flex: 1; min-width: 0; }
 input:focus { outline: 2px solid rgba(242,193,78,.45); outline-offset: 1px; border-color: var(--accent); }
 .row { display: grid; gap: 16px; grid-template-columns: 1fr 1fr; }
 .field { margin-bottom: 16px; }
@@ -272,6 +284,19 @@ input:focus { outline: 2px solid rgba(242,193,78,.45); outline-offset: 1px; bord
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 10px rgba(78,203,143,.7); }
 .dot.busy { background: var(--accent); box-shadow: 0 0 10px rgba(242,193,78,.7); animation: pulse 1.1s infinite ease-in-out; }
 @keyframes pulse { 50% { opacity: .35; } }
+.scan-panel { border: 1px solid var(--line); background: #0c0e14; border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+.scan-panel:empty { display: none; }
+.scan-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.scan-title { font-size: 13.5px; font-weight: 600; }
+.scan-count { color: var(--muted); font-size: 12.5px; margin-left: auto; text-align: right; }
+.bar { height: 6px; border-radius: 999px; background: #1a1e2b; overflow: hidden; margin: 10px 0 2px; }
+.bar span { display: block; height: 100%; background: var(--accent); border-radius: 999px; transition: width .4s ease; }
+.bar.unknown span { width: 35%; animation: scan-slide 1.4s infinite ease-in-out; }
+@keyframes scan-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
+.scan-file { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.scan-line { margin: 6px 0 0; }
+.scan-actions { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.scan-actions .spacer { flex: 1; }
 .steps { display: flex; gap: 10px; margin: 0 0 26px; padding: 0; list-style: none; }
 .steps li { font-size: 12.5px; color: var(--muted); padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); }
 .steps li.now { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); font-weight: 650; }
@@ -338,7 +363,13 @@ function esc(value) {
 
 async function api(pathname, options) {
   const response = await fetch('/admin/api' + pathname, Object.assign({ headers: { 'content-type': 'application/json' } }, options || {}));
-  if (response.status === 401) { state = null; renderLogin(); throw new Error('Sign in first.'); }
+  // The page polls the server every few seconds. A poll that finds a signed-out browser must not
+  // rebuild the sign-in form: replacing it threw away whatever had been typed, one character in.
+  if (response.status === 401) {
+    state = null;
+    if (!document.getElementById('pw')) renderLogin();
+    throw new Error('Sign in first.');
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || 'That did not work.');
   return data;
@@ -352,9 +383,93 @@ function countLine(folder) {
 
 function statusLine() {
   if (!state.status) return '';
-  if (state.status.scanning) return 'Scanning your folders…';
+  const scan = state.status.scan || {};
+  if (state.status.scanning) return scan.status === 'cancelling' ? 'Stopping the scan…' : 'Scanning your folders…';
+  if (scan.status === 'failed') return 'Last scan failed';
+  if (scan.status === 'cancelled') return 'Last scan cancelled';
   const when = state.status.lastScan ? new Date(state.status.lastScan).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
   return state.status.items.toLocaleString() + ' titles' + (when ? ' · scanned ' + when : '');
+}
+
+function tmdbLine() {
+  const tmdb = (state && state.tmdb) || {};
+  if (tmdb.fromEnvironment) return 'A key is set by the environment (MIRU_TMDB_KEY or TMDB_API_KEY). It is used instead of a key saved here.';
+  if (tmdb.saved) return 'A key is saved. It is never shown again; type a new one to replace it.';
+  return 'No key is saved yet. Miru works without one, using only what your files say.';
+}
+
+function timeOf(value) {
+  return value ? new Date(value).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+}
+
+function shortName(file) {
+  const parts = String(file || '').split(/[\\/]/);
+  return parts[parts.length - 1] || '';
+}
+
+function countText(count, one, many) {
+  const value = Number(count) || 0;
+  return value.toLocaleString() + ' ' + (value === 1 ? one : many);
+}
+
+function phaseName(progress) {
+  if (!progress) return 'Starting the scan';
+  if (progress.phase === 'discovering') return 'Looking through your folders';
+  if (progress.phase === 'probing') return 'Reading video files';
+  if (progress.phase === 'indexing') return 'Building the library';
+  return 'Scanning the library';
+}
+
+// The scan's own card area. Everything it says comes from the server's scan state; when the total
+// is not known yet it shows an unknown-length bar rather than a made-up percentage.
+function scanPanel() {
+  const status = state && state.status;
+  const scan = (status && status.scan) || {};
+  const progress = scan.progress || null;
+  if (status && status.scanning) {
+    const stopping = scan.status === 'cancelling';
+    const total = progress && progress.filesTotal ? progress.filesTotal : 0;
+    const done = progress ? progress.filesProcessed : 0;
+    const parts = [];
+    if (total) parts.push(done.toLocaleString() + ' of ' + total.toLocaleString() + ' files');
+    else if (progress && progress.filesFound) parts.push(countText(progress.filesFound, 'file found', 'files found'));
+    if (progress && progress.movies) parts.push(countText(progress.movies, 'film', 'films'));
+    if (progress && progress.shows) parts.push(countText(progress.shows, 'show', 'shows'));
+    if (progress && progress.skipped) parts.push(countText(progress.skipped, 'file skipped', 'files skipped'));
+    if (progress && progress.errors) parts.push(countText(progress.errors, 'error', 'errors'));
+    const percent = total ? Math.min(100, Math.round((done / total) * 100)) : 0;
+    return '<div class="scan-head"><span class="scan-title">' + esc(stopping ? 'Stopping the scan…' : phaseName(progress)) + '</span><span class="scan-count">' + esc(parts.join(' · ') || 'Starting…') + '</span></div>' +
+      (total
+        ? '<div class="bar"><span style="width:' + percent + '%"></span></div>'
+        : '<div class="bar unknown"><span></span></div>') +
+      (progress && progress.currentFile && !stopping ? '<p class="hint mono scan-file" title="' + esc(progress.currentFile) + '">' + esc(shortName(progress.currentFile)) + '</p>' : '') +
+      '<div class="scan-actions"><span class="spacer"></span><button class="btn small ghost" id="scan-cancel"' + (stopping ? ' disabled' : '') + '>' + (stopping ? 'Stopping…' : 'Cancel scan') + '</button></div>';
+  }
+  if (scan.status === 'failed') {
+    return '<p class="error scan-line">The last scan failed: ' + esc(scan.error || 'something went wrong.') + '</p>' +
+      '<p class="hint">Your library was left as it was. Scan again when you are ready.</p>';
+  }
+  if (scan.status === 'cancelled') {
+    const read = progress ? progress.filesProcessed : 0;
+    return '<p class="hint scan-line">The scan was cancelled' + (scan.finishedAt ? ' at ' + esc(timeOf(scan.finishedAt)) : '') + (read ? ' after ' + countText(read, 'file', 'files') : '') + '. Your library was left as it was.</p>';
+  }
+  if (scan.status === 'completed' && scan.summary) {
+    const summary = scan.summary;
+    const totals = [
+      countText(summary.movies, 'film', 'films'),
+      countText(summary.shows, 'show', 'shows'),
+      countText(summary.episodes, 'episode', 'episodes'),
+    ].join(' · ');
+    const changes = [
+      countText(summary.added, 'item added', 'items added'),
+      countText(summary.updated, 'item updated', 'items updated'),
+      countText(summary.skipped, 'file skipped', 'files skipped'),
+      countText(summary.errors, 'error', 'errors'),
+    ].join(' · ');
+    return '<p class="hint scan-line">Last scan finished' + (scan.finishedAt ? ' at ' + esc(timeOf(scan.finishedAt)) : '') + ' · ' + esc(totals) + '</p>' +
+      '<p class="hint scan-line">' + esc(changes) + '</p>';
+  }
+  return '<p class="hint scan-line">No scan has run yet.</p>';
 }
 
 function renderLogin() {
@@ -447,6 +562,12 @@ function renderSetup() {
   } else {
     const tick = async () => {
       await load();
+      const failed = state && state.status && state.status.scan && state.status.scan.status === 'failed';
+      if (failed) {
+        const line = document.getElementById('scan-line');
+        if (line) line.textContent = 'The scan failed: ' + (state.status.scan.error || 'something went wrong.');
+        return;
+      }
       const done = state && state.setupComplete && state.status && !state.status.scanning;
       if (done) {
         const button = document.getElementById('to-dash');
@@ -469,8 +590,13 @@ function renderSetup() {
   }
 }
 
+function skippedFiles() {
+  return (state && state.status && state.status.skipped) || [];
+}
+
 function renderDashboard() {
   const urls = state.urls || [];
+  const skipped = skippedFiles();
   const lan = urls.filter((url) => !/127\.0\.0\.1|localhost/.test(url));
   const local = urls.find((url) => /127\.0\.0\.1|localhost/.test(url)) || urls[0] || '';
   root.innerHTML =
@@ -478,10 +604,20 @@ function renderDashboard() {
     '<div class="grid2">' +
       '<div>' +
         '<div class="card"><header><h2>Library</h2><span class="spacer"></span><span class="pill"><span class="dot' + (state.status.scanning ? ' busy' : '') + '"></span><span id="scan-state">' + esc(statusLine()) + '</span></span></header>' +
+          '<div class="scan-panel" id="scan-panel">' + scanPanel() + '</div>' +
           ((state.folders || []).map((folder) => '<div class="folder"><span class="path mono">' + esc(folder.path) + '</span><span class="count">' + esc(countLine(folder)) + '</span><button class="btn small ghost" data-remove="' + esc(folder.path) + '">Remove</button></div>').join('') || '<p class="hint">No folders yet.</p>') +
-          '<div class="actions"><button class="btn" id="add-folder">+ Add folder</button><span class="spacer"></span><button class="btn primary" id="scan">Scan now</button></div>' +
+          '<div class="actions"><button class="btn" id="add-folder">+ Add folder</button><span class="spacer"></span><button class="btn primary" id="scan"' + (state.status.scanning ? ' disabled' : '') + '>' + (state.status.scanning ? 'Scanning…' : 'Scan now') + '</button></div>' +
           '<div class="error" id="err"></div>' +
         '</div>' +
+        // A scan used to drop a video whose name did not say which episode it was. Naming them
+        // here is what turns that from a title that vanished into a file the owner can rename.
+        (skipped.length > 0
+          ? '<div class="card"><header><h2>Not in the library</h2><span class="spacer"></span><span class="pill">' + skipped.length + (skipped.length === 1 ? ' file' : ' files') + '</span></header>' +
+            '<p class="hint">The scan found these but did not add them. Rename one like <span class="mono">Show S01E02.mkv</span>, then scan again.</p>' +
+            skipped.slice(0, 8).map((entry) => '<div class="folder"><span class="path mono">' + esc(entry.file) + '</span></div><p class="hint" style="margin:6px 2px 14px">' + esc(entry.reason) + '</p>').join('') +
+            (skipped.length > 8 ? '<p class="hint">and ' + (skipped.length - 8) + ' more.</p>' : '') +
+          '</div>'
+          : '') +
         '<div class="card"><header><h2>Account</h2></header>' +
           '<div class="field"><label>Account name</label><div class="mono">' + esc(state.userName) + '</div></div>' +
           // A real form, so Enter in either box saves. Plain divs left Enter doing nothing at all,
@@ -504,6 +640,16 @@ function renderDashboard() {
           '<div class="toggle"><input type="checkbox" id="startup"' + (state.startAtLogin ? ' checked' : '') + ' /><label for="startup" style="margin:0;text-transform:none;letter-spacing:0;font-size:14px;color:var(--text)">Start Miru when I sign in to Windows</label></div>' +
           '<p class="hint">The tray app keeps the server running in the background. Use the tray menu to open it, restart it or quit.</p>' +
         '</div>' +
+        '<div class="card"><header><h2>Metadata</h2><span class="spacer"></span><span class="pill">TMDb</span></header>' +
+          '<p class="hint">Synopses, cast and extra artwork come from The Movie Database. Miru works without a key; a free key from your TMDb account turns the extra details on.</p>' +
+          '<div class="field" style="margin-top:14px"><label for="tmdb-key">TMDb API key</label>' +
+            '<div class="key-row"><input id="tmdb-key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your API key" /><button class="btn small ghost" id="tmdb-reveal" type="button">Show</button></div>' +
+          '</div>' +
+          '<p class="hint" id="tmdb-state">' + esc(tmdbLine()) + '</p>' +
+          '<div class="actions"><span class="spacer"></span>' + (state.tmdb && state.tmdb.saved ? '<button class="btn small ghost" id="tmdb-remove" type="button">Remove saved key</button>' : '') + '<button class="btn" id="tmdb-save" type="button">Save key</button></div>' +
+          '<div class="hint" id="tmdb-note"></div>' +
+          '<div class="error" id="tmdb-err"></div>' +
+        '</div>' +
       '</div>' +
     '</div>' +
     '<footer>Miru Server · ' + state.items + '</footer>';
@@ -511,6 +657,17 @@ function renderDashboard() {
   document.getElementById('scan').onclick = async () => {
     try {
       await api('/scan', { method: 'POST', body: '{}' });
+      await load();
+    } catch (error) {
+      document.getElementById('err').textContent = error.message;
+      await load().catch(() => {});
+    }
+  };
+  const cancelScan = document.getElementById('scan-cancel');
+  if (cancelScan) cancelScan.onclick = async () => {
+    cancelScan.disabled = true;
+    try {
+      await api('/scan/cancel', { method: 'POST', body: '{}' });
       await load();
     } catch (error) {
       document.getElementById('err').textContent = error.message;
@@ -556,14 +713,86 @@ function renderDashboard() {
       event.target.checked = !event.target.checked;
     }
   };
+  const tmdbKey = document.getElementById('tmdb-key');
+  const tmdbReveal = document.getElementById('tmdb-reveal');
+  tmdbReveal.onclick = () => {
+    const showing = tmdbKey.type === 'text';
+    tmdbKey.type = showing ? 'password' : 'text';
+    tmdbReveal.textContent = showing ? 'Show' : 'Hide';
+  };
+  document.getElementById('tmdb-save').onclick = async () => {
+    const note = document.getElementById('tmdb-note');
+    const target = document.getElementById('tmdb-err');
+    note.textContent = '';
+    target.textContent = '';
+    if (!tmdbKey.value.trim()) {
+      target.textContent = 'Enter the key from your TMDb account first.';
+      return;
+    }
+    const button = document.getElementById('tmdb-save');
+    button.disabled = true;
+    try {
+      const result = await api('/tmdb', { method: 'POST', body: JSON.stringify({ key: tmdbKey.value }) });
+      // The box is cleared before the redraw, so the key is not left sitting in the page either.
+      tmdbKey.value = '';
+      tmdbKey.type = 'password';
+      await load();
+      const saved = document.getElementById('tmdb-note');
+      if (saved) saved.textContent = result.fromEnvironment
+        ? 'Key saved. The environment key is still the one in use.'
+        : 'Key saved. Metadata lookups use it from now on.';
+    } catch (error) {
+      target.textContent = error.message;
+      button.disabled = false;
+    }
+  };
+  const tmdbRemove = document.getElementById('tmdb-remove');
+  if (tmdbRemove) tmdbRemove.onclick = async () => {
+    const target = document.getElementById('tmdb-err');
+    target.textContent = '';
+    tmdbRemove.disabled = true;
+    try {
+      await api('/tmdb', { method: 'POST', body: JSON.stringify({ remove: true }) });
+      await load();
+      const note = document.getElementById('tmdb-note');
+      if (note) note.textContent = 'Saved key removed.';
+    } catch (error) {
+      target.textContent = error.message;
+      tmdbRemove.disabled = false;
+    }
+  };
   document.querySelectorAll('[data-copy]').forEach((button) => {
     button.onclick = () => navigator.clipboard.writeText(button.dataset.copy).then(() => { button.textContent = 'Copied'; });
   });
   document.getElementById('copy-all').onclick = () => navigator.clipboard.writeText(urls.join('\\n'));
 }
 
-async function load() {
+let shownSignature = '';
+
+function stateSignature(data) {
+  return JSON.stringify({
+    setup: data.setupComplete,
+    name: data.serverName,
+    user: data.userName,
+    hasPassword: data.hasPassword,
+    startup: data.startAtLogin,
+    items: data.items,
+    folders: data.folders,
+    lastScan: data.status && data.status.lastScan,
+    scan: data.status && data.status.scan,
+    skipped: data.status && data.status.skipped,
+    urls: data.urls,
+    port: data.port,
+  });
+}
+
+async function load(quiet) {
   const data = await api('/state');
+  const signature = stateSignature(data);
+  // A quiet poll that found nothing new does not redraw the page, so a box being typed in keeps
+  // its text and focus; a scan started elsewhere still shows up, and its end is drawn once.
+  if (quiet && signature === shownSignature) return;
+  shownSignature = signature;
   state = data;
   document.getElementById('brand-name').textContent = data.serverName;
   document.getElementById('sign-out').hidden = !data.hasPassword;
@@ -636,7 +865,10 @@ document.getElementById('sign-out').onclick = async () => {
 };
 
 load().catch((error) => { if (!state) renderLogin(); });
-setInterval(() => { if (state && state.status && state.status.scanning) load().catch(() => {}); }, 2500);
+// Follow the server, including a scan started from the app or another browser. The signature check
+// in load() means an unchanged page is not redrawn, and the last read always lands after the scan
+// stops, so the page cannot be left saying "Scanning…" forever.
+setInterval(() => { load(true).catch(() => {}); }, 2500);
 </script>
 </body>
 </html>`
@@ -717,6 +949,8 @@ export async function handleAdmin(
       serverName: current.serverName,
       userName: current.userName,
       hasPassword: hasPassword(current),
+      // Only whether a key exists is ever sent: the key itself stays on the server.
+      tmdb: bridge.tmdb(),
       folders: stats.folders,
       startAtLogin: current.startAtLogin,
       port: bridge.port(),
@@ -826,13 +1060,55 @@ export async function handleAdmin(
   if (route === "/password" && method === "POST") {
     const password = String((await body(req)).password ?? "")
     await bridge.apply({ password })
+    // Setting a password used to lock the browser out of the page it was typed on: the next poll
+    // answered 401 and the dashboard became a sign-in form. Signing the browser in here keeps the
+    // owner where they were.
+    if (password) {
+      const token = randomBytes(24).toString("hex")
+      sessions.set(token, Date.now() + SESSION_MS)
+      res.setHeader("set-cookie", `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_MS / 1000}`)
+    }
     json(res, 200, { ok: true, hasPassword: Boolean(password) })
     return true
   }
 
+  if (route === "/tmdb" && method === "POST") {
+    const payload = await body(req)
+    const current = bridge.config()
+    if (payload.remove === true) {
+      const next = { ...current }
+      delete next.tmdbApiKey
+      await bridge.persist(next)
+      json(res, 200, { ok: true, ...bridge.tmdb() })
+      return true
+    }
+    const key = typeof payload.key === "string" ? payload.key.trim() : ""
+    if (!key) {
+      json(res, 400, { error: "Enter a TMDb API key first. Saving an empty box leaves the saved key as it is." })
+      return true
+    }
+    if (key.length > 400 || /\s/.test(key)) {
+      json(res, 400, { error: "That does not look like a TMDb API key." })
+      return true
+    }
+    await bridge.persist({ ...current, tmdbApiKey: key })
+    json(res, 200, { ok: true, ...bridge.tmdb() })
+    return true
+  }
+
   if (route === "/scan" && method === "POST") {
-    void bridge.rescan().catch((error: unknown) => bridge.log(error instanceof Error ? error.message : "Scan failed."))
-    json(res, 200, { ok: true })
+    const result = bridge.startScan()
+    if (!result.started) {
+      json(res, 409, { error: "A scan is already running. Wait for it to finish, or cancel it.", state: result.state })
+      return true
+    }
+    json(res, 200, { ok: true, state: result.state })
+    return true
+  }
+
+  if (route === "/scan/cancel" && method === "POST") {
+    const result = bridge.cancelScan()
+    json(res, 200, { ok: true, cancelled: result.cancelled, state: result.state })
     return true
   }
 

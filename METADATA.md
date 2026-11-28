@@ -13,14 +13,19 @@ rating is ever drawn.
 
 The key is read on the server and never reaches a browser. Either:
 
+- **Dashboard** — open the dashboard (`http://127.0.0.1:8097/admin` on the machine running the server), find
+  the *Metadata* card, paste the key and press *Save key*. It is written to `%APPDATA%\Miru\config.json` and
+  used by the next lookup, with no restart. The box is masked and the saved key is never sent back to the
+  page; type a new one to replace it, or press *Remove saved key* to clear it.
 - **Environment** — set `MIRU_TMDB_KEY` (or `TMDB_API_KEY`) before starting the server. Use this for
   a development checkout:
   ```bash
   MIRU_TMDB_KEY=your-key npm run server
   ```
+  An environment key takes precedence over one saved in the dashboard.
 - **Settings file** — add `"tmdbApiKey": "your-key"` to `%APPDATA%\Miru\config.json` (on Linux/macOS,
-  `~/.miru` or the folder named by `MIRU_HOME`), then restart the server. The Dashboard's own settings
-  always preserve this field when it saves, so a rename or folder change does not wipe it.
+  `~/.miru` or the folder named by `MIRU_HOME`). The Dashboard's own settings always preserve this field
+  when it saves, so a rename or folder change does not wipe it.
 
 A free key is available from your TMDb account under *Settings → API*. Do not commit a key, and do
 not put one in the web app: the browser only ever asks this server for the answer.
