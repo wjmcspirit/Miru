@@ -1,7 +1,7 @@
 <#
-    Mirufin TV test harness.
+    Miru TV test harness.
 
-    Drives the Mirufin app on a physical Android TV / Google TV / Fire TV device over ADB, and
+    Drives the Miru app on a physical Android TV / Google TV / Fire TV device over ADB, and
     keeps every artifact it produces in one project-local folder.
 
     SAFETY - read this before changing anything here
@@ -54,7 +54,7 @@ param(
     # Logcat: how many recent lines, and an optional adb logcat filter spec.
     [int]$Lines = 300,
     [string]$Filter = '',
-    # Logcat: keep only the lines of the running Mirufin process.
+    # Logcat: keep only the lines of the running Miru process.
     [switch]$AppOnly,
 
     # Pause after each remote press, in milliseconds, so a sequence is not sent faster than the
@@ -75,9 +75,9 @@ $ErrorActionPreference = 'Continue'
 
 # ---------------------------------------------------------------- the verified target
 
-$TV_APP_ID = 'app.mirufin.tv'
+$TV_APP_ID = 'app.miru.tv'
 $TV_ACTIVITY = "$TV_APP_ID/.StartupActivity"
-# Every Mirufin release has been signed with this key. An APK signed by anything else cannot
+# Every Miru release has been signed with this key. An APK signed by anything else cannot
 # update the app on the television, so installing one is refused unless it is asked for.
 $RELEASE_CERT_SHA256 = '97998D1CDD2C54A0538446A68C02B7B8B59C8E492BC68487879FDDAB47075C8B'
 # Anything that names the phone. A serial or an identity matching one of these is never a target.
@@ -357,7 +357,7 @@ function Save-Screenshot {
 
     if (-not (Test-PngFile $path)) {
         Write-Note 'The direct capture was not a PNG; taking it through the device instead.'
-        $remote = '/sdcard/mirufin-tv-screenshot.png'
+        $remote = '/sdcard/miru-tv-screenshot.png'
         Invoke-Adb -Arguments @('shell', 'screencap', '-p', $remote) | Out-Null
         Invoke-Adb -Arguments @('pull', $remote, $path) | Out-Null
         Invoke-Adb -Arguments @('shell', 'rm', '-f', $remote) -AllowFailure | Out-Null
@@ -404,7 +404,7 @@ function Get-AppPid {
 <#
     A dump of the recent log buffer, saved to the results folder.
 
-    `-AppOnly` narrows it to Mirufin's own process with `--pid`, so a session reads as the app's
+    `-AppOnly` narrows it to Miru's own process with `--pid`, so a session reads as the app's
     own story rather than as the whole device's. `-Filter` adds an adb logcat filter spec on top.
 #>
 function Save-Logcat {
@@ -415,9 +415,9 @@ function Save-Logcat {
         $appPid = Get-AppPid
         if ($appPid) {
             $arguments += "--pid=$appPid"
-            Write-Note "Mirufin is running as pid $appPid."
+            Write-Note "Miru is running as pid $appPid."
         } else {
-            Write-Note 'Mirufin is not running, so the dump is the whole buffer rather than just the app.'
+            Write-Note 'Miru is not running, so the dump is the whole buffer rather than just the app.'
         }
     }
     if ($Filter) { $arguments += $Filter }
@@ -444,7 +444,7 @@ function Resolve-Apk {
     }
     $candidates = @(
         (Join-Path $script:RepoRoot 'android\app\build\outputs\apk\release\app-release.apk'),
-        (Join-Path $script:RepoRoot 'mirufin.apk')
+        (Join-Path $script:RepoRoot 'miru.apk')
     )
     foreach ($candidate in $candidates) {
         if (Test-Path $candidate) { return (Resolve-Path -LiteralPath $candidate).Path }
@@ -478,9 +478,9 @@ function Install-Release {
             }
             $digest = $digestMatch.Groups[1].Value.ToUpper()
             if ($digest -ne $RELEASE_CERT_SHA256) {
-                throw "The APK at $apkPath is signed with $digest, not the Mirufin release key. Pass -SkipApkSignatureCheck only if you mean to install it anyway."
+                throw "The APK at $apkPath is signed with $digest, not the Miru release key. Pass -SkipApkSignatureCheck only if you mean to install it anyway."
             }
-            Write-Ok 'APK is signed with the Mirufin release key.'
+            Write-Ok 'APK is signed with the Miru release key.'
         }
     }
 
@@ -497,14 +497,14 @@ function Start-App {
     $result = Invoke-Adb -Arguments @('shell', 'am', 'start', '-n', $TV_ACTIVITY) -AllowFailure
     $text = ($result.Output -join "`n")
     if ($text -match 'Error:|Exception|does not exist') {
-        throw "Mirufin did not start:`n$text"
+        throw "Miru did not start:`n$text"
     }
     Start-Sleep -Seconds 1
     $appPid = Get-AppPid
     if ($appPid) {
-        Write-Ok "Mirufin is running (pid $appPid)."
+        Write-Ok "Miru is running (pid $appPid)."
     } else {
-        Write-Note "The launch command was accepted, but no Mirufin process is visible yet:`n$text"
+        Write-Note "The launch command was accepted, but no Miru process is visible yet:`n$text"
     }
 }
 
@@ -536,20 +536,20 @@ function Show-Foreground {
         }
     }
     $appPid = Get-AppPid
-    if ($appPid) { Write-Ok "Mirufin is running (pid $appPid)." } else { Write-Note 'Mirufin is not running.' }
+    if ($appPid) { Write-Ok "Miru is running (pid $appPid)." } else { Write-Note 'Miru is not running.' }
 }
 
 # ---------------------------------------------------------------- help
 
 function Show-Help {
     Write-Host @'
-Mirufin TV test harness - every action is aimed at the television named by -Serial.
+Miru TV test harness - every action is aimed at the television named by -Serial.
 
   Verify        prove the serial is the TV (model / device / manufacturer), and list devices
   Screenshot    save a timestamped PNG of the TV screen under test-results\tv
   Install       install the signed release APK over the app (install -r; data is kept)
-  Launch        start app.mirufin.tv on the TV
-  Foreground    print the TV's focused window and whether Mirufin is running
+  Launch        start app.miru.tv on the TV
+  Foreground    print the TV's focused window and whether Miru is running
   Up Down Left Right OK Enter Back Home
                 send one remote press
   Key           send any keyevent: -Key KEYCODE_MEDIA_PLAY_PAUSE (or a number)
@@ -582,7 +582,7 @@ if (-not (Test-Path $script:ResultsRoot)) {
 $script:SessionLog = Join-Path $script:ResultsRoot "tv-session-$($script:Stamp)-$PID.log"
 
 Write-Host ''
-Write-Host 'Mirufin TV test harness' -ForegroundColor White
+Write-Host 'Miru TV test harness' -ForegroundColor White
 Write-Note "Serial:  $($script:Serial)"
 Write-Note "adb:     $script:Adb"
 Write-Note "Results: $script:ResultsRoot"

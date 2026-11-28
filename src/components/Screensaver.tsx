@@ -27,12 +27,12 @@ export function Screensaver() {
     }
     window.addEventListener("pointermove", wake)
     window.addEventListener("keydown", wake)
-    window.addEventListener("mirufin-screensaver", preview)
+    window.addEventListener("miru-screensaver", preview)
     return () => {
       window.clearTimeout(timer)
       window.removeEventListener("pointermove", wake)
       window.removeEventListener("keydown", wake)
-      window.removeEventListener("mirufin-screensaver", preview)
+      window.removeEventListener("miru-screensaver", preview)
     }
   }, [prefs.screensaverMinutes])
 

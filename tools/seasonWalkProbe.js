@@ -309,7 +309,7 @@
   body.appendChild(similar.section)
   detail.appendChild(body)
   main.appendChild(detail)
-  var remote = window.mirufinRemote
+  var remote = window.miruRemote
 
   function nextFrame() {
     return new Promise(function (done) {

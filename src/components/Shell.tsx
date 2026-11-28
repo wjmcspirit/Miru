@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from "react"
 import { NavLink, Outlet, useLocation } from "react-router-dom"
+import { LOGO_SRC } from "../lib/assets"
 import { isLiveTvLibrary, isShowLibrary, orderMainRailLibraries, railLibraries } from "../lib/homeLayout"
 import { usePrefs, useSession } from "../session"
 import { ErrorBoundary } from "./ErrorBoundary"
@@ -132,8 +133,8 @@ export function Shell() {
     <StageProvider>
     <div className="shell">
       <header className="side">
-        <div className="brand" role="img" aria-label="Mirufin">
-          <img className="brand-logo" src="/mirufin-logo.png" alt="" />
+        <div className="brand" role="img" aria-label="Miru">
+          <img className="brand-logo" src={LOGO_SRC} alt="" />
         </div>
         <nav
           className="side-nav"

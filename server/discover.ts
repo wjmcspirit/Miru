@@ -7,6 +7,8 @@ export interface DiscoveredServer {
   name: string
   address: string
   id: string
+  /** What the server calls itself; another product answering the same protocol says Jellyfin. */
+  product?: string
 }
 
 function cleanAddress(input: string) {
@@ -38,18 +40,37 @@ function remember(found: Map<string, DiscoveredServer>, server: DiscoveredServer
   if (!found.has(id)) found.set(id, { ...server, address, id })
 }
 
-function probeLocal(): Promise<DiscoveredServer | null> {
+/**
+ * The ports a server on this machine is looked for on. 8096 is Jellyfin's own default and also the
+ * default for Miru's server; 8099 is where Miru's server runs beside a Jellyfin that already
+ * holds 8096. `MIRU_PORTS` replaces the list.
+ */
+function localPorts() {
+  const configured = (process.env.MIRU_PORTS || "")
+    .split(",")
+    .map((value) => Number(value.trim()))
+    .filter((port) => Number.isFinite(port) && port > 0)
+  return configured.length > 0 ? configured : [8096, 8097, 8098, 8099]
+}
+
+/** Asks a server what it is, which is also how another product's server is told apart. */
+function probeAddress(address: string): Promise<DiscoveredServer | null> {
   return new Promise((resolve) => {
-    const request = http.get("http://127.0.0.1:8096/System/Info/Public", { timeout: 800 }, (response) => {
+    const request = http.get(`${address}/System/Info/Public`, { timeout: 800 }, (response) => {
       const chunks: Buffer[] = []
       response.on("data", (chunk: Buffer) => chunks.push(chunk))
       response.on("end", () => {
         try {
-          const info = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { ServerName?: string; Id?: string }
+          const info = JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
+            ServerName?: string
+            ProductName?: string
+            Id?: string
+          }
           resolve({
-            name: info.ServerName || "Jellyfin",
-            address: "http://127.0.0.1:8096",
-            id: info.Id || "local",
+            name: info.ServerName || "Miru",
+            address,
+            id: info.Id || address,
+            product: info.ProductName || "",
           })
         } catch {
           resolve(null)
@@ -62,6 +83,10 @@ function probeLocal(): Promise<DiscoveredServer | null> {
       resolve(null)
     })
   })
+}
+
+function probeLocal(port: number) {
+  return probeAddress(`http://127.0.0.1:${port}`)
 }
 
 function probeNetwork(timeoutMs: number): Promise<DiscoveredServer[]> {
@@ -111,11 +136,27 @@ function probeNetwork(timeoutMs: number): Promise<DiscoveredServer[]> {
 }
 
 export async function discoverServers(timeoutMs = 1800) {
-  const [local, network] = await Promise.all([probeLocal(), probeNetwork(timeoutMs)])
+  const [local, network] = await Promise.all([
+    Promise.all(localPorts().map((port) => probeLocal(port))),
+    probeNetwork(timeoutMs),
+  ])
   const found = new Map<string, DiscoveredServer>()
-  if (local) remember(found, local)
+  for (const server of local) if (server) remember(found, server)
   for (const server of network) remember(found, server)
-  return [...found.values()]
+  // A broadcast reply carries only a name and an address, so every server found is asked what it
+  // is. A Jellyfin that shares the discovery port answers in its place and is never offered as a
+  // Miru server - its sign-in would refuse the Miru password.
+  const verified = await Promise.all(
+    [...found.values()].map(async (server) => {
+      const info = await probeAddress(server.address)
+      if (!info) return null
+      if (info.product && !/miru/i.test(info.product)) return null
+      return { ...server, name: info.name, product: info.product }
+    }),
+  )
+  const kept: DiscoveredServer[] = []
+  for (const server of verified) if (server) kept.push(server)
+  return kept
 }
 
 export function discoveryRoute(req: IncomingMessage, res: ServerResponse, next: (err?: unknown) => void) {

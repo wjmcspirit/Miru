@@ -1,7 +1,7 @@
 /**
  * A focused check of what a launch does when the network is not ready yet.
  *
- * A television starts Mirufin from its launcher without waiting for Wi-Fi, so the first request
+ * A television starts Miru from its launcher without waiting for Wi-Fi, so the first request
  * for the library list can fail at the worst possible moment. That list is what the rail draws
  * Movies, TV Shows and Collections from, so the loader has to keep asking - and has to stop
  * asking eventually, and must never hand a stale answer to a session that has moved on.

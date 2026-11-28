@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useNavigate } from "react-router-dom"
 import * as api from "./lib/api"
+import { isJellyfin } from "./lib/discover"
 import { librariesFor, loadLibraries } from "./lib/libraryLoad"
 import { restoreSession } from "./lib/sessionRestore"
 import { forgetSession, keepSession, savedSession } from "./lib/startup"
@@ -85,7 +86,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   )
 
   // The saved server and sign-in live in the WebView's own store, and that store is not
-  // permanent: Mirufin clears it to repair a launch that died before the app came up, and a
+  // permanent: Miru clears it to repair a launch that died before the app came up, and a
   // store damaged by an abrupt kill can stop keeping anything at all. The shell keeps a copy,
   // so a launch that starts without a session takes that one back instead of asking the
   // viewer to sign in again. See `lib/sessionRestore` for what a late answer may and may not do.
@@ -213,11 +214,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         api.invalidateReads()
         try {
           const info = await api.publicInfo()
+          // Jellyfin answers this request too. Taking its address would show its sign-in page,
+          // which refuses the Miru password, so it is turned away here instead.
+          if (isJellyfin(info)) {
+            throw new Error("That address is a Jellyfin server, not Miru. Miru runs on its own port beside it.")
+          }
           clearAuth()
-          saveServerMeta(info.ServerName || "Jellyfin", info.Version || "")
+          saveServerMeta(info.ServerName || "Miru", info.Version || "")
           setSession({
             serverUrl: normalized,
-            serverName: info.ServerName || "Jellyfin",
+            serverName: info.ServerName || "Miru",
             serverVersion: info.Version || "",
             accessToken: "",
             userId: "",

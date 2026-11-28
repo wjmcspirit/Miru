@@ -4,7 +4,7 @@ import { RemoteNav } from "./components/RemoteNav"
 import { Shell } from "./components/Shell"
 import { UpdatePrompt } from "./components/UpdatePrompt"
 import * as api from "./lib/api"
-import { discoverServers, type FoundServer } from "./lib/discover"
+import { discoverServers, isJellyfin, type FoundServer } from "./lib/discover"
 import { markStartupReady } from "./lib/startup"
 import { profileChosen } from "./lib/profiles"
 import { normalizeServer } from "./lib/storage"
@@ -14,6 +14,7 @@ import { HomePage } from "./pages/Home"
 import { ItemPage } from "./pages/Item"
 import { LibraryPage } from "./pages/Library"
 import { LoginPage } from "./pages/Login"
+import { ManagePage } from "./pages/Manage"
 import { PlayerPage } from "./pages/Player"
 import { ProfilesPage } from "./pages/Profiles"
 import { SearchPage } from "./pages/Search"
@@ -65,7 +66,8 @@ export function App() {
         <Route path="/favorites" element={<FavoritesPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/settings/:section" element={<SettingsPage />} />
-        <Route path="*" element={<p className="empty">That page is not in Mirufin.</p>} />
+        <Route path="/manage" element={<ManagePage />} />
+        <Route path="*" element={<p className="empty">That page is not in Miru.</p>} />
       </Route>
       <Route path="/play/:id" element={<PlayGate />} />
       </Routes>
@@ -95,21 +97,27 @@ function ServerDiscovery() {
     // A saved server that does not answer is never replaced on our own. We only
     // look for a nearby server and offer it, leaving the saved server and any
     // stored credentials exactly as they were until the viewer confirms.
+    const offerAnother = async () => {
+      const found = await discoverServers()
+      if (cancel) return
+      const others = found.filter((server) => {
+        try {
+          return normalizeServer(server.address) !== serverUrl
+        } catch {
+          return false
+        }
+      })
+      if (others.length > 0) setSuggestion(others[0])
+    }
     api
       .publicInfo(controller.signal)
-      .catch(async () => {
+      .then((info) => {
         if (cancel) return
-        const found = await discoverServers()
-        if (cancel) return
-        const others = found.filter((server) => {
-          try {
-            return normalizeServer(server.address) !== serverUrl
-          } catch {
-            return false
-          }
-        })
-        if (others.length > 0) setSuggestion(others[0])
+        // An address that answers as Jellyfin is someone else's server: its sign-in refuses the
+        // Miru password, so a Miru server found nearby is offered instead.
+        if (isJellyfin(info)) return offerAnother()
       })
+      .catch(offerAnother)
     return () => {
       cancel = true
       window.clearTimeout(timer)
@@ -129,16 +137,16 @@ function ServerDiscovery() {
       navigate("/login")
     } catch (caught) {
       setSwitching(false)
-      setError(caught instanceof Error ? caught.message : "Could not reach that Jellyfin server.")
+      setError(caught instanceof Error ? caught.message : "Could not reach that Miru server.")
     }
   }
 
   return (
-    <section className="server-suggestion" role="dialog" aria-label="Another Jellyfin server was found">
+    <section className="server-suggestion" role="dialog" aria-label="Another Miru server was found">
       <p className="eyebrow">Server found</p>
-      <h2>{suggestion.name || "Jellyfin"}</h2>
+      <h2>{suggestion.name || "Miru"}</h2>
       <p className="hint">{suggestion.address}</p>
-      <p className="hint">The saved server did not answer. Switch to this one?</p>
+      <p className="hint">Miru found this server on your network. Switch to it?</p>
       {error && <p className="error">{error}</p>}
       <div className="actions">
         <button className="btn btn-primary" type="button" onClick={() => void switchServer()} disabled={switching}>

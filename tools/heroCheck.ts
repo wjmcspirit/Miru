@@ -67,8 +67,8 @@ function series(id: string, name: string, patch: Partial<Item> = {}): Item {
  */
 function installStore() {
   const store = new Map<string, string>([
-    ["mirufin.server", "http://server"],
-    ["mirufin.token", "token"],
+    ["miru.server", "http://server"],
+    ["miru.token", "token"],
   ])
   ;(globalThis as unknown as { localStorage: Storage }).localStorage = {
     get length() {

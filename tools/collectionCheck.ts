@@ -62,8 +62,8 @@ function installStore() {
 
 /** Which server the app believes it is signed in to. Also what its answers are scoped by. */
 function setServer(url: string) {
-  store.set("mirufin.server", url)
-  store.set("mirufin.token", "token")
+  store.set("miru.server", url)
+  store.set("miru.token", "token")
   // Signing in to another server is what clears the read cache in the app (see `session.tsx`),
   // so the harness does it here too: without it a cached answer would outlive the server it came
   // from, and every case after the first would be reading the wrong server's data.

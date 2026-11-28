@@ -2,7 +2,7 @@ import { Capacitor, registerPlugin } from "@capacitor/core"
 
 export const APP_VERSION = "0.1.98"
 
-const REPO = "wjmcspirit/mirufin"
+const REPO = "wjmcspirit/miru"
 
 function parts(value: string) {
   return value
@@ -26,7 +26,7 @@ export function isNewerVersion(latest: string, current = APP_VERSION) {
 
 export function releaseDownload(version: string) {
   const tag = version.startsWith("v") ? version : `v${version}`
-  return `https://github.com/${REPO}/releases/download/${tag}/mirufin.apk`
+  return `https://github.com/${REPO}/releases/download/${tag}/miru.apk`
 }
 
 interface UpdateProgress {

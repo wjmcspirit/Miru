@@ -2,6 +2,8 @@ import { viewsForNavigation } from "./homeLayout"
 import { isLiveTvChannel } from "./liveTv"
 import type { AuthResult, Favorites, Item, ItemList, LiveStreamResponse, MediaSegment, MediaSource, PlaybackInfo, PublicInfo, PublicUser } from "./types"
 import { jellyfinFetchUrl, mediaUrl, playbackUrl } from "./media"
+import type { MetaCandidate, MetaKind, MetaResult } from "./meta"
+import type { ManageArtwork, ManageEditView, ManageFilter, ManageJob, ManageOverview, ManagePage } from "./manage"
 import { getDeviceId, getToken, getUserId, loadPrefs } from "./storage"
 import { APP_VERSION } from "./version"
 
@@ -24,8 +26,8 @@ export function setUnauthorizedHandler(handler: () => void) {
 export function authHeader() {
   const token = getToken().replaceAll('"', "")
   const parts = [
-    'Client="Mirufin"',
-    'Device="Mirufin"',
+    'Client="Miru"',
+    'Device="Miru"',
     `DeviceId="${getDeviceId()}"`,
     `Version="${APP_VERSION}"`,
   ]
@@ -62,9 +64,9 @@ async function request<T>(path: string, init?: RequestInit, quiet = false): Prom
     })
   } catch (error) {
     if (error instanceof DOMException && error.name === "TimeoutError") {
-      throw new Error("Jellyfin took too long to answer.")
+      throw new Error("The server took too long to answer.")
     }
-    throw error instanceof Error ? error : new Error("Could not reach Jellyfin.")
+    throw error instanceof Error ? error : new Error("Could not reach the server.")
   }
 
   if (!response.ok) {
@@ -643,6 +645,107 @@ export function similar(userId: string, itemId: string) {
   return jf<ItemList>(`/Items/${itemId}/Similar?${params}`)
 }
 
+/**
+ * A title's external metadata, as the server knows it.
+ *
+ * It is a second, separate read rather than part of the item: the page opens from what the library
+ * has on disk, and this fills in afterwards (or not at all), so a slow provider never holds up the
+ * screen the viewer asked for. A server with no key answers with `configured: false`, which the
+ * page shows as a note rather than an error.
+ */
+export function metadata(itemId: string) {
+  return request<MetaResult>(`/miru/meta/${itemId}`)
+}
+
+/** Titles the provider knows, for correcting a match by hand. */
+export function metadataSearch(query: string, kind: MetaKind) {
+  const params = new URLSearchParams({ q: query, kind })
+  return request<{ configured: boolean; results: MetaCandidate[]; message?: string }>(`/miru/meta/search?${params}`)
+}
+
+/** Remember the viewer's choice, so a re-scan never replaces it. */
+export function metadataMatch(itemId: string, candidate: MetaCandidate) {
+  return request<MetaResult>(`/miru/meta/${itemId}/match`, {
+    method: "POST",
+    body: JSON.stringify({
+      tmdbId: candidate.tmdbId,
+      kind: candidate.kind,
+      title: candidate.title,
+      year: candidate.year,
+    }),
+  })
+}
+
+/** Forget the match entirely, leaving the title as the library alone describes it. */
+export function metadataUnmatch(itemId: string) {
+  return request<MetaResult>(`/miru/meta/${itemId}/unmatch`, { method: "POST" })
+}
+
+/**
+ * The metadata manager. Everything under `/miru/manage` is one library-wide view, one page of
+ * titles, or one title's own correction, and none of it touches media files or watch history.
+ */
+export function manageOverview() {
+  return request<ManageOverview>("/miru/manage")
+}
+
+export function manageItems(query: { filter?: ManageFilter; q?: string; skip?: number; limit?: number }) {
+  const params = new URLSearchParams()
+  if (query.filter) params.set("filter", query.filter)
+  if (query.q) params.set("q", query.q)
+  if (query.skip) params.set("skip", String(query.skip))
+  if (query.limit) params.set("limit", String(query.limit))
+  return request<ManagePage>(`/miru/manage/items?${params}`)
+}
+
+export function manageArtwork(itemId: string) {
+  return request<ManageArtwork>(`/miru/manage/item/${itemId}/images`)
+}
+
+export function manageSetArtwork(itemId: string, kind: "poster" | "backdrop", path: string | null) {
+  return request<ManageArtwork>(`/miru/manage/item/${itemId}/artwork`, {
+    method: "POST",
+    body: JSON.stringify({ kind, path }),
+  })
+}
+
+export function manageEdit(itemId: string) {
+  return request<ManageEditView>(`/miru/manage/item/${itemId}/edit`)
+}
+
+export function manageSaveEdit(itemId: string, fields: Record<string, unknown>) {
+  return request<ManageEditView>(`/miru/manage/item/${itemId}/edit`, {
+    method: "POST",
+    body: JSON.stringify({ fields }),
+  })
+}
+
+export function manageResetEdit(itemId: string, field?: string) {
+  return request<ManageEditView>(`/miru/manage/item/${itemId}/reset`, {
+    method: "POST",
+    body: JSON.stringify({ field }),
+  })
+}
+
+export function manageRefresh(itemId: string) {
+  return request<{ ok: boolean }>(`/miru/manage/item/${itemId}/refresh`, { method: "POST" })
+}
+
+export function manageJob() {
+  return request<{ configured: boolean; job: ManageJob | null }>("/miru/manage/job")
+}
+
+export function manageStartJob(mode: "refresh" | "identify" | "repair", scope: "all" | "unmatched" | "missing-poster") {
+  return request<{ job: ManageJob | null }>("/miru/manage/job", {
+    method: "POST",
+    body: JSON.stringify({ mode, scope }),
+  })
+}
+
+export function manageJobControl(action: "pause" | "resume" | "cancel") {
+  return request<{ job: ManageJob | null }>(`/miru/manage/job/${action}`, { method: "POST" })
+}
+
 export function children(userId: string, parentId: string, playlist = false) {
   if (playlist) {
     return jf<ItemList>(`/Playlists/${parentId}/Items?userId=${userId}&Fields=${CARD_FIELDS}`)
@@ -891,8 +994,10 @@ interface PlaybackRequest {
   direct: boolean
   native: boolean
   live?: boolean
-  /** Live TV retry: ask Jellyfin for direct stream/remux only (no ffmpeg transcode). */
+  /** Live TV retry (web): direct stream/remux only (no ffmpeg transcode). */
   directOnly?: boolean
+  /** Live TV retry (native): HLS transcode only (no direct tuner MPEG-TS). */
+  transcodeOnly?: boolean
 }
 
 function deviceProfile(maxBitrate: number, burnSubtitle: boolean, native: boolean) {
@@ -952,7 +1057,7 @@ function deviceProfile(maxBitrate: number, burnSubtitle: boolean, native: boolea
       ]
 
   return {
-    Name: native ? "AndroidTV-Default" : "Mirufin",
+    Name: native ? "AndroidTV-Default" : "Miru",
     MaxStreamingBitrate: maxBitrate,
     MaxStaticBitrate: native ? 1_000_000_000 : maxBitrate,
     MusicStreamingTranscodingBitrate: 384000,
@@ -1002,6 +1107,7 @@ async function requestPlayback(request: PlaybackRequest) {
   const prefsBitrate = request.maxBitrate
   const live = Boolean(request.live)
   const directOnly = Boolean(request.directOnly)
+  const transcodeOnly = Boolean(request.transcodeOnly)
   const profile = deviceProfile(prefsBitrate, Boolean(request.burnSubtitle), request.native)
   const body: Record<string, unknown> = {
     UserId: request.userId,
@@ -1009,8 +1115,8 @@ async function requestPlayback(request: PlaybackRequest) {
     IsPlayback: live ? true : request.autoOpen,
     AutoOpenLiveStream: live,
     MaxStreamingBitrate: prefsBitrate,
-    EnableDirectPlay: live ? true : request.direct,
-    EnableDirectStream: live ? true : request.direct,
+    EnableDirectPlay: live ? !transcodeOnly : request.direct,
+    EnableDirectStream: live ? !transcodeOnly : request.direct,
     EnableTranscoding: live ? !directOnly : true,
     AllowVideoStreamCopy: live ? true : request.direct,
     AllowAudioStreamCopy: live ? true : request.direct,
@@ -1023,7 +1129,7 @@ async function requestPlayback(request: PlaybackRequest) {
     body: JSON.stringify(body),
   })
   if (info.ErrorCode) {
-    throw new Error(`Jellyfin rejected playback (${info.ErrorCode}).`)
+    throw new Error(`The server rejected playback (${info.ErrorCode}).`)
   }
   return info
 }
@@ -1154,13 +1260,32 @@ function audioChoices(source: MediaSource): AudioChoice[] {
     }))
 }
 
+function liveStreamContainer(source: MediaSource) {
+  const raw = (source.Container || "ts").toLowerCase()
+  if (raw === "mpegts" || raw === "m2ts") return "ts"
+  if (raw === "hls") return "ts"
+  return raw
+}
+
+/** Jellyfin serves open tuners at `/LiveTv/LiveStreamFiles/{id}/stream.ts` (not `/Videos/...`). */
+function liveStreamFileUrl(source: MediaSource) {
+  if (!source.LiveStreamId) return undefined
+  const container = liveStreamContainer(source)
+  return mediaUrl(
+    `/LiveTv/LiveStreamFiles/${encodeURIComponent(source.LiveStreamId)}/stream.${container}`,
+  )
+}
+
 function liveDirectStreamUrl(
   itemId: string,
   source: MediaSource,
   playSessionId: string | undefined,
 ) {
+  if (source.Path) return playbackUrl(source.Path)
   if (source.DirectStreamUrl) return playbackUrl(source.DirectStreamUrl)
-  const container = (source.Container || "ts").toLowerCase()
+  const liveFile = liveStreamFileUrl(source)
+  if (liveFile) return liveFile
+  const container = liveStreamContainer(source)
   const params = new URLSearchParams({
     Static: "true",
     MediaSourceId: source.Id,
@@ -1200,11 +1325,15 @@ function liveTranscodeStreamUrl(
   return mediaUrl(`/Videos/${itemId}/master.m3u8?${params}`)
 }
 
+function isLiveHls(source: MediaSource, url: string) {
+  const sub = (source.TranscodingSubProtocol || "").toUpperCase()
+  const container = (source.Container || "").toUpperCase()
+  if (sub === "HLS" || container === "HLS") return true
+  return url.toLowerCase().includes(".m3u8")
+}
+
 function liveStreamMode(source: MediaSource, url: string): PlaybackPlan["mode"] {
-  const lower = url.toLowerCase()
-  const sub = (source.TranscodingSubProtocol || "").toLowerCase()
-  if (sub === "hls" || lower.includes(".m3u8")) return "hls"
-  return "remux"
+  return isLiveHls(source, url) ? "hls" : "remux"
 }
 
 function playbackMimeType(url: string, mode: PlaybackPlan["mode"], source?: MediaSource) {
@@ -1220,18 +1349,22 @@ function playbackMimeType(url: string, mode: PlaybackPlan["mode"], source?: Medi
   return undefined
 }
 
-function liveChannelPlan(
+function liveDirectPlan(
+  itemId: string,
+  source: MediaSource,
+  playSessionId: string | undefined,
+): { url: string; mode: PlaybackPlan["mode"]; mimeType?: string } {
+  const url = liveDirectStreamUrl(itemId, source, playSessionId)
+  const mode = "remux" as const
+  return { url, mode, mimeType: playbackMimeType(url, mode, source) }
+}
+
+function liveTranscodePlan(
   itemId: string,
   source: MediaSource,
   playSessionId: string | undefined,
   maxBitrate: number,
-  alternateStream: boolean,
 ): { url: string; mode: PlaybackPlan["mode"]; mimeType?: string } {
-  if (alternateStream) {
-    const url = liveDirectStreamUrl(itemId, source, playSessionId)
-    const mode = "remux" as const
-    return { url, mode, mimeType: playbackMimeType(url, mode, source) }
-  }
   if (source.TranscodingUrl) {
     const url = playbackUrl(source.TranscodingUrl)
     const mode = liveStreamMode(source, url)
@@ -1240,6 +1373,25 @@ function liveChannelPlan(
   const url = liveTranscodeStreamUrl(itemId, source, playSessionId, maxBitrate)
   const mode = liveStreamMode(source, url)
   return { url, mode, mimeType: playbackMimeType(url, mode, source) }
+}
+
+function liveChannelPlan(
+  itemId: string,
+  source: MediaSource,
+  playSessionId: string | undefined,
+  maxBitrate: number,
+  alternateStream: boolean,
+  native: boolean,
+): { url: string; mode: PlaybackPlan["mode"]; mimeType?: string } {
+  // TV: tuner MPEG-TS via LiveStreamFiles first; HLS transcode on retry (matches Jellyfin/Wholphin).
+  if (native) {
+    return alternateStream
+      ? liveTranscodePlan(itemId, source, playSessionId, maxBitrate)
+      : liveDirectPlan(itemId, source, playSessionId)
+  }
+  return alternateStream
+    ? liveDirectPlan(itemId, source, playSessionId)
+    : liveTranscodePlan(itemId, source, playSessionId, maxBitrate)
 }
 
 export async function openPlayback(options: {
@@ -1272,12 +1424,14 @@ export async function openPlayback(options: {
   }
 
   if (isChannel) {
-    const directOnly = Boolean(options.alternateLiveStream && native)
+    const directOnly = Boolean(options.alternateLiveStream && !native)
+    const transcodeOnly = Boolean(options.alternateLiveStream && native)
     const opened = await requestPlayback({
       ...base,
       autoOpen: true,
       live: true,
       directOnly,
+      transcodeOnly,
       direct: false,
       burnSubtitle: Boolean(options.burnSubtitle),
     })
@@ -1295,6 +1449,7 @@ export async function openPlayback(options: {
       opened.PlaySessionId,
       maxBitrate,
       Boolean(options.alternateLiveStream),
+      native,
     )
     return {
       playSessionId: opened.PlaySessionId,

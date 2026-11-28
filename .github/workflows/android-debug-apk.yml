@@ -2,10 +2,10 @@ name: Build Android debug APK
 
 # Separate from the GitHub Pages deployment workflow (deploy-download-page.yml).
 # This workflow builds a DEBUG-signed APK and publishes it as:
-#   1. a workflow artifact named "mirufin-debug-apk" (retained 30 days), and
+#   1. a workflow artifact named "miru-debug-apk" (retained 30 days), and
 #   2. a clearly-labelled "dev-latest" PRE-RELEASE asset.
 # It never touches the stable release that the download page uses
-# (releases/latest/download/mirufin.apk stays release-signed and intact).
+# (releases/latest/download/miru.apk stays release-signed and intact).
 #
 # Required repository setting:
 #   Settings > Actions > General > Workflow permissions
@@ -28,8 +28,8 @@ concurrency:
 env:
   NODE_VERSION: "22"
   JAVA_VERSION: "21"
-  APK_NAME: mirufin-debug.apk
-  ARTIFACT_NAME: mirufin-debug-apk
+  APK_NAME: miru-debug.apk
+  ARTIFACT_NAME: miru-debug-apk
   DEV_TAG: dev-latest
 
 jobs:
@@ -135,30 +135,30 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          TITLE="Mirufin development build"
+          TITLE="Miru development build"
           NOTES="Development build of the master branch at $(git rev-parse --short HEAD).
 
-          This is a **debug-signed** APK: it cannot be installed over a release-signed Mirufin build, so uninstall the existing app first (app data, including saved server and sign-in, is removed).
+          This is a **debug-signed** APK: it cannot be installed over a release-signed Miru build, so uninstall the existing app first (app data, including saved server and sign-in, is removed).
 
-          The stable download is unchanged: https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/mirufin.apk"
+          The stable download is unchanged: https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/miru.apk"
           if gh release view "$DEV_TAG" >/dev/null 2>&1; then
             gh release edit "$DEV_TAG" --title "$TITLE" --notes "$NOTES" --prerelease
           else
             gh release create "$DEV_TAG" --prerelease --title "$TITLE" --notes "$NOTES" --target "${GITHUB_SHA}"
           fi
-          gh release upload "$DEV_TAG" "$APK_NAME#mirufin-debug.apk" --clobber
+          gh release upload "$DEV_TAG" "$APK_NAME#miru-debug.apk" --clobber
 
       - name: Summarize
         run: |
           {
-            echo "### Mirufin Android debug APK"
+            echo "### Miru Android debug APK"
             echo ""
             echo "| | |"
             echo "| --- | --- |"
             echo "| Commit | \`${GITHUB_SHA}\` |"
             echo "| Artifact | \`${ARTIFACT_NAME}\` (30-day retention, on this run's summary page) |"
-            echo "| Latest development build | https://github.com/${GITHUB_REPOSITORY}/releases/download/${DEV_TAG}/mirufin-debug.apk |"
-            echo "| Stable download (unchanged) | https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/mirufin.apk |"
+            echo "| Latest development build | https://github.com/${GITHUB_REPOSITORY}/releases/download/${DEV_TAG}/miru-debug.apk |"
+            echo "| Stable download (unchanged) | https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/miru.apk |"
             echo ""
             echo "The development APK is debug-signed, so it installs only on a clean device or after uninstalling the release build."
           } >> "$GITHUB_STEP_SUMMARY"

@@ -2,15 +2,15 @@ import { normalizeLibraryViews } from "./libraryView"
 import type { HomeCardSize, HomeCardStyle, HomeRowSetting, NavItemSetting, Preferences, RatingsDisplay, SegmentType, SkipMode } from "./types"
 import { generateUuid } from "./uuid"
 
-const SERVER = "mirufin.server"
-const SERVER_NAME = "mirufin.serverName"
-const SERVER_VERSION = "mirufin.serverVersion"
-const TOKEN = "mirufin.token"
-const USER_ID = "mirufin.userId"
-const USER_NAME = "mirufin.userName"
-const DEVICE = "mirufin.device"
-const PREFS = "mirufin.prefs"
-const SKIP_SCHEMA = "mirufin.skipSchema"
+const SERVER = "miru.server"
+const SERVER_NAME = "miru.serverName"
+const SERVER_VERSION = "miru.serverVersion"
+const TOKEN = "miru.token"
+const USER_ID = "miru.userId"
+const USER_NAME = "miru.userName"
+const DEVICE = "miru.device"
+const PREFS = "miru.prefs"
+const SKIP_SCHEMA = "miru.skipSchema"
 const SKIP_SCHEMA_VERSION = "3"
 
 const SKIP_MODES: SkipMode[] = ["ask", "auto", "off"]
@@ -69,7 +69,7 @@ function subtitleChoice(value: unknown): Preferences["subtitleSize"] {
 
 export function normalizeServer(input: string) {
   let value = input.trim()
-  if (!value) throw new Error("Enter the Jellyfin server address.")
+  if (!value) throw new Error("Enter the server address.")
   if (!/^https?:\/\//i.test(value)) value = `http://${value}`
   let url: URL
   try {
@@ -87,11 +87,11 @@ export function normalizeServer(input: string) {
 
 export function setServerCookie(url: string) {
   const secure = window.location.protocol === "https:" ? "; Secure" : ""
-  document.cookie = `mirufin_server=${encodeURIComponent(url)}; Path=/; Max-Age=31536000; SameSite=Strict${secure}`
+  document.cookie = `miru_server=${encodeURIComponent(url)}; Path=/; Max-Age=31536000; SameSite=Strict${secure}`
 }
 
 export function clearServerCookie() {
-  document.cookie = "mirufin_server=; Path=/; Max-Age=0; SameSite=Strict"
+  document.cookie = "miru_server=; Path=/; Max-Age=0; SameSite=Strict"
 }
 
 export function getDeviceId() {

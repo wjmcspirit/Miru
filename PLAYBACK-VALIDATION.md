@@ -1,4 +1,4 @@
-# Mirufin playback validation
+# Miru playback validation
 
 The playback fixes in v0.1.46 and v0.1.47 change how the native player reports its state and when
 it stops. They were written from the code and checked with unit tests and harnesses, but **none of
@@ -11,14 +11,16 @@ photograph of the screen, or the Jellyfin dashboard's session page. "It looked f
 evidence. If a test fails, write down the exact behaviour and the smallest change that would fix
 it; do not change audio focus or Bluetooth behaviour without one of these tests failing first.
 
-The release to test: **v0.1.47** (`app.mirufin.tv`, versionCode 48).
+The release to test: the newest one on `app.miru.tv`, not an older build still installed on the
+television. It is the version in `android/app/build.gradle`, so this document never names it and
+never needs updating when a new release goes out.
 
 ## 1. Backgrounding pauses playback
 
 **Do:** Start an episode. Let it play for ten seconds. Press the television's own Home button.
-Wait ten seconds. Reopen Mirufin.
+Wait ten seconds. Reopen Miru.
 
-**Expected:** The sound stops when the app leaves the screen. Reopening Mirufin shows the same
+**Expected:** The sound stops when the app leaves the screen. Reopening Miru shows the same
 frame it was on, paused, with the play button drawn - not a restarted title, not a black screen,
 and not a picture that carries on playing. Pressing OK carries on from that frame.
 
@@ -93,15 +95,15 @@ the `playbackStep` rule; that it holds on the device needs the device.
 ## 6. Audio interruption from another app
 
 **Do:** Play something. From the television's home screen start audio in another app (a music app,
-or the assistant answering a question). Watch and listen to what Mirufin does.
+or the assistant answering a question). Watch and listen to what Miru does.
 
-**Expected:** Documented, not asserted: Mirufin's native player does not request audio focus
+**Expected:** Documented, not asserted: Miru's native player does not request audio focus
 (`ExoPlayer` is built without audio attributes), so the likely behaviour is that both play at once.
 That is a defect worth fixing, but only once this test has been run and written down - it is
 explicitly out of scope for this milestone.
 
-**Evidence:** A recording with sound, and a note of which of the three happened: Mirufin paused,
-Mirufin ducked its volume, or both played together.
+**Evidence:** A recording with sound, and a note of which of the three happened: Miru paused,
+Miru ducked its volume, or both played together.
 
 **Result:** UNTESTED, and deliberately unchanged. **If this test shows the two playing together,**
 the smallest justified fix is to build the player with `setAudioAttributes(AudioAttributes.DEFAULT,

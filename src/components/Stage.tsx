@@ -179,7 +179,7 @@ export function StageProvider({ children }: { children: ReactNode }) {
  *
  * A backdrop is not always the shape of the screen, and the app fills the frame with it rather than
  * showing letterbox bands: the crop comes off the sides. A server's own artwork puts its cast right
- * of centre and its title treatment on the left, and the left of the screen is where Mirufin's copy
+ * of centre and its title treatment on the left, and the left of the screen is where Miru's copy
  * stands, so the crop is taken from the left - the further the artwork is from the screen's own
  * shape, the further right the frame is held. A frame as wide as the screen is not cropped sideways
  * at all and is left where the artwork put it.
@@ -495,7 +495,7 @@ export function useHeroStage(enabled = true) {
 }
 
 /**
- * Whether this page may move artwork on its own: Mirufin has to be on screen and
+ * Whether this page may move artwork on its own: Miru has to be on screen and
  * `prefers-reduced-motion` has to be off. Both are watched live, so backgrounding
  * the app or asking for less motion stops a rotating hero or backdrop immediately
  * and lets it start again when the viewer comes back.

@@ -2,7 +2,7 @@
  * The session a launch starts with.
  *
  * The saved server and sign-in live in the WebView's own store, and that store is not permanent:
- * Mirufin clears it to repair a launch that died before the app came up, and a store damaged by
+ * Miru clears it to repair a launch that died before the app came up, and a store damaged by
  * an abrupt kill can stop keeping anything at all. The shell keeps a copy, so a launch that
  * starts without a session takes that one back instead of asking the viewer to sign in again.
  *

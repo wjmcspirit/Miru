@@ -11,7 +11,9 @@ import { useCollectionStage, useFilmographyStage, usePinnedArt, useStage } from 
 import { useThemeSong } from "../components/Theme"
 import { Synopsis } from "../components/Synopsis"
 import { TitleLogo } from "../components/Title"
+import { TitleMeta } from "../components/TitleMeta"
 import * as api from "../lib/api"
+import { mergeMeta, type MetaResult } from "../lib/meta"
 import { collectionSizeLabel, collectionStageItem, collectionsLibrary, loadCollections } from "../lib/collections"
 import { creditsOf, filmographyRows, type Credit } from "../lib/people"
 import { genreLinks, studioLinks } from "../lib/discovery"
@@ -41,6 +43,11 @@ export function ItemPage() {
   // What a collection page holds: the same reading of the same request, used for its count and
   // for the artwork its page rests on.
   const [bodyItems, setBodyItems] = useState<Item[] | null>(null)
+  // External details are a second read, after the page is already open: a provider that is slow,
+  // rate-limited or not configured at all delays nothing, and the title's own information is on
+  // screen throughout.
+  const [meta, setMeta] = useState<MetaResult | null | undefined>(undefined)
+  const [metaVersion, setMetaVersion] = useState(0)
 
   useEffect(() => {
     let cancel = false
@@ -53,7 +60,7 @@ export function ItemPage() {
         if (cancel) return
         setItem(next)
         setStatus("ready")
-        document.title = `${next.Name || "Title"} · Mirufin`
+        document.title = `${next.Name || "Title"} · Miru`
       })
       .catch((caught: unknown) => {
         if (cancel) return
@@ -62,9 +69,39 @@ export function ItemPage() {
       })
     return () => {
       cancel = true
-      document.title = "Mirufin"
+      document.title = "Miru"
     }
   }, [id, userId])
+
+  // External details, read after the page is open. A title with no match, a server with no key and
+  // a provider that cannot be reached all end the same way: the page keeps what it already had and
+  // the panel below says so in one line.
+  useEffect(() => {
+    if (!item || (item.Type !== "Movie" && item.Type !== "Series")) {
+      setMeta(undefined)
+      return
+    }
+    let cancel = false
+    setMeta(undefined)
+    api
+      .metadata(item.Id)
+      .then((result) => {
+        if (!cancel) setMeta(result)
+      })
+      .catch(() => {
+        if (!cancel) setMeta(null)
+      })
+    return () => {
+      cancel = true
+    }
+  }, [item?.Id, item?.Type, metaVersion])
+
+  // The gaps are filled in once, and only where the library has nothing of its own: a synopsis from
+  // a sidecar file or a cast read from the folder is never replaced by a remote answer.
+  useEffect(() => {
+    if (!meta?.details) return
+    setItem((previous) => (previous ? mergeMeta(previous, meta) : previous))
+  }, [meta])
 
   useEffect(() => {
     if (status !== "ready" || !item || item.Type !== "Episode") return
@@ -122,6 +159,15 @@ export function ItemPage() {
     } finally {
       setBusy("")
     }
+  }
+
+  /**
+   * Read the page again after a match changed. Both reads happen: the item may have been filled in
+   * by the old match, so it is re-read from the server before the new details arrive.
+   */
+  function refreshMeta() {
+    setMetaVersion((version) => version + 1)
+    refreshItem()
   }
 
   /** Read this page's own item again after an episode toggle changed what its folder reports. */
@@ -289,6 +335,8 @@ export function ItemPage() {
       {infoOpen && <MediaInfo item={item} onClose={() => setInfoOpen(false)} />}
       <ItemBody
         item={item}
+        meta={meta}
+        onMetaChanged={refreshMeta}
         actions={browsePage ? actionBand : null}
         refreshKey={playStateVersion}
         onPlayedChange={refreshItem}
@@ -377,12 +425,17 @@ function SeriesPlay({ series }: { series: Item }) {
  */
 function ItemBody({
   item,
+  meta,
+  onMetaChanged,
   actions,
   refreshKey = 0,
   onPlayedChange,
   onChildren,
 }: {
   item: Item
+  /** External details read by the page, so a title's panels do not ask for them twice. */
+  meta?: MetaResult | null
+  onMetaChanged?: () => void
   actions?: ReactNode
   /** Changes when a show or season's played state changed, so its episode body reads again. */
   refreshKey?: number
@@ -392,7 +445,7 @@ function ItemBody({
   onChildren?: (items: Item[]) => void
 }) {
   if (item.Type === "Series") {
-    return <SeriesBody series={item} actions={actions} refreshKey={refreshKey} />
+    return <SeriesBody series={item} meta={meta} onMetaChanged={onMetaChanged} actions={actions} refreshKey={refreshKey} />
   }
   if (item.Type === "Season" && item.SeriesId) {
     return <SeasonBody season={item} actions={actions} refreshKey={refreshKey} onPlayedChange={onPlayedChange} />
@@ -410,6 +463,8 @@ function ItemBody({
       <Collections item={item} />
       <Extras itemId={item.Id} />
       <PeopleRows people={item.People} />
+      {/* Who made it, where, and when: what the cast row above cannot say. */}
+      <TitleMeta item={item} meta={meta} onChanged={onMetaChanged || (() => {})} />
       <Similar item={item} />
     </>
   )
@@ -819,10 +874,14 @@ function SeasonPoster({ season, series }: { season: Item; series: Item | null })
 
 function SeriesBody({
   series,
+  meta,
+  onMetaChanged,
   actions,
   refreshKey = 0,
 }: {
   series: Item
+  meta?: MetaResult | null
+  onMetaChanged?: () => void
   actions?: ReactNode
   /** Bumped when the show itself was toggled, so its seasons and their progress read again. */
   refreshKey?: number
@@ -904,6 +963,9 @@ function SeriesBody({
           rest of its relationships. */}
       <Collections item={series} />
       <PeopleRows people={series.People} />
+      {/* The show's own production facts and cast, from the provider rather than from the file
+          names: a folder knows what a show is called, not who wrote it. */}
+      <TitleMeta item={series} meta={meta} onChanged={onMetaChanged || (() => {})} />
       <Similar item={series} />
     </div>
   )
@@ -1723,7 +1785,7 @@ function PersonBody({ person }: { person: Item }) {
   const rows = filmographyRows(items)
   // What the library does not hold. The filmography above already lists everything it does, so a
   // recognised title the viewer owns is not drawn a second time here: the page draws each item
-  // once, and this row is left holding the works with nowhere to go inside Mirufin.
+  // once, and this row is left holding the works with nowhere to go inside Miru.
   const elsewhere = (known || []).filter((work) => !knownForCredit(work, credits))
   const empty = rows.length === 0 && known !== null && elsewhere.length === 0
 
@@ -1742,7 +1804,7 @@ function PersonBody({ person }: { person: Item }) {
             ))}
           </Row>
         ))}
-        {/* Last, because it is the only row whose cards lead out of Mirufin: the titles the
+        {/* Last, because it is the only row whose cards lead out of Miru: the titles the
             viewer can actually open are above it, and this one arrives whenever the lookup
             answers without pushing them anywhere. */}
         {elsewhere.length > 0 && (
@@ -1886,7 +1948,7 @@ function libraryTarget(item: Item, libraries: Item[]) {
  * Two rows rather than one strip: the cast is the long one, and the crew - the director first,
  * then the writers - would otherwise sit at the far end of it, which is where a television
  * remote is least likely to arrive. Both rows are the same card, with the same portrait, the
- * same name and the same focus ring, and each card opens that person's own page inside Mirufin.
+ * same name and the same focus ring, and each card opens that person's own page inside Miru.
  */
 function PeopleRows({ people }: { people: Item["People"] }) {
   const { cast, crew } = creditsOf(people)

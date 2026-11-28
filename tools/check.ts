@@ -25,7 +25,7 @@ import { canFavorite, canMarkWatched } from "../src/lib/format"
 import { audioOptions, subtitleOptions } from "../src/lib/playerMenu"
 import type { Item, LibraryView, Preferences } from "../src/lib/types"
 
-const PREFS_KEY = "mirufin.prefs"
+const PREFS_KEY = "miru.prefs"
 
 let failures = 0
 

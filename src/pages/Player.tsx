@@ -291,8 +291,8 @@ export function PlayerPage() {
       }
       const message = typeof detail === "string" ? detail : ""
       const failureHint = liveChannel
-        ? "Playback failed. Jellyfin could not open this channel — check Live TV and ffmpeg on the server."
-        : "Playback failed. Jellyfin could not play this file."
+        ? "Playback failed. The server could not open this channel — check Live TV and ffmpeg on the server."
+        : "Playback failed. The server could not play this file."
       setError(message ? `Playback failed: ${message}` : failureHint)
       setLoading(false)
     }
@@ -664,7 +664,7 @@ export function PlayerPage() {
       setCountdown(null)
       return
     }
-    const streak = Number(sessionStorage.getItem("mirufin.autoplayStreak") || "0")
+    const streak = Number(sessionStorage.getItem("miru.autoplayStreak") || "0")
     if (streak >= PASS_OUT) {
       setCountdown(null)
       return
@@ -680,7 +680,7 @@ export function PlayerPage() {
         }
         if (current <= 1) {
           window.clearInterval(timer)
-          sessionStorage.setItem("mirufin.autoplayStreak", String(streak + 1))
+          sessionStorage.setItem("miru.autoplayStreak", String(streak + 1))
           // Replace so binge episodes never stack history; Back then returns
           // to the details page instead of replaying the previous episode.
           navigate(`/play/${upcoming.Id}?resume=0${restSeason ? "&rest=season" : ""}`, { replace: true })
@@ -698,7 +698,7 @@ export function PlayerPage() {
   }
 
   function touchUser() {
-    sessionStorage.setItem("mirufin.autoplayStreak", "0")
+    sessionStorage.setItem("miru.autoplayStreak", "0")
   }
 
   function showSeekPreview(seconds: number) {
@@ -1126,7 +1126,7 @@ export function PlayerPage() {
 
   function playNextNow() {
     if (!next) return
-    sessionStorage.setItem("mirufin.autoplayStreak", "0")
+    sessionStorage.setItem("miru.autoplayStreak", "0")
     navigate(`/play/${next.Id}?resume=0${restSeason ? "&rest=season" : ""}`, { replace: true })
   }
 
@@ -1135,7 +1135,7 @@ export function PlayerPage() {
   const prompt = segments.find((segment) => segmentKey(segment) === promptId) || null
   const trick = item ? pickTrickplay(item, plan?.mediaSourceId) : null
   const offerNext = Boolean(next) && prefs.nextUp !== "never" && (ended || creditsOpen) && !menu
-  const passout = Number(sessionStorage.getItem("mirufin.autoplayStreak") || "0") >= PASS_OUT
+  const passout = Number(sessionStorage.getItem("miru.autoplayStreak") || "0") >= PASS_OUT
   const showChrome = chrome || paused || ended || Boolean(error)
   const artwork = item ? backdropSrc(item) || primarySrc(item, 1200) : null
   const audioOnly = item?.Type === "Audio"

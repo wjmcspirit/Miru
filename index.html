@@ -4,8 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
-    <title>Mirufin</title>
-    <link rel="icon" href="/mirufin-m.png" />
+    <title>Miru</title>
+    <link rel="icon" href="/miru-m.png?v=__BUILD_ID__" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <!-- Outfit is loaded without blocking the first paint: a TV that cannot reach Google
@@ -40,7 +40,7 @@
     </style>
     <script>
       /**
-       * Mirufin draws its television layout on a 1500px-wide canvas that is scaled to fill
+       * Miru draws its television layout on a 1500px-wide canvas that is scaled to fill
        * the screen with a root `zoom`, the way the Android shell does.
        *
        * It is applied here, in the head, so it is already in force for the very first paint.
@@ -51,7 +51,7 @@
        * the native splash has nothing to jump. src/main.tsx re-runs this on resize, so there
        * is one implementation.
        */
-      window.mirufinFitTelevision = function () {
+      window.miruFitTelevision = function () {
         var capacitor = window.Capacitor
         if (!capacitor || typeof capacitor.isNativePlatform !== "function") return
         if (!capacitor.isNativePlatform()) return
@@ -67,12 +67,12 @@
         // logo at, so the native splash and the boot splash are the same size.
         root.style.setProperty("--boot-logo-width", "840px")
       }
-      window.mirufinFitTelevision()
+      window.miruFitTelevision()
     </script>
   </head>
   <body>
     <div id="boot" aria-hidden="true">
-      <img src="/mirufin-logo.png" alt="" />
+      <img src="/miru-logo.png?v=__BUILD_ID__" alt="" />
     </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>

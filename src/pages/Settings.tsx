@@ -88,13 +88,14 @@ const SHAPES: Option<Preferences["libraryStyle"]>[] = CARD_STYLES.map((style) =>
 
 const SIZES: Option<Preferences["posterSize"]>[] = CARD_SIZES.map((size) => ({ value: size.id, label: size.label }))
 
-type SectionId = "customize" | "appearance" | "playback" | "server" | "about"
+type SectionId = "customize" | "appearance" | "playback" | "server" | "metadata" | "about"
 
 const SECTIONS: { id: SectionId; name: string; hint: string }[] = [
   { id: "customize", name: "Customize", hint: "Home rows, poster shape and size, titles and logo art." },
   { id: "appearance", name: "Appearance", hint: "Clock, theme music and the screensaver." },
   { id: "playback", name: "Playback", hint: "Autoplay, skipping, subtitles and transcode quality." },
-  { id: "server", name: "Server", hint: "The Jellyfin server Mirufin is connected to." },
+  { id: "metadata", name: "Metadata", hint: "Identify titles, choose posters and backdrops, edit details." },
+  { id: "server", name: "Server", hint: "The Miru server this app is connected to." },
   { id: "about", name: "About", hint: "Version, diagnostics and updates." },
 ]
 
@@ -180,9 +181,9 @@ export function SettingsPage() {
     setMessage("")
     try {
       const info = await api.publicInfo()
-      setMessage(`Connected to ${info.ServerName || "Jellyfin"}${info.Version ? ` ${info.Version}` : ""}.`)
+      setMessage(`Connected to ${info.ServerName || "Miru"}${info.Version ? ` ${info.Version}` : ""}.`)
     } catch (caught) {
-      setMessage(caught instanceof Error ? caught.message : "Jellyfin did not respond.")
+      setMessage(caught instanceof Error ? caught.message : "The server did not respond.")
     }
   }
 
@@ -203,7 +204,10 @@ export function SettingsPage() {
       return `${prefs.autoplayNext ? "Autoplay on" : "Autoplay off"} · ${prefs.maxBitrate / 1_000_000} Mbps`
     }
     if (id === "server") {
-      return `${userName ? `Signed in as ${userName}` : serverName || "Jellyfin"}${prefs.signInAutomatically ? "" : " · Asks at launch"}`
+      return `${userName ? `Signed in as ${userName}` : serverName || "Miru"}${prefs.signInAutomatically ? "" : " · Asks at launch"}`
+    }
+    if (id === "metadata") {
+      return "Matches, artwork and edits"
     }
     return `Version ${APP_VERSION}${available ? ` · ${available} ready` : ""}`
   }
@@ -214,11 +218,11 @@ export function SettingsPage() {
         <SettingsBackdrop />
         <header className="settings-head">
           <h1>Settings</h1>
-          <p className="hint">How Mirufin looks and plays on this TV.</p>
+          <p className="hint">How Miru looks and plays on this TV.</p>
         </header>
         <nav className="settings-menu" aria-label="Settings categories">
           {SECTIONS.map((entry) => (
-            <Link key={entry.id} to={`/settings/${entry.id}`} className="settings-card">
+            <Link key={entry.id} to={entry.id === "metadata" ? "/manage" : `/settings/${entry.id}`} className="settings-card">
               <span className="settings-card-copy">
                 <span className="settings-card-name">{entry.name}</span>
                 <span className="hint">{entry.hint}</span>
@@ -243,6 +247,22 @@ export function SettingsPage() {
         <h1>{active.name}</h1>
         <p className="hint">{active.hint}</p>
       </header>
+      {active.id === "metadata" && (
+        <section className="settings-section" aria-labelledby="metadata-heading">
+          <header className="settings-section-head">
+            <h2 id="metadata-heading">Metadata and artwork</h2>
+          </header>
+          <p className="hint">
+            Which title each film and show is, what each one says about itself, and the posters and backdrops it is
+            drawn with. Changes are kept through rescans and never replace your own choices.
+          </p>
+          <div className="actions">
+            <button className="btn btn-primary" type="button" onClick={() => navigate("/manage")}>
+              Open metadata management
+            </button>
+          </div>
+        </section>
+      )}
       {active.id === "customize" && <CustomizeSection />}
       {active.id === "appearance" && <AppearanceSection />}
       {active.id === "playback" && <PlaybackSection />}
@@ -252,7 +272,7 @@ export function SettingsPage() {
             <h2 id="server-heading">Connection</h2>
           </header>
           <p>
-            {serverName || "Jellyfin"}
+            {serverName || "Miru"}
             {serverVersion ? ` ${serverVersion}` : ""} is at <span className="mono">{serverUrl}</span>.
           </p>
           <p className="hint">Signed in as {userName}.</p>
@@ -270,7 +290,7 @@ export function SettingsPage() {
           {message && <p className="hint">{message}</p>}
           <div className="settings-block">
             <h3>Profiles</h3>
-            <p className="hint">Who is signed in on this TV, and whether Mirufin asks at launch.</p>
+            <p className="hint">Who is signed in on this TV, and whether Miru asks at launch.</p>
             <SettingsRow title="Sign in automatically" hint="Open the last profile without asking. Turn it off to be shown the profile picker at launch.">
               <Switch
                 label="Sign in automatically"
@@ -291,7 +311,7 @@ export function SettingsPage() {
           <header className="settings-section-head">
             <h2 id="about-heading">About</h2>
           </header>
-          <p className="settings-product">Mirufin</p>
+          <p className="settings-product">Miru</p>
           <p>Version {APP_VERSION}</p>
           <p className="eyebrow">Beta</p>
           {webView && (
@@ -354,7 +374,7 @@ function seconds(value: number) {
   return `${value} s`
 }
 
-/** Everything about how Mirufin's posters, rows and artwork are arranged. */
+/** Everything about how Miru's posters, rows and artwork are arranged. */
 function CustomizeSection() {
   const { prefs, setPrefs } = usePrefs()
   return (
@@ -400,7 +420,7 @@ function CustomizeSection() {
           <h2 id="artwork-heading">Artwork</h2>
           <p className="hint">What artwork is drawn with a title.</p>
         </header>
-        <SettingsRow title="Titles" hint="Show titles under posters throughout Mirufin.">
+        <SettingsRow title="Titles" hint="Show titles under posters throughout Miru.">
           <Switch label="Titles" checked={prefs.showTitles} onChange={(showTitles) => setPrefs({ showTitles })} />
         </SettingsRow>
         <SettingsRow title="Logo art" hint="Prefer logo art for titles.">
@@ -422,7 +442,7 @@ function AppearanceSection() {
       <section className="settings-section" aria-labelledby="screen-heading">
         <header className="settings-section-head">
           <h2 id="screen-heading">On screen</h2>
-          <p className="hint">What Mirufin shows while you browse.</p>
+          <p className="hint">What Miru shows while you browse.</p>
         </header>
         <SettingsRow title="Clock" hint="Show the clock.">
           <Switch label="Clock" checked={prefs.showClock} onChange={(showClock) => setPrefs({ showClock })} />
@@ -444,7 +464,7 @@ function AppearanceSection() {
           />
         </SettingsRow>
         <SettingsRow title="Preview screensaver" hint="Start it now, to see how it looks.">
-          <button className="btn" type="button" onClick={() => window.dispatchEvent(new Event("mirufin-screensaver"))}>
+          <button className="btn" type="button" onClick={() => window.dispatchEvent(new Event("miru-screensaver"))}>
             Preview
           </button>
         </SettingsRow>
@@ -476,7 +496,7 @@ function PlaybackSection() {
         <SettingsRow title="Cinema mode" hint="Play trailers before playback.">
           <Switch label="Cinema mode" checked={prefs.cinemaMode} onChange={(cinemaMode) => setPrefs({ cinemaMode })} />
         </SettingsRow>
-        <SettingsRow title="Autoplay" hint="Autoplay the next episode. After three unattended episodes, Mirufin asks if you are still watching.">
+        <SettingsRow title="Autoplay" hint="Autoplay the next episode. After three unattended episodes, Miru asks if you are still watching.">
           <Switch label="Autoplay" checked={prefs.autoplayNext} onChange={(autoplayNext) => setPrefs({ autoplayNext })} />
         </SettingsRow>
         <SettingsRow title="Show next up" hint="When the next episode is offered.">
@@ -510,7 +530,7 @@ function PlaybackSection() {
         </SettingsRow>
         <div className="settings-block">
           <h3>Skip intros and credits</h3>
-          <p className="hint">Jellyfin has to supply these segments. The Intro Skipper plugin is the usual way to create them.</p>
+          <p className="hint">Your server has to supply these segments. Miru's own server does not create them yet.</p>
           {SEGMENTS.map((segment) => (
             <SettingsRow key={segment.id} title={segment.label}>
               <Pick
@@ -542,7 +562,7 @@ function PlaybackSection() {
         </header>
         <SettingsRow
           title="Transcode quality"
-          hint="Used when Jellyfin has to transcode. Direct play sends the original file. The seek bar shows trickplay previews when the server has them."
+          hint="Used when the server has to transcode. Direct play sends the original file. The seek bar shows trickplay previews when the server has them."
         >
           <Pick label="Transcode quality" value={prefs.maxBitrate} options={RATES} onChange={(maxBitrate) => setPrefs({ maxBitrate })} />
         </SettingsRow>

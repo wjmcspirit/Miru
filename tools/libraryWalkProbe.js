@@ -75,7 +75,7 @@
 
   var main = document.getElementById("main")
   if (scroll > 0) main.scrollTop = scroll
-  var remote = window.mirufinRemote
+  var remote = window.miruRemote
 
   /** A measurement in design units, so a panel size cannot change what is being asserted. */
   function design(px) {

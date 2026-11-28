@@ -1,13 +1,14 @@
 import { useEffect, useState, type FormEvent } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import * as api from "../lib/api"
+import { LOGO_SRC } from "../lib/assets"
 import type { PublicUser } from "../lib/types"
 import { userImageUrl } from "../lib/images"
 import { MediaImage } from "../components/Cards"
 import { useSession } from "../session"
 
 export function LoginPage() {
-  // The brand line is Mirufin only. The server's own self-reported name (which
+  // The brand line is Miru only. The server's own self-reported name (which
   // can be anything, including another product's name) is never painted here.
   const { serverUrl, userName, accessToken, login, accept } = useSession()
   const navigate = useNavigate()
@@ -32,7 +33,7 @@ export function LoginPage() {
         if (!cancel) setOffline("")
       })
       .catch((caught: unknown) => {
-        if (!cancel) setOffline(caught instanceof Error ? caught.message : "Jellyfin is not responding.")
+        if (!cancel) setOffline(caught instanceof Error ? caught.message : "The server is not responding.")
       })
     api
       .publicUsers()
@@ -108,7 +109,7 @@ export function LoginPage() {
     <main className="gate gate-login">
       <form className="panel login-panel" onSubmit={onSubmit}>
         <div className="gate-brand">
-          <img className="gate-logo" src="/mirufin-logo.png" alt="Mirufin" />
+          <img className="gate-logo" src={LOGO_SRC} alt="Miru" />
           <h1>Sign in</h1>
         </div>
         {offline && <p className="error">{offline}</p>}

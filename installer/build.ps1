@@ -1,0 +1,91 @@
+<#
+    Builds the Windows server: one executable with the server and the web app inside it, and the
+    installer that puts it on a machine.
+
+    The executable carries its own copy of Node, so a machine it is installed on needs neither
+    Node.js nor this source tree. The installer is per user and needs no administrator.
+
+    Usage:  .\installer\build.ps1
+            .\installer\build.ps1 -SkipApp    # reuse the dist that is already built
+#>
+param(
+    [switch]$SkipApp
+)
+
+$ErrorActionPreference = 'Stop'
+# npm and node write progress to stderr, which PowerShell 7.3 and later would otherwise treat as
+# a failing command halfway through a build that is going fine.
+if (Test-Path variable:PSNativeCommandUseErrorActionPreference) { $PSNativeCommandUseErrorActionPreference = $false }
+Set-Location (Split-Path -Parent $PSScriptRoot)
+
+function Step($text) { Write-Host "==> $text" -ForegroundColor Cyan }
+function Note($text) { Write-Host "    $text" }
+
+$work = Join-Path (Get-Location) 'node_modules\.miru\win'
+$out = Join-Path (Get-Location) 'installer\dist'
+Remove-Item $work, $out -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force -Path $work, $out | Out-Null
+
+function Write-Text([string]$path, [string]$text) {
+    [System.IO.File]::WriteAllText($path, $text, (New-Object System.Text.UTF8Encoding($false)))
+}
+
+if (-not $SkipApp) {
+    Step 'Building the web app'
+    & npm.cmd run build
+    if ($LASTEXITCODE -ne 0) { throw 'The web build failed.' }
+}
+
+Step 'Bundling the server'
+& (Join-Path (Get-Location) 'node_modules\.bin\esbuild.cmd') server/desktop.ts `
+    --bundle --platform=node --format=cjs --log-level=warning --outfile="$work\server.cjs"
+if ($LASTEXITCODE -ne 0) { throw 'The server bundle failed.' }
+
+# The web app travels inside the executable as its assets. The manifest names them, and its stamp
+# is the bundle's own hash, so a new build unpacks beside the old one instead of into it.
+Step 'Packing the web app into the executable'
+$distRoot = Join-Path (Get-Location) 'dist'
+$webFiles = @(Get-ChildItem $distRoot -Recurse -File |
+    ForEach-Object { $_.FullName.Substring($distRoot.Length + 1).Replace('\', '/') } |
+    Sort-Object)
+if (-not (Test-Path (Join-Path $distRoot 'index.html'))) { throw "The web app was not found in $distRoot." }
+
+$stamp = (Get-FileHash "$work\server.cjs" -Algorithm SHA256).Hash.Substring(0, 12)
+Write-Text "$work\app-manifest.json" ((@{ files = $webFiles; stamp = $stamp }) | ConvertTo-Json -Depth 3)
+
+$assets = @{ 'app-manifest.json' = "$work\app-manifest.json" }
+foreach ($file in $webFiles) { $assets[$file] = Join-Path $distRoot $file }
+Write-Text "$work\sea-config.json" ((@{
+    main                         = "$work\server.cjs"
+    output                       = "$work\sea-prep.blob"
+    disableExperimentalSEAWarning = $true
+    assets                       = $assets
+}) | ConvertTo-Json -Depth 5)
+
+Step 'Making the executable'
+& node --experimental-sea-config "$work\sea-config.json"
+if ($LASTEXITCODE -ne 0) { throw 'The single-file build failed.' }
+
+$exe = Join-Path $out 'Miru Server.exe'
+Copy-Item (Get-Command node).Source $exe -Force
+& (Join-Path (Get-Location) 'node_modules\.bin\postject.cmd') $exe NODE_SEA_BLOB "$work\sea-prep.blob" `
+    --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2
+if ($LASTEXITCODE -ne 0) { throw 'The server could not be attached to the executable.' }
+
+Step 'Staging the installer files'
+Copy-Item 'Miru Server.vbs' (Join-Path $out 'Miru Server.vbs') -Force
+New-Item -ItemType Directory -Force -Path (Join-Path $out 'tray') | Out-Null
+Copy-Item 'tray\miru.ps1' (Join-Path $out 'tray\miru.ps1') -Force
+
+Step 'Building the installer'
+$version = (Get-Content 'package.json' -Raw | ConvertFrom-Json).version
+$wix = (Get-Command wix.exe -ErrorAction SilentlyContinue)
+if (-not $wix) { $wix = Join-Path $env:USERPROFILE '.dotnet\tools\wix.exe' } else { $wix = $wix.Source }
+if (-not (Test-Path $wix)) { throw 'The WiX Toolset was not found. Install it with: dotnet tool install --global wix' }
+$msi = Join-Path $out 'Miru Server.msi'
+& $wix build 'installer\miru.wxs' -arch x64 -d "Version=$version" -d "SourceDir=$out\" -o $msi
+if ($LASTEXITCODE -ne 0) { throw 'The installer could not be built.' }
+
+Note "Server:    $exe ($([Math]::Round((Get-Item $exe).Length / 1MB, 1)) MB)"
+Note "Installer: $msi ($([Math]::Round((Get-Item $msi).Length / 1MB, 1)) MB)"
+Note 'Both are unsigned, so Windows SmartScreen asks before running them the first time.'

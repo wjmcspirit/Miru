@@ -84,7 +84,7 @@
     cards.push(card)
   }
 
-  var remote = window.mirufinRemote
+  var remote = window.miruRemote
   var main = document.getElementById("main")
 
   function nextFrame() {

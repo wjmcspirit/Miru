@@ -38,7 +38,7 @@ export function UpdatePrompt() {
   }
 
   return (
-    <section className="update-pop" role="dialog" aria-label="Mirufin update">
+    <section className="update-pop" role="dialog" aria-label="Miru update">
       <p className="eyebrow">Update</p>
       <h2>Version {available} is ready</h2>
       <p className="hint">You are on {APP_VERSION}. Install the new version here. The TV will ask you to confirm.</p>

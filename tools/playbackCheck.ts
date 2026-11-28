@@ -323,7 +323,7 @@ check(
 // `play` call that follows, and the plugin answers a seek made before then by resolving without
 // seeking. A skip recorded at that moment is a skip that never happened, and because the segment was
 // recorded the player never asks about it again: the intro plays on to its end, every episode.
-const plugin = readFileSync("android/app/src/main/java/app/mirufin/tv/NativePlayerPlugin.java", "utf8")
+const plugin = readFileSync("android/app/src/main/java/app/miru/tv/NativePlayerPlugin.java", "utf8")
 check(
   "the plugin really does drop a seek that arrives before its player exists",
   /private void runPlayer\(PluginCall call, Runnable action\)[\s\S]{0,260}?if \(activity == null \|\| player == null\) \{\s*call\.resolve\(\);\s*return;\s*\}/.test(

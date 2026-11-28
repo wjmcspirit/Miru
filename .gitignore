@@ -9,3 +9,13 @@ android/app/release
 # Screenshots and logs captured from a television by tools/tv.ps1. They are test output, not
 # source: they are large, they are machine-specific, and they are never worth committing.
 test-results/
+# Miru's own media server: the transcodes, artwork and watch state it keeps, and the folder
+# it reads by default. Neither is source.
+.miru-server/
+# A checkout made before the rename keeps its cache in this folder. It holds state.json - live
+tokens and watch history - so it is never source and must never be committed.
+.mirufin-server/
+media/
+# The built Windows server and its installer: the executable carries a Node runtime and the msi
+# wraps it, so both are build output rather than source.
+installer/dist/

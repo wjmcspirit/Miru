@@ -39,7 +39,7 @@ export function MediaImage({
     }
     return (
       <div className={`ph ${className || ""}`} aria-hidden="true">
-        <img className="ph-mark" src="/mirufin-m.png" alt="" />
+        <img className="ph-mark" src="/miru-m.png" alt="" />
         {label ? <span className="ph-title">{label}</span> : null}
       </div>
     )

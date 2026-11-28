@@ -1,0 +1,9 @@
+/**
+ * The app's own artwork, marked with the build that shipped it.
+ *
+ * The server hands images out with a ten-minute cache, which is right for posters and backdrops
+ * that never change but wrong for a logo that a new build replaces: a viewer would keep seeing the
+ * old artwork until the cache expired. The marker is different for every build, so the browser
+ * asks for the new file as soon as it is served.
+ */
+export const LOGO_SRC = `/miru-logo.png?v=${__BUILD_ID__}`

@@ -97,7 +97,7 @@
     gridCards.push(gridCard)
   }
 
-  var remote = window.mirufinRemote
+  var remote = window.miruRemote
   var main = document.getElementById("main")
 
   // ---------------------------------------------------------------- the instruments

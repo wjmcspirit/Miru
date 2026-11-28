@@ -87,7 +87,7 @@
       "A description of the sort a server actually sends, and then keeps sending: this one runs to several times the length of a usual episode's, so it is the tallest copy a season's banner is ever drawn with. It is read in full where it stands - the banner is sized by the season's featured artwork and grows with the text - and the season selector and the row of stills under it follow the banner, so nothing is hidden behind a control and nothing is overlapped. The episode the remote is on says what it is about, and moving the remote along the row changes this text rather than taking it away."
   }
 
-  var remote = window.mirufinRemote
+  var remote = window.miruRemote
   var cards = [].slice.call(episodes.querySelectorAll(".episode"))
   var rail = document.querySelector(".side-nav")
 

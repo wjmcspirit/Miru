@@ -28,7 +28,7 @@ export interface VoiceAnswer {
 /** How a recognizer is asked for one search. The plugin is one; a check is another. */
 export type VoiceAsker = () => Promise<{ text: string }>
 
-const NO_INPUT = "This television has no voice input for Mirufin to open. Type your search instead."
+const NO_INPUT = "This television has no voice input for Miru to open. Type your search instead."
 const NOTHING_HEARD = "I didn't catch that. Try again, or type your search."
 const STOPPED = "Voice search stopped before it heard anything. Try again, or type your search."
 
@@ -81,6 +81,6 @@ export async function voiceAvailable() {
 }
 
 /** Open the television's voice input once, and answer with what it heard. */
-export function listenOnce(prompt = "Search Mirufin"): Promise<{ text: string }> {
+export function listenOnce(prompt = "Search Miru"): Promise<{ text: string }> {
   return VoiceSearch.listen({ prompt })
 }

@@ -10,9 +10,9 @@ import "./styles.css"
 
 declare global {
   interface Window {
-    /** Applies Mirufin's television scaling. Defined by index.html so it is in force for the
+    /** Applies Miru's television scaling. Defined by index.html so it is in force for the
         first paint; see the comment there. */
-    mirufinFitTelevision?: () => void
+    miruFitTelevision?: () => void
   }
 }
 
@@ -22,7 +22,7 @@ declare global {
  * WebView is resized a moment after the page loads on some televisions, so it is re-run here.
  */
 function fitTelevision() {
-  const apply = window.mirufinFitTelevision
+  const apply = window.miruFitTelevision
   if (!apply) return
   apply()
   window.addEventListener("resize", apply)

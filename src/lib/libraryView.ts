@@ -20,7 +20,7 @@ export const LIBRARY_SORTS: { id: string; label: string }[] = [
 ]
 
 /**
- * A show library's own sort. It is not a Jellyfin sort field: Mirufin asks for the newest
+ * A show library's own sort. It is not a Jellyfin sort field: Miru asks for the newest
  * episodes and lists the series they belong to, which is why the page translates it.
  */
 export const EPISODE_SORT = "EpisodeAdded"

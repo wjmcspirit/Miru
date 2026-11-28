@@ -37,6 +37,11 @@ check(
   api.includes("isLiveTvChannel") && api.includes("live: true") && api.includes("LiveStreams/Open"),
   "api.ts",
 )
+check(
+  "live TV direct play uses Jellyfin LiveStreamFiles",
+  api.includes("LiveStreamFiles") && api.includes("source.Path"),
+  "api.ts",
+)
 check("the guide queries programs by overlap", api.includes("MinEndDate") && api.includes("MaxStartDate"), "api.ts")
 check("the Live TV library draws the guide", library.includes("<LiveTvGuide"), "Library.tsx")
 

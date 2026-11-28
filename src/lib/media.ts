@@ -35,6 +35,6 @@ export function playbackUrl(url: string) {
 export function jellyfinFetchUrl(path: string) {
   if (useLocalProxy()) return `/jf${path}`
   const server = getServer().replace(/\/$/, "")
-  if (!server) throw new Error("Enter the Jellyfin server address.")
+  if (!server) throw new Error("Enter the server address.")
   return `${server}${path}`
 }

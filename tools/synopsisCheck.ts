@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
-// esbuild bundles this file under node_modules/.mirufin; the repo root is two levels up.
+// esbuild bundles this file under node_modules/.miru; the repo root is two levels up.
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..")
 const read = (path: string) => readFileSync(join(repo, path), "utf8")
 

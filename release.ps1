@@ -1,14 +1,14 @@
 <#
-    Publishes a Mirufin release.
+    Publishes a Miru release.
 
     One command for the whole pipeline, because the app on GitHub has to move with every
-    change: the television's updater follows releases/latest and downloads mirufin.apk from
+    change: the television's updater follows releases/latest and downloads miru.apk from
     the release tag, so a change that only reaches master is a change the television never
     sees. A pushed commit is not an update; a release is.
 
     Run this after committing your work. It bumps the version, builds and signs the release
     APK with the same release key as every previous release, pushes the version bump and its
-    tag, and publishes the GitHub release with the APK attached as mirufin.apk.
+    tag, and publishes the GitHub release with the APK attached as miru.apk.
 
     The signing key never leaves this machine: this script signs locally and does not hand
     the key to a build service.
@@ -27,7 +27,7 @@ $ErrorActionPreference = 'Stop'
 if (Test-Path variable:PSNativeCommandUseErrorActionPreference) { $PSNativeCommandUseErrorActionPreference = $false }
 Set-Location $PSScriptRoot
 
-$REPO = 'wjmcspirit/mirufin'
+$REPO = 'wjmcspirit/miru'
 # The certificate every release has been signed with. A build signed by anything else would
 # be refused by the television as an update, so it is checked rather than assumed.
 $RELEASE_CERT_SHA256 = '97998D1CDD2C54A0538446A68C02B7B8B59C8E492BC68487879FDDAB47075C8B'
@@ -177,7 +177,7 @@ $certs = (& $apksigner verify --print-certs $apk 2>$null) -join "`n"
 if ($certs -notmatch 'SHA-256 digest') { throw 'The APK is not signed. It was not published.' }
 $digest = [regex]::Match($certs, 'SHA-256 digest:\s*([0-9a-fA-F]+)').Groups[1].Value.ToUpper()
 if ($digest -ne $RELEASE_CERT_SHA256) {
-    throw "The APK is signed with $digest, not the Mirufin release key. A television would refuse it as an update, so it was not published."
+    throw "The APK is signed with $digest, not the Miru release key. A television would refuse it as an update, so it was not published."
 }
 # ---------------------------------------------------------------- publish
 
@@ -197,7 +197,7 @@ Step 'Publishing the GitHub release'
 # request that arrives on a pipe with "refusing to work with credential missing protocol field" -
 # and answers the identical request on a file handle, which is what a console hands it. The file
 # holds the question only, never the answer, and it is removed as soon as the answer has been read.
-$ask = Join-Path ([System.IO.Path]::GetTempPath()) "mirufin-credential-$PID.txt"
+$ask = Join-Path ([System.IO.Path]::GetTempPath()) "miru-credential-$PID.txt"
 Set-Content -Path $ask -Value "protocol=https`nhost=github.com`n" -Encoding Ascii -NoNewline
 try {
     $credential = (& $env:ComSpec /c "git credential fill < `"$ask`"" 2>$null)
@@ -206,7 +206,7 @@ try {
 }
 $token = ($credential | Where-Object { $_ -like 'password=*' }) -replace '^password=', ''
 if (-not $token) { throw 'No stored GitHub credential was available, so the release was not published. The version bump is committed and pushed; run this script again to publish it.' }
-$headers = @{ Authorization = "Bearer $token"; Accept = 'application/vnd.github+json'; 'User-Agent' = 'Mirufin' }
+$headers = @{ Authorization = "Bearer $token"; Accept = 'application/vnd.github+json'; 'User-Agent' = 'Miru' }
 
 # Everything since the previous release, so the release page says what changed.
 $previousTag = if ($latestTag) { "v$latestTag" } else { (git rev-list --max-parents=0 HEAD | Select-Object -First 1).Trim() }
@@ -216,17 +216,17 @@ $changes = (git log --pretty=format:'%s' "$previousTag..HEAD" 2>$null) |
 if (-not $changes) { $changes = @('- No changes were listed for this release.') }
 
 $notes = @"
-Install this over an existing Mirufin install to update. It is signed with the same release key, so it installs in place and keeps your saved server and sign-in.
+Install this over an existing Miru install to update. It is signed with the same release key, so it installs in place and keeps your saved server and sign-in.
 
 Changes
 
 $($changes -join "`n")
 
-Install this release with the Downloader app: https://github.com/$REPO/releases/latest/download/mirufin.apk
+Install this release with the Downloader app: https://github.com/$REPO/releases/latest/download/miru.apk
 
 Downloads
 
-Stable APK for this release: mirufin.apk (release-signed).
+Stable APK for this release: miru.apk (release-signed).
 The download page and the in-app updater both follow releases/latest.
 Development builds of master are published separately as the dev-latest pre-release and are debug-signed.
 "@
@@ -240,7 +240,7 @@ try {
 if (-not $release) {
     $payload = @{
         tag_name         = "v$nextName"
-        name             = "Mirufin $nextName"
+        name             = "Miru $nextName"
         target_commitish = 'master'
         draft            = $false
         prerelease       = $false
@@ -254,17 +254,17 @@ if (-not $release) {
 
 # Replacing the asset makes a second run of this script safe.
 foreach ($asset in $release.assets) {
-    if ($asset.name -eq 'mirufin.apk') {
+    if ($asset.name -eq 'miru.apk') {
         Invoke-RestMethod -Method Delete -Uri "https://api.github.com/repos/$REPO/releases/assets/$($asset.id)" -Headers $headers | Out-Null
     }
 }
 $uploaded = Invoke-RestMethod -Method Post `
-    -Uri "https://uploads.github.com/repos/$REPO/releases/$($release.id)/assets?name=mirufin.apk" `
+    -Uri "https://uploads.github.com/repos/$REPO/releases/$($release.id)/assets?name=miru.apk" `
     -Headers $headers -ContentType 'application/vnd.android.package-archive' -InFile $apk
-Note "Attached mirufin.apk ($($uploaded.size) bytes)"
+Note "Attached miru.apk ($($uploaded.size) bytes)"
 
-Step "Mirufin $nextName is live"
+Step "Miru $nextName is live"
 Note "https://github.com/$REPO/releases/latest"
-Note 'The television will offer the update the next time Mirufin starts.'
+Note 'The television will offer the update the next time Miru starts.'
 
 

@@ -63,7 +63,7 @@ async function main() {
   check("and its sentence is one the viewer can act on", /type your search/i.test(empty.error), empty.error)
   const cancelled = await askVoice(fails("cancelled", "Voice search was closed without anything said."))
   same("backing out of the recognizer is not a failure to report", [cancelled.text, cancelled.error, cancelled.cancelled], ["", "", true])
-  const missing = await askVoice(fails("unavailable", "This television has no voice input for Mirufin to open."))
+  const missing = await askVoice(fails("unavailable", "This television has no voice input for Miru to open."))
   same("a television with no recognizer is told what happened", [missing.text, missing.cancelled], ["", false])
   check("and is pointed at the keyboard, which still works", /type your search/i.test(missing.error), missing.error)
   const stopped = await askVoice(fails("", "Something broke"))
@@ -80,8 +80,8 @@ await main()
 
 const page = readFileSync("src/pages/Search.tsx", "utf8")
 const voice = readFileSync("src/lib/voice.ts", "utf8")
-const plugin = readFileSync("android/app/src/main/java/app/mirufin/tv/VoiceSearchPlugin.java", "utf8")
-const activity = readFileSync("android/app/src/main/java/app/mirufin/tv/MainActivity.java", "utf8")
+const plugin = readFileSync("android/app/src/main/java/app/miru/tv/VoiceSearchPlugin.java", "utf8")
+const activity = readFileSync("android/app/src/main/java/app/miru/tv/MainActivity.java", "utf8")
 const manifest = readFileSync("android/app/src/main/AndroidManifest.xml", "utf8")
 
 check(

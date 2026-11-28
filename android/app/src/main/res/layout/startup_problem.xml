@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Shown when a launch never reaches the web app, and shown again at the start of the
      next launch so the reason is readable even when starting the WebView is what kills
-     the app. Mirufin used to leave nothing but a blank screen behind in that case. -->
+     the app. Miru used to leave nothing but a blank screen behind in that case. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/problem_root"
     android:layout_width="match_parent"

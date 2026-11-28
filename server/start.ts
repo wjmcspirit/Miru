@@ -1,0 +1,132 @@
+import { promises as fs } from "node:fs"
+import net from "node:net"
+import path from "node:path"
+import { createMediaServer, type MediaServer } from "./mediaServer"
+import {
+  adoptLegacyHome,
+  candidatePorts,
+  dataDir,
+  freshConfig,
+  hasPassword,
+  homeDir,
+  loadConfig,
+  networkAddresses,
+  passwordMatches,
+  saveConfig,
+  type MiruConfig,
+} from "./config"
+
+/**
+ * Starts an installed Miru server: its own settings file, its own folder list, its own account.
+ * A server that has not been set up yet still starts, so the setup page can be opened and the
+ * folders chosen from it.
+ *
+ * Both ways of running the server come through here - `node mediaServer.mjs` from the source tree
+ * and the single-file Windows build - so the two cannot drift apart.
+ */
+
+export interface StartOptions {
+  /** The built web app to serve. Defaults to `dist` beside the working directory. */
+  webDir?: string
+  /** The file Windows starts at sign-in, which the dashboard's startup switch points at. */
+  launcher?: string
+}
+
+export async function startServer(options: StartOptions = {}): Promise<void> {
+  await adoptLegacyHome()
+  await fs.mkdir(homeDir(), { recursive: true })
+  const loaded = await loadConfig()
+  const state: { config: MiruConfig } = { config: loaded ?? freshConfig() }
+  if (!loaded) await saveConfig(state.config)
+
+  const fromEnvironment = (process.env.MIRU_LIBRARY || "")
+    .split(/[;,]/)
+    .map((value) => value.trim())
+    .filter(Boolean)
+  const configuredPort = Number(process.env.MIRU_PORT) || state.config.port
+  const ports = process.env.MIRU_PORT
+    ? [configuredPort, ...candidatePorts(state.config).filter((port) => port !== configuredPort)]
+    : candidatePorts(state.config)
+
+  // Asking the operating system for a port is not enough on Windows: a second socket can bind
+  // 0.0.0.0 next to a running server and take over the loopback address while staying invisible
+  // to the network, which would leave a television unable to reach this server at all. Connecting
+  // first sees the other program for what it is.
+  const answered = (port: number) =>
+    new Promise<boolean>((resolve) => {
+      const socket = net.connect({ port, host: "127.0.0.1" })
+      const done = (value: boolean) => {
+        socket.removeAllListeners()
+        socket.destroy()
+        resolve(value)
+      }
+      socket.setTimeout(400, () => done(false))
+      socket.once("connect", () => done(true))
+      socket.once("error", () => done(false))
+    })
+
+  let started: MediaServer | null = null
+  for (const port of ports) {
+    if (await answered(port)) {
+      console.log(`Port ${port} is already used by something else, trying another.`)
+      continue
+    }
+    try {
+      started = await createMediaServer({
+        port,
+        host: state.config.host,
+        roots: fromEnvironment.length > 0 ? fromEnvironment : state.config.folders,
+        cacheDir: dataDir(),
+        serverName: state.config.serverName,
+        userName: state.config.userName,
+        webDir: options.webDir ?? path.join(process.cwd(), "dist"),
+        launcher: options.launcher,
+        deferScan: true,
+        discovery: process.env.MIRU_DISCOVERY !== "0",
+        log: (message) => console.log(message),
+        store: {
+          config: () => state.config,
+          save: async (next) => {
+            state.config = next
+            await saveConfig(next)
+          },
+        },
+        verifyPassword: (given) => passwordMatches(state.config, given),
+      })
+      break
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      if (code !== "EADDRINUSE") throw error
+      console.log(`Port ${port} is already used by something else, trying another.`)
+    }
+  }
+
+  if (!started) {
+    console.error("Every port from 8096 to 8100 is taken. Close whatever is using them and start again.")
+    process.exit(1)
+  }
+
+  if (started.port !== state.config.port) {
+    state.config = { ...state.config, port: started.port }
+    await saveConfig(state.config)
+  }
+
+  const loopback = `http://127.0.0.1:${started.port}`
+  const lan = networkAddresses().map((address) => `http://${address}:${started.port}`)
+  console.log(`${state.config.serverName} is running at ${loopback}`)
+  for (const address of lan) console.log(`  on your network: ${address}`)
+  if (!state.config.setupComplete) console.log(`Finish setup at ${loopback}/setup`)
+  else console.log(`Dashboard: ${loopback}/admin   App: ${loopback}/`)
+  if (state.config.folders.length > 0) console.log(`Folders: ${state.config.folders.join(", ")}`)
+  if (!hasPassword(state.config)) console.log("No password is set: anyone on your network can watch. Set one in the dashboard.")
+
+  const stop = () => {
+    void started?.close().then(() => process.exit(0))
+  }
+  process.on("SIGINT", stop)
+  process.on("SIGTERM", stop)
+
+  // A television that starts while the first scan is still running would find an empty home page,
+  // so the tray app shows the scan in the dashboard and the logs say how far it got.
+  void started.rescan().then(() => console.log(`Library ready: ${started?.stats().items ?? 0} titles.`))
+}

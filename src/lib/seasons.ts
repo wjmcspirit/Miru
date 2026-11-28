@@ -100,7 +100,7 @@ export interface SeasonProgress {
 /**
  * How much of one season the viewer has watched.
  *
- * Watched means the same thing here as it does everywhere else in Mirufin - Jellyfin's own
+ * Watched means the same thing here as it does everywhere else in Miru - Jellyfin's own
  * `UserData.Played` - so a season never reports progress its episode row disagrees with. The
  * list handed in is the season's own, which is what keeps a count from ever including an
  * episode of another season; an episode with no `UserData` at all is simply not watched yet.

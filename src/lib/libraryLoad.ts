@@ -3,7 +3,7 @@ import type { Item } from "./types"
 /**
  * How long to wait before asking a server again for the library list.
  *
- * A television starts Mirufin from its own launcher, and a launcher does not wait for the
+ * A television starts Miru from its own launcher, and a launcher does not wait for the
  * network: the app can be up and asking before Wi-Fi has finished associating, which is one
  * failed request at the worst possible moment. The rail is drawn from this single list, so a
  * failure there used to leave the viewer without Movies, TV Shows or Collections for the whole

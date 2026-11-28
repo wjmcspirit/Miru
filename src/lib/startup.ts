@@ -24,7 +24,7 @@ interface StartupPlugin {
 /**
  * The saved server and sign-in as the shell keeps them, beside the WebView's own store.
  *
- * That store is not permanent: Mirufin clears it to repair a launch that died before the app
+ * That store is not permanent: Miru clears it to repair a launch that died before the app
  * came up, and a store damaged by an abrupt kill can stop keeping anything at all. Either way
  * the viewer used to be asked to sign in again, which is what this copy is for.
  */
@@ -53,7 +53,7 @@ const Startup = registerPlugin<StartupPlugin>("Startup")
 const NOTHING: StartupDiagnostics = { reason: "", failures: 0, webView: "", exit: "" }
 
 /**
- * Tells the Android shell that Mirufin painted. The shell uses this to notice a launch
+ * Tells the Android shell that Miru painted. The shell uses this to notice a launch
  * that died before the app was up, and to clear a WebView store that would otherwise
  * crash every launch.
  */

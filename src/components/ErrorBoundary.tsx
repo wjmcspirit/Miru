@@ -31,7 +31,7 @@ export class ErrorBoundary extends Component<Props, State> {
     if (!this.state.message) return this.props.children
     return (
       <div className="problem">
-        <p>Mirufin hit a problem on this screen.</p>
+        <p>Miru hit a problem on this screen.</p>
         <p className="hint">{this.state.message}</p>
         <button className="btn" type="button" onClick={() => this.setState({ message: "" })}>
           Try again

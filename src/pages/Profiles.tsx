@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import { MediaImage } from "../components/Cards"
 import * as api from "../lib/api"
+import { LOGO_SRC } from "../lib/assets"
 import { userImageUrl } from "../lib/images"
 import { rememberProfile } from "../lib/profiles"
 import type { PublicUser } from "../lib/types"
@@ -95,7 +96,7 @@ export function ProfilesPage() {
     <main className="gate gate-profiles">
       <section className="panel profiles-panel">
         <div className="gate-brand">
-          <img className="gate-logo" src="/mirufin-logo.png" alt="Mirufin" />
+          <img className="gate-logo" src={LOGO_SRC} alt="Miru" />
           <h1>Who&apos;s watching?</h1>
           {serverName && <p className="hint">{serverName}</p>}
         </div>

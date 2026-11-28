@@ -1,6 +1,6 @@
-# Testing Mirufin on a real television
+# Testing Miru on a real television
 
-`tools/tv.ps1` drives the Mirufin app on a physical Android TV / Google TV device over ADB. It
+`tools/tv.ps1` drives the Miru app on a physical Android TV / Google TV device over ADB. It
 takes screenshots, sends remote-control presses, launches the app, installs the release APK and
 collects logs — always against one explicitly named serial.
 
@@ -14,8 +14,8 @@ It works on Windows PowerShell 5.1 and PowerShell 7.
 | model | `Chromecast` |
 | device | `sabrina` |
 | manufacturer | `Google` |
-| app package | `app.mirufin.tv` |
-| launcher activity | `app.mirufin.tv/.StartupActivity` |
+| app package | `app.miru.tv` |
+| launcher activity | `app.miru.tv/.StartupActivity` |
 
 ## Safety: the phone is never a target
 
@@ -51,7 +51,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\tv.ps1 -Action Verify
 # capture the television screen to a timestamped PNG
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\tv.ps1 -Action Screenshot -Label before-launch
 
-# launch Mirufin on the television
+# launch Miru on the television
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\tv.ps1 -Action Launch
 
 # send one remote press at a time
@@ -66,7 +66,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\tv.ps1 -Action Right,R
 # any other key
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\tv.ps1 -Action Key -Key KEYCODE_MEDIA_PLAY_PAUSE
 
-# collect logs: the whole recent buffer, or only Mirufin's own process
+# collect logs: the whole recent buffer, or only Miru's own process
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\tv.ps1 -Action Logcat -Lines 500
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\tv.ps1 -Action Logcat -Lines 500 -AppOnly
 
@@ -98,15 +98,15 @@ The full action list is also printed by `-Action Help`:
 | `-Action <list>` | One or more actions, run in order. Defaults to `Verify`. |
 | `-Serial <serial>` | The television. Defaults to the verified target above. |
 | `-ExpectModel` / `-ExpectDevice` / `-ExpectManufacturer` | What the device must identify as. Only change these if the TV genuinely changed. |
-| `-Apk <path>` | The APK to install. Defaults to the newest built release APK, then `mirufin.apk` at the repository root. |
+| `-Apk <path>` | The APK to install. Defaults to the newest built release APK, then `miru.apk` at the repository root. |
 | `-Key <keyevent>` | The keyevent for `-Action Key`, e.g. `KEYCODE_MEDIA_PLAY_PAUSE` or `85`. |
 | `-Label <word>` | A word for the artifact file names, so a folder of shots can be told apart. |
 | `-Lines <n>` | How many recent logcat lines to save. Default 300. |
 | `-Filter <spec>` | An adb logcat filter spec, e.g. `"*:W"`. |
-| `-AppOnly` | Keep the logcat dump to Mirufin's own process (`--pid`). |
+| `-AppOnly` | Keep the logcat dump to Miru's own process (`--pid`). |
 | `-KeyDelayMs <n>` | Pause after each remote press. Default 400. |
 | `-WaitSeconds <n>` | How long `-Action Wait` pauses. Default 3. |
-| `-SkipApkSignatureCheck` | Install even if the APK is not signed with the Mirufin release key. |
+| `-SkipApkSignatureCheck` | Install even if the APK is not signed with the Miru release key. |
 
 ## Artifacts
 
@@ -157,5 +157,5 @@ The identity check still has to pass, so a wrong or stale address is refused rat
 | `identifies as '<maker> <model>' … but the television is expected` | The address is a different device. Point `-Serial` at the TV, or pass the expected identity if it genuinely changed. |
 | `names the phone, not the television` | `-Serial` matches a known phone identifier. The run stops. |
 | `The screenshot … is not a PNG` | Both capture routes failed — usually the TV is asleep. Wake it and retry. |
-| `signed with <digest>, not the Mirufin release key` | The APK is not a Mirufin release build, so the install was refused. |
+| `signed with <digest>, not the Miru release key` | The APK is not a Miru release build, so the install was refused. |
 

@@ -44,6 +44,8 @@ export interface MediaStream {
 
 export interface MediaSource {
   Id: string
+  /** Tuner or file path from Jellyfin (often `/LiveTv/LiveStreamFiles/...` for live TV). */
+  Path?: string
   Container?: string
   Size?: number
   SupportsDirectPlay?: boolean
@@ -188,6 +190,8 @@ export interface AuthResult {
 
 export interface PublicInfo {
   ServerName?: string
+  /** What the server calls itself; another product answering the same protocol says Jellyfin. */
+  ProductName?: string
   Version?: string
   Id?: string
   LocalAddress?: string
@@ -206,7 +210,7 @@ export interface LiveStreamResponse {
 export type HomeCardStyle = "poster" | "landscape"
 export type HomeCardSize = "small" | "medium" | "large"
 
-/** Which scores are drawn with a title. "both" is what Mirufin has always shown. */
+/** Which scores are drawn with a title. "both" is what Miru has always shown. */
 export type RatingsDisplay = "both" | "community" | "critic" | "none"
 
 /** One entry in the navigation rail: a library, and whether the rail shows it. */
