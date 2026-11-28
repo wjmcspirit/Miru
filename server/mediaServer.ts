@@ -129,6 +129,19 @@ interface StoredState {
   userData: Record<string, Record<string, UserItemData>>
 }
 
+/** A state file's text as state, or null when it is not state at all. */
+function parseStoredState(text: string): StoredState | null {
+  try {
+    const raw = JSON.parse(text) as Partial<StoredState> | null
+    if (!raw || typeof raw !== "object") return null
+    if (!raw.tokens || typeof raw.tokens !== "object") return null
+    if (!raw.userData || typeof raw.userData !== "object") return null
+    return raw as StoredState
+  } catch {
+    return null
+  }
+}
+
 interface Encoding {
   key: string
   itemId: string
@@ -141,22 +154,55 @@ interface Encoding {
   lastUsed: number
 }
 
-/** Tokens and watch state, in one small file beside the caches. */
+/**
+ * Tokens and watch state, in one small file beside the caches.
+ *
+ * This file is the only copy of what a viewer has watched, so it is never rewritten in place: the
+ * new text is written to a temp file and renamed over it, which is atomic, and the copy being
+ * replaced is kept as `state.json.bak`. A kill during a save therefore leaves the old file or the
+ * new one, whole - and a file that is already damaged is never promoted over the last good copy.
+ */
 class StateStore {
   private tokens = new Map<string, string>()
   private data = new Map<string, Record<string, UserItemData>>()
   private timer: NodeJS.Timeout | null = null
+  /** Saves run one behind the other, so two of them can never share a temp file. */
+  private queued: Promise<void> = Promise.resolve()
 
   constructor(private file: string) {}
 
+  private get backup() {
+    return `${this.file}.bak`
+  }
+
   async load() {
-    try {
-      const raw = JSON.parse(await fs.readFile(this.file, "utf8")) as StoredState
-      for (const [token, userId] of Object.entries(raw.tokens || {})) this.tokens.set(token, userId)
-      for (const [userId, items] of Object.entries(raw.userData || {})) this.data.set(userId, items)
-    } catch {
-      // Nothing saved yet is the normal first launch.
+    const saved = await this.read(this.file)
+    if (saved) {
+      this.apply(saved)
+      return
     }
+    // No file is the normal first launch. A file that will not parse is a damaged save, which is
+    // what the backup is for; no backup either means there is nothing to recover from.
+    const recovered = await this.read(this.backup)
+    if (!recovered) return
+    this.apply(recovered)
+    // Put the good copy back where the next launch expects it. A failure here costs nothing: the
+    // backup is still on disk to be read again.
+    await this.writeAtomic(recovered).catch(() => {})
+  }
+
+  private async read(file: string) {
+    try {
+      return parseStoredState(await fs.readFile(file, "utf8"))
+    } catch {
+      // Missing is the ordinary case; unreadable is answered by the backup.
+      return null
+    }
+  }
+
+  private apply(state: StoredState) {
+    for (const [token, userId] of Object.entries(state.tokens)) this.tokens.set(token, userId)
+    for (const [userId, items] of Object.entries(state.userData)) this.data.set(userId, items)
   }
 
   userIdFor(token: string) {
@@ -187,16 +233,47 @@ class StateStore {
     }, 400)
   }
 
-  private async save() {
+  private save(): Promise<void> {
+    // A progress report is debounced and a shutdown flushes, so two saves can arrive together:
+    // queued one behind the other, the second one's rename cannot land a half-written file.
+    const next = this.queued.then(() => this.writeCurrent()).catch(() => {
+      // Losing a progress report is not worth failing a request over.
+    })
+    this.queued = next
+    return next
+  }
+
+  private async writeCurrent() {
     const state: StoredState = { tokens: {}, userData: {} }
     for (const [token, userId] of this.tokens) state.tokens[token] = userId
     for (const [userId, items] of this.data) state.userData[userId] = items
+    await this.writeAtomic(state)
+  }
+
+  /**
+   * Replace the state file without ever leaving a partial one behind.
+   *
+   * The new text is written beside the real file and renamed onto it, so a reader sees the old
+   * file or the new one and never half of either. The copy being replaced becomes the backup - but
+   * only once it has been read back as valid state, so a file that is already truncated is never
+   * promoted over the last good copy. The backup itself is written and renamed for the same reason.
+   */
+  private async writeAtomic(state: StoredState) {
+    await fs.mkdir(path.dirname(this.file), { recursive: true })
+    const temporary = `${this.file}.tmp`
+    await fs.writeFile(temporary, JSON.stringify(state), "utf8")
+    let previous = ""
     try {
-      await fs.mkdir(path.dirname(this.file), { recursive: true })
-      await fs.writeFile(this.file, JSON.stringify(state))
+      previous = await fs.readFile(this.file, "utf8")
     } catch {
-      // Losing a progress report is not worth failing a request over.
+      // The first save has nothing to keep.
     }
+    if (previous && parseStoredState(previous)) {
+      const copying = `${this.backup}.tmp`
+      await fs.writeFile(copying, previous, "utf8")
+      await fs.rename(copying, this.backup)
+    }
+    await fs.rename(temporary, this.file)
   }
 
   async flush() {
