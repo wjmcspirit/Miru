@@ -1,28 +1,28 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
+import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { MediaImage, PosterCard } from "../components/Cards"
 import { CheckIcon, HeartIcon, InfoIcon, PlayIcon, SeasonIcon } from "../components/Icons"
 import { TrailerButton } from "../components/TrailerButton"
 import { MediaInfo } from "../components/MediaInfo"
-import { MetaLine, MetaText } from "../components/Meta"
+import { MetaLine, MetaText, SEPARATOR } from "../components/Meta"
 import { Row } from "../components/Row"
 import { Loading, Problem } from "../components/Status"
-import { useCollectionStage, useFilmographyStage, usePinnedArt, useStage } from "../components/Stage"
+import { useBrowseStage, useCollectionStage, useFilmographyStage, usePinnedArt, useStage, useStageFullBleed } from "../components/Stage"
 import { useThemeSong } from "../components/Theme"
 import { Synopsis } from "../components/Synopsis"
 import { TitleLogo } from "../components/Title"
-import { TitleMeta } from "../components/TitleMeta"
+import { TitleCast } from "../components/TitleMeta"
 import * as api from "../lib/api"
 import { mergeMeta, type MetaResult } from "../lib/meta"
-import { collectionSizeLabel, collectionStageItem, collectionsLibrary, loadCollections } from "../lib/collections"
+import { collectionSizeLabel, collectionStageItem, collectionYears, collectionsLibrary, loadCollections } from "../lib/collections"
 import { creditsOf, filmographyRows, type Credit } from "../lib/people"
 import { genreLinks, studioLinks } from "../lib/discovery"
-import { canFavorite, canMarkWatched, canPlayDirectly, episodeCode, formatRuntime, isInProgress, metaLine, personFacts, progressPct, techChips } from "../lib/format"
+import { canFavorite, canMarkWatched, canPlayDirectly, episodeCode, formatRuntime, heroMeta, isInProgress, metaLine, personFacts, progressPct } from "../lib/format"
 import { hasMediaInfo } from "../lib/mediaInfo"
 import { placeFocus } from "../lib/remote"
 import { episodePlayHref, itemCardHref, lastSeason, rememberSeason, resolveSeason, seasonBrowseHref, seasonLineText, seasonProgress, seasonProgressBySeason, seasonStart, type SeasonProgress } from "../lib/seasons"
 import { knownFor, type KnownWork } from "../lib/knownFor"
-import { artWidth, backdropSrc, episodeStillSrc, episodeWideStill, FEATURED_ART_WIDTH, imageUrl, loadImage, primarySrc, seasonArtSrc, thumbSrc, warmImage, wideBackdrop } from "../lib/images"
+import { artWidth, backdropSrc, episodeStillSrc, episodeWideStill, FEATURED_ART_WIDTH, imageUrl, loadImage, ownPrimarySrc, primarySrc, seasonArtSrc, thumbSrc, warmImage, wideBackdrop } from "../lib/images"
 import type { Item } from "../lib/types"
 import { usePrefs, useSession } from "../session"
 
@@ -35,6 +35,8 @@ export function ItemPage() {
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading")
   const [error, setError] = useState("")
   const [busy, setBusy] = useState("")
+  /** Which action in the band is being written right now, for the guard these buttons need. */
+  const saving = useRef("")
   const [infoOpen, setInfoOpen] = useState(false)
   // Bumped when a show or season is marked watched or unwatched: their episodes live in the
   // body below, so the row and the season progress have to read them again rather than keep the
@@ -47,7 +49,6 @@ export function ItemPage() {
   // rate-limited or not configured at all delays nothing, and the title's own information is on
   // screen throughout.
   const [meta, setMeta] = useState<MetaResult | null | undefined>(undefined)
-  const [metaVersion, setMetaVersion] = useState(0)
 
   useEffect(() => {
     let cancel = false
@@ -94,7 +95,7 @@ export function ItemPage() {
     return () => {
       cancel = true
     }
-  }, [item?.Id, item?.Type, metaVersion])
+  }, [item?.Id, item?.Type])
 
   // The gaps are filled in once, and only where the library has nothing of its own: a synopsis from
   // a sidecar file or a cast read from the folder is never replaced by a remote answer.
@@ -114,11 +115,23 @@ export function ItemPage() {
   // holds: servers often have none for a collection, and a page of films should still open on a
   // picture of one of them.
   const stageItem = item && item.Type === "BoxSet" ? collectionStageItem(item, bodyItems) : item
-  usePinnedArt(personPage || status !== "ready" ? null : stageItem, false, false, !personPage)
+  // A season carries no wide artwork of its own, so the page that browses one is pinned by the body
+  // that knows the show (see `SeasonBody`): the artwork is the show's, and pinning the season here
+  // would replace it with nothing.
+  usePinnedArt(personPage || status !== "ready" || item?.Type === "Season" ? null : stageItem, false, false, !personPage)
+  // A show and its seasons are a page of artwork rather than a film's portrait head: one backdrop
+  // behind them, held back further than the rest of the app and never replaced by a trailer, so the
+  // picture supports the poster and the season row instead of competing with them.
+  useBrowseStage(item?.Type === "Series" || item?.Type === "Season")
+  // A season's page opens on the show's backdrop the way Home opens on a feature's: the picture is
+  // the top of the page, so the rail is drawn over it rather than in a row above it. A show's own
+  // page keeps the rail in its row - its banner stands under the navigation, not behind it.
+  useStageFullBleed(item?.Type === "Season")
   useThemeSong(item?.Id)
 
   async function toggleFavorite() {
-    if (!item) return
+    if (!item || saving.current) return
+    saving.current = "favorite"
     const next = !item.UserData?.IsFavorite
     setBusy("favorite")
     try {
@@ -128,11 +141,13 @@ export function ItemPage() {
       setError(caught instanceof Error ? caught.message : "Could not update favorites.")
     } finally {
       setBusy("")
+      saving.current = ""
     }
   }
 
   async function togglePlayed() {
-    if (!item) return
+    if (!item || saving.current) return
+    saving.current = "played"
     const next = !item.UserData?.Played
     const folder = item.Type === "Series" || item.Type === "Season"
     setBusy("played")
@@ -158,16 +173,8 @@ export function ItemPage() {
       setError(caught instanceof Error ? caught.message : "Could not update played state.")
     } finally {
       setBusy("")
+      saving.current = ""
     }
-  }
-
-  /**
-   * Read the page again after a match changed. Both reads happen: the item may have been filled in
-   * by the old match, so it is re-read from the server before the new details arrive.
-   */
-  function refreshMeta() {
-    setMetaVersion((version) => version + 1)
-    refreshItem()
   }
 
   /** Read this page's own item again after an episode toggle changed what its folder reports. */
@@ -201,11 +208,32 @@ export function ItemPage() {
   // and carry the title's own actions under the row rather than under a portrait. See
   // `BrowseHero`, which draws that banner, and `EpisodeList`, which draws the block around it.
   const browsePage = item.Type === "Series" || item.Type === "Season"
-  const page = ["detail", personPage ? "person-page" : "", browsePage ? "browse-page" : ""].filter(Boolean).join(" ")
-  // A collection says how many titles it holds: the count its own grid was drawn from, and the
-  // figure the server reports until that arrives. A collection holding nothing says nothing.
+  // A film's page says so in the page's own class: its head is the one that opens on the title's
+  // backdrop as a cinematic frame rather than on the height of the poster in it.
+  const page = [
+    "detail",
+    personPage ? "person-page" : "",
+    browsePage ? "browse-page" : "",
+    item?.Type === "Movie" ? "movie-page" : "",
+    item?.Type === "Season" ? "season-page" : "",
+    item?.Type === "BoxSet" ? "collection-page" : "",
+  ]
+    .filter(Boolean)
+    .join(" ")
+  // A collection says what it is: how many titles it holds, and the years they came out. The count
+  // is the one its own row was drawn from, and the figure the server reports until that arrives; the
+  // years are read from the titles themselves, because the collection's own record carries only the
+  // earliest of them. A collection holding nothing says nothing, and one whose titles carry no year
+  // states no year rather than inventing a range.
   const collectionLine =
-    item.Type === "BoxSet" ? collectionSizeLabel(bodyItems ? bodyItems.length : item.ChildCount ?? item.RecursiveItemCount) : ""
+    item.Type === "BoxSet"
+      ? [
+          collectionSizeLabel(bodyItems ? bodyItems.length : item.ChildCount ?? item.RecursiveItemCount),
+          bodyItems ? collectionYears(bodyItems) : "",
+        ]
+          .filter(Boolean)
+          .join(SEPARATOR)
+      : ""
   const poster = primarySrc(item, FEATURED_ART_WIDTH)
   // An episode's panel is a 16:9 still, never a portrait poster stretched into it.
   const panelArt = episode ? episodeWideStill(item, 1600) : item.Type === "Person" ? poster : poster || backdropSrc(item)
@@ -223,18 +251,19 @@ export function ItemPage() {
       : item.Type === "Season"
         ? "Mark season watched"
         : "Mark watched"
-  const chips = techChips(item)
   const facts = item.Type === "Person" ? personFacts(item) : metaLine(item, prefs.ratings)
   const layout = ["detail-layout", episode ? "episode-layout" : "", item.Type === "Person" ? "align-start" : ""].filter(Boolean).join(" ")
   // The title's own Favorite. It is offered by the pages that are a title in their own right - a
-  // film and a series - and by no other page: a season and an episode are parts of a series, and
-  // the pages around them are not titles at all. See `canFavorite`.
+  // film, a series and a collection - and by no other page: a season and an episode are parts of a
+  // series, and the pages around them are not titles at all. See `canFavorite`.
   const favoriteAction = (
     <button
       className={`btn icon-btn ${item.UserData?.IsFavorite ? "on" : ""}`}
       type="button"
       onClick={() => void toggleFavorite()}
-      disabled={busy === "favorite"}
+      // A press in flight is guarded rather than disabled: a disabled control drops the remote's
+      // focus to the page body, so marking a title watched lost the viewer's place in the band.
+      aria-disabled={busy === "favorite"}
       aria-pressed={Boolean(item.UserData?.IsFavorite)}
     >
       <HeartIcon />
@@ -246,7 +275,11 @@ export function ItemPage() {
   // it, so it is built here and handed to the body to place - one band either way, never two.
   const actionBand = (
     <>
-      <PlayActions item={item} progress={progress} />
+      {/* A collection has no file of its own, so its Play is its films': the earliest of them the
+          viewer has not finished. It stands where a film's Play stands, and it is drawn only once
+          the films are in hand - a collection that holds nothing playable offers no Play at all. */}
+      {item.Type === "BoxSet" && <CollectionPlay members={bodyItems} />}
+      <PlayActions item={item} />
       {/* An episode offers the trailer action only when the server has one that plays. */}
       {(item.Type === "Movie" || item.Type === "Series" || episode) && (
         <TrailerButton item={item} onlyWhenAvailable={episode} />
@@ -257,7 +290,7 @@ export function ItemPage() {
           className={`btn icon-btn ${watched ? "on" : ""}`}
           type="button"
           onClick={() => void togglePlayed()}
-          disabled={busy === "played"}
+          aria-disabled={busy === "played"}
           aria-pressed={watched}
         >
           <CheckIcon size={16} />
@@ -283,7 +316,7 @@ export function ItemPage() {
           <div className={layout}>
             <div className={episode ? "still-lg" : "poster-lg"}>
               <MediaImage src={panelArt} alt="" label={episode ? item.Name : undefined} />
-              {episode && progress > 1 && progress < 98 && (
+              {episode && isInProgress(item) && (
                 <span className="progress" aria-hidden="true">
                   <span style={{ width: `${progress}%` }} />
                 </span>
@@ -304,15 +337,11 @@ export function ItemPage() {
                 <p className="kicker">
                   <MetaText text={facts} />
                 </p>
-              ) : (
-                <MetaLine item={item} />
-              )}
-              {chips.length > 0 && (
-                <p className="chips">
-                  {chips.map((chip) => (
-                    <span key={chip}>{chip}</span>
-                  ))}
-                </p>
+              ) : item.Type === "BoxSet" ? null : (
+                // A collection's own line above already states how many films it holds and when they
+                // came out, so the shared facts line is left out here rather than naming the first
+                // film's year a second time.
+                <HeroFacts item={item} />
               )}
               {item.Taglines?.[0] && <p className="tagline">{item.Taglines[0]}</p>}
               {item.Overview && <Synopsis text={item.Overview} title={item.Name || "Description"} />}
@@ -336,7 +365,6 @@ export function ItemPage() {
       <ItemBody
         item={item}
         meta={meta}
-        onMetaChanged={refreshMeta}
         actions={browsePage ? actionBand : null}
         refreshKey={playStateVersion}
         onPlayedChange={refreshItem}
@@ -346,10 +374,41 @@ export function ItemPage() {
   )
 }
 
-function PlayActions({ item, progress }: { item: Item; progress: number }) {
+/**
+ * A collection's own Play: the earliest of its films the viewer has not finished, and the first of
+ * them once every one has been watched.
+ *
+ * A collection is a folder of films, not a title with a file of its own, so nothing here starts a
+ * "collection stream": it opens the film inside it the viewer would carry on with, through the app's
+ * own player route, exactly as the film's own Play does - and Resume when that film is one they are
+ * part-way through. The films' own row is the page's browse surface; this is the one press that
+ * starts watching without choosing. It is drawn only when there is a film to start, so a collection
+ * of extras or an empty one offers no Play rather than a button that leads nowhere.
+ */
+function CollectionPlay({ members }: { members: Item[] | null }) {
+  const films = (members || []).filter((member) => canPlayDirectly(member))
+  const first = films.find((film) => !film.UserData?.Played) || films[0] || null
+  if (!first) return null
+  const resume = isInProgress(first)
+  return (
+    <Link
+      className="btn btn-primary"
+      to={`/play/${first.Id}?resume=${resume ? "1" : "0"}`}
+      aria-label={`Play ${first.Name || "the collection"}`}
+    >
+      <PlayIcon />
+      {resume ? "Resume" : "Play"}
+    </Link>
+  )
+}
+
+function PlayActions({ item }: { item: Item }) {
   if (item.Type === "Series") return <SeriesPlay series={item} />
   if (!canPlayDirectly(item) && item.Type !== "TvChannel") return null
-  const resume = progress > 1 && progress < 98
+  // Resume is offered exactly while the title is one to carry on with, which is what Continue
+  // watching and every card bar mean by it: never a watched title, and never one the player would
+  // start from the beginning anyway.
+  const resume = isInProgress(item)
   return (
     <>
       <Link className="btn btn-primary" to={`/play/${item.Id}?resume=${resume ? "1" : "0"}`}>
@@ -426,7 +485,6 @@ function SeriesPlay({ series }: { series: Item }) {
 function ItemBody({
   item,
   meta,
-  onMetaChanged,
   actions,
   refreshKey = 0,
   onPlayedChange,
@@ -435,7 +493,6 @@ function ItemBody({
   item: Item
   /** External details read by the page, so a title's panels do not ask for them twice. */
   meta?: MetaResult | null
-  onMetaChanged?: () => void
   actions?: ReactNode
   /** Changes when a show or season's played state changed, so its episode body reads again. */
   refreshKey?: number
@@ -445,7 +502,7 @@ function ItemBody({
   onChildren?: (items: Item[]) => void
 }) {
   if (item.Type === "Series") {
-    return <SeriesBody series={item} meta={meta} onMetaChanged={onMetaChanged} actions={actions} refreshKey={refreshKey} />
+    return <SeriesBody series={item} meta={meta} actions={actions} refreshKey={refreshKey} />
   }
   if (item.Type === "Season" && item.SeriesId) {
     return <SeasonBody season={item} actions={actions} refreshKey={refreshKey} onPlayedChange={onPlayedChange} />
@@ -463,8 +520,11 @@ function ItemBody({
       <Collections item={item} />
       <Extras itemId={item.Id} />
       <PeopleRows people={item.People} />
-      {/* Who made it, where, and when: what the cast row above cannot say. */}
-      <TitleMeta item={item} meta={meta} onChanged={onMetaChanged || (() => {})} />
+      {/* Who is in it, from the provider's own credits: a row of faces that opens each person's
+          page, rather than another wall of facts about the film. */}
+      <TitleCast meta={meta} />
+      {/* What else is like it, before the reference material: the page is about choosing something
+          to watch, and the release details are there for when that choice has been made. */}
       <Similar item={item} />
     </>
   )
@@ -473,12 +533,18 @@ function ItemBody({
 /**
  * A collection's own page: the titles it holds, in the order the server lists them.
  *
- * A collection is a browse surface rather than a title, so it has no hero of its own: what the
- * page rests on is the collection's backdrop, or failing that the widest art among its members,
- * which is chosen one level up (`collectionStageItem`) so the stage is pinned once. Nothing here
- * is re-sorted, filtered or de-duplicated - what the server says a collection holds is what is
- * drawn, and a title it genuinely lists twice is drawn twice rather than one of them going
- * missing from the page.
+ * A collection is a browse surface rather than a title, so it has no hero of its own: what the page
+ * rests on is the collection's backdrop, or failing that the widest art among its members, which is
+ * chosen one level up (`collectionStageItem`) so the stage is pinned once.
+ *
+ * What it holds is drawn as the app's own poster row, directly under the information the page's head
+ * states: the films are what the page exists to open, so they begin on the screen rather than under a
+ * band of empty artwork, and the row is read the way Home's shelves and a season's episodes are. The
+ * row is the shared `.scroller` at the size the viewer chose (`prefs.posterSize`), and every card is
+ * the app's own `PosterCard` - the same poster, the same title and year under it, and the same focus
+ * ring every other row draws. Nothing here is re-sorted, filtered or de-duplicated: what the server
+ * says a collection holds is what is drawn, and a title it genuinely lists twice is drawn twice
+ * rather than one of them going missing from the page.
  */
 function CollectionBody({ item, onLoaded }: { item: Item; onLoaded?: (items: Item[]) => void }) {
   const { userId } = useSession()
@@ -513,20 +579,28 @@ function CollectionBody({ item, onLoaded }: { item: Item; onLoaded?: (items: Ite
 
   if (!items) return <Loading label="Loading collection" />
   if (items.length === 0) return <p className="hint">This collection is empty.</p>
+  // A collection of films is a shelf of films; a box set holding anything else is named for what it
+  // is rather than called a shelf of movies it is not.
+  const heading = items.every((entry) => entry.Type === "Movie") ? "Movies" : "Titles"
   return (
-    <div className={`grid poster size-${prefs.posterSize}`}>
-      {items.map((entry, index) => (
-        // The ordinal is part of the key so a title the server lists twice is drawn twice: with
-        // the id alone React would see one key for two children and drop one of them.
-        <PosterCard
-          key={`${entry.Id}#${index}`}
-          item={entry}
-          layout={entry.Type === "Episode" || entry.Type === "Audio" ? "wide" : "poster"}
-          size={prefs.posterSize}
-          href={itemCardHref(entry)}
-        />
-      ))}
-    </div>
+    <section className="collection-block">
+      <div className="row-head">
+        <h2>{heading}</h2>
+      </div>
+      <div className={`scroller collection-scroller size-${prefs.posterSize}`}>
+        {items.map((entry, index) => (
+          // The ordinal is part of the key so a title the server lists twice is drawn twice: with
+          // the id alone React would see one key for two children and drop one of them.
+          <PosterCard
+            key={`${entry.Id}#${index}`}
+            item={entry}
+            layout={entry.Type === "Episode" || entry.Type === "Audio" ? "wide" : "poster"}
+            size={prefs.posterSize}
+            href={itemCardHref(entry)}
+          />
+        ))}
+      </div>
+    </section>
   )
 }
 
@@ -685,6 +759,13 @@ function SeasonBody({
     if (seriesId && browsed?.Id) rememberSeason(seriesId, browsed.Id)
   }, [browsed?.Id, seriesId])
 
+  // The page stands on the show's own backdrop: the picture the show's page opens on, and the one
+  // its episodes borrow. A season holds no wide artwork, so pinning the season is what left this
+  // page on a bare black screen; an episode's still is never pinned either, because an episode is
+  // chosen by the row below rather than announced above it. A show whose own artwork cannot be read
+  // falls back to the season's poster rather than to nothing.
+  usePinnedArt(series || (seasons ? browsed : null), true)
+
   return (
     <div className="detail-body">
       {browsed ? (
@@ -780,6 +861,16 @@ function SeasonTabs({ seasons, active, seriesId }: { seasons: Item[]; active: st
  * opening the card notes the season as the viewer's place in the show, so the card they come back
  * to is marked as the one they were in.
  */
+/**
+ * The width a season's own poster is asked for.
+ *
+ * A season card is its own size (see `.season-block .season-scroller` in the stylesheet), so the
+ * picture is asked for at that size rather than at whichever of the app's three poster sizes the
+ * viewer happens to have chosen for strips and grids. It is asked for at twice the drawn width so a
+ * panel with a device pixel ratio above one still gets a sharp poster.
+ */
+const SEASON_ART_WIDTH = 480
+
 function SeasonCard({
   season,
   series,
@@ -792,15 +883,15 @@ function SeasonCard({
   current: boolean
   progress: SeasonProgress | undefined
 }) {
-  const { prefs } = usePrefs()
   const title = season.Name || (season.IndexNumber != null ? `Season ${season.IndexNumber}` : "Season")
   const count = season.ChildCount ?? season.RecursiveItemCount
-  // The artwork is asked for at the size this card is drawn at, from the app's one poster scale:
-  // the card's own width is the shared `size-*` rule the row's class carries, and the image is
-  // fetched for that size rather than at the medium one whatever the viewer chose. The season
-  // poster therefore follows the app's Poster size setting exactly as every other poster does,
-  // and a season the server has no picture for borrows the show's own art at the same size.
-  const width = artWidth("poster", prefs.posterSize)
+  const width = SEASON_ART_WIDTH
+  // A season's own poster, when the provider filed one and the server downloaded it. The fallback
+  // is not the show's poster drawn again: a row of one picture repeated is what made this shelf
+  // look broken. A season without a picture of its own is drawn as itself - the show's artwork,
+  // held back under the season's own number - so the row still says "these are ten different
+  // seasons" before any of the provider's artwork has been stored.
+  const own = ownPrimarySrc(season, width)
   return (
     <Link
       className={current ? "card poster season-card on" : "card poster season-card"}
@@ -811,6 +902,12 @@ function SeasonCard({
     >
       <span className="card-art">
         <MediaImage src={seasonArtSrc(season, series, width)} fallback={primarySrc(series, width)} alt="" label={title} />
+        {!own && (
+          <span className="season-fallback" aria-hidden="true">
+            <span className="season-fallback-number">{season.IndexNumber ?? ""}</span>
+            <span className="season-fallback-label">Season</span>
+          </span>
+        )}
       </span>
       <span className="card-copy">
         <span className="card-title">{title}</span>
@@ -875,13 +972,11 @@ function SeasonPoster({ season, series }: { season: Item; series: Item | null })
 function SeriesBody({
   series,
   meta,
-  onMetaChanged,
   actions,
   refreshKey = 0,
 }: {
   series: Item
   meta?: MetaResult | null
-  onMetaChanged?: () => void
   actions?: ReactNode
   /** Bumped when the show itself was toggled, so its seasons and their progress read again. */
   refreshKey?: number
@@ -893,6 +988,9 @@ function SeriesBody({
   const [seasons, setSeasons] = useState<Item[] | null>(null)
   // How much of each season is watched, read once for the whole series and keyed by season id.
   const [progress, setProgress] = useState<Map<string, SeasonProgress>>(() => new Map())
+  // What the library itself holds of the show, for the line under its name: the episodes the same
+  // one request already counted, so nothing extra is read for it.
+  const [counts, setCounts] = useState<{ episodes: number; watched: number } | null>(null)
 
   useEffect(() => {
     let cancel = false
@@ -905,8 +1003,10 @@ function SeriesBody({
     ]).then(([result, watched]) => {
       if (cancel) return
       const list = result.Items || []
+      const episodes = watched.Items || []
       setSeasons(list)
-      setProgress(seasonProgressBySeason(watched.Items || [], list))
+      setProgress(seasonProgressBySeason(episodes, list))
+      setCounts({ episodes: episodes.length, watched: episodes.filter((episode) => episode.UserData?.Played).length })
     }).catch(() => {
       if (!cancel) setSeasons([])
     })
@@ -920,13 +1020,44 @@ function SeriesBody({
   // than selecting content - the episodes are on the season's own page - and a show the viewer has
   // never browsed marks none of them, because none of them is where they are.
   const browsing = resolveSeason(seasons, seasonId || lastSeason(series.Id))
+  // The show's own facts, in the words the season cards under it use: how many seasons the library
+  // holds, how many episodes they add up to, and how many of those are watched. A show the server
+  // has not answered for yet states nothing rather than stating zero.
+  const note =
+    seasons && seasons.length > 0
+      ? [
+          `${seasons.length} ${seasons.length === 1 ? "Season" : "Seasons"}`,
+          counts ? `${counts.episodes} ${counts.episodes === 1 ? "Episode" : "Episodes"}` : "",
+          counts && counts.watched > 0 ? `${counts.watched} watched` : "",
+        ]
+          .filter(Boolean)
+          .join("  ·  ")
+      : ""
 
   return (
     <div className="detail-body">
       {/* The show itself: the banner over its own backdrop, with the show's logo, facts, genres and
           synopsis, and the show's own actions under it. */}
       <section className="series-head">
-        <BrowseHero item={series} series={series} season={null} progress={null} />
+        {/* The show's own poster stands in its banner, the way a film's does in its head and a
+            season's does on the page that browses it: the backdrop names the world, the poster
+            names the show, and the row of seasons under it is already posters. */}
+        <BrowseHero
+          item={series}
+          series={series}
+          season={null}
+          progress={null}
+          note={note}
+          poster={
+            <span className="series-poster poster-lg">
+              <MediaImage
+                src={primarySrc(series, FEATURED_ART_WIDTH)}
+                alt=""
+                label={series.Name || "Series"}
+              />
+            </span>
+          }
+        />
         {actions && <div className="actions episode-actions">{actions}</div>}
       </section>
       {/* The row of seasons is this page's browse surface, and the page says it is still being
@@ -963,9 +1094,9 @@ function SeriesBody({
           rest of its relationships. */}
       <Collections item={series} />
       <PeopleRows people={series.People} />
-      {/* The show's own production facts and cast, from the provider rather than from the file
-          names: a folder knows what a show is called, not who wrote it. */}
-      <TitleMeta item={series} meta={meta} onChanged={onMetaChanged || (() => {})} />
+      {/* The show's cast, from the provider rather than from the file names: a folder knows what a
+          show is called, not who is in it. */}
+      <TitleCast meta={meta} />
       <Similar item={series} />
     </div>
   )
@@ -1045,6 +1176,10 @@ function EpisodeList({
   // The episode whose own watched state is being written, so only its button goes quiet.
   const [playedBusy, setPlayedBusy] = useState("")
   const [playError, setPlayError] = useState("")
+  // The episode whose own favorite is being written, for the same reason: one press in flight
+  // silences that episode's control and leaves the rest of the row alone.
+  const [favBusy, setFavBusy] = useState("")
+  const [favError, setFavError] = useState("")
   // The episode the banner describes: whatever the remote is resting on, and until it rests
   // anywhere, the episode this season begins at.
   const [spotId, setSpotId] = useState("")
@@ -1068,6 +1203,8 @@ function EpisodeList({
       setSpotId("")
       setPlayedBusy("")
       setPlayError("")
+      setFavBusy("")
+      setFavError("")
     }
     api
       .episodes(userId, seriesId, seasonId)
@@ -1174,12 +1311,55 @@ function EpisodeList({
   }
 
   /**
+   * Write one episode's own favorite.
+   *
+   * A favorite is Jellyfin's per-item flag, and an episode is an item of its own, so this writes the
+   * episode the row is on and nothing else: the show's own favorite is a different item's flag and
+   * is left exactly as it was, the episodes beside this one keep theirs, and a show the viewer
+   * hearted never puts its episodes on the shelf. The row is updated in place once the server has
+   * answered, so the control that was pressed says what the episode now is without the row blinking
+   * out from under the remote, and the shelf reads the same flag from the server when it is opened.
+   *
+   * A press that fails leaves the episode as it was and says why beside the control: the viewer is
+   * never told an episode was saved when it was not.
+   */
+  async function toggleEpisodeFavorite(target: Item) {
+    const next = !target.UserData?.IsFavorite
+    setFavBusy(target.Id)
+    setFavError("")
+    try {
+      await api.setFavorite(userId, target.Id, next)
+      setListed((current) =>
+        current && current.key === listKey
+          ? {
+              key: current.key,
+              items: current.items.map((entry) =>
+                entry.Id === target.Id ? { ...entry, UserData: { ...entry.UserData, IsFavorite: next } } : entry,
+              ),
+            }
+          : current,
+      )
+    } catch (caught) {
+      setFavError(caught instanceof Error ? caught.message : "Could not update the episode's favorite.")
+    } finally {
+      setFavBusy("")
+    }
+  }
+
+  /**
    * The episode the row is about before the remote rests anywhere: where this season begins - the
    * episode already in progress, or the first the viewer has not watched, or the first episode.
    * That is the rule Next Up applies to a season, so the episode the row opens on is the one the
    * viewer would carry on with rather than the first of the season.
    */
-  const defaultAnchor = seasonStart(episodes)?.episode.Id || ""
+  const startEpisode = seasonStart(episodes)
+  const defaultAnchor = startEpisode?.episode.Id || ""
+  // The one episode the page calls Up next: where the season begins, and only while it is still
+  // something to watch. A season the viewer has finished begins again at its first episode, and
+  // an episode the address names is simply where the remote rests - neither is next up, and a
+  // watched episode must never be flagged as the thing to carry on with beside its own Watched
+  // mark.
+  const nextId = startEpisode && !startEpisode.episode.UserData?.Played ? startEpisode.episode.Id : ""
   const anchorId =
     focusEpisodeId && episodes.some((entry) => entry.Id === focusEpisodeId) ? focusEpisodeId : defaultAnchor
   const spot =
@@ -1201,12 +1381,12 @@ function EpisodeList({
         progress={progress}
         poster={poster}
         episode={spot}
-        upNext={spot.Id === anchorId}
+        upNext={spot.Id === nextId}
       />
       {tabs}
       <div className="scroller episode-scroller">
         {episodes.map((episode) => (
-          <EpisodeCard key={episode.Id} episode={episode} series={series} next={episode.Id === anchorId} onPoint={() => setSpotId(episode.Id)} />
+          <EpisodeCard key={episode.Id} episode={episode} series={series} next={episode.Id === nextId} onPoint={() => setSpotId(episode.Id)} />
         ))}
       </div>
       {/* One band under the row, on one row: the watched state of the episode the banner describes,
@@ -1220,6 +1400,12 @@ function EpisodeList({
           busy={playedBusy === spot.Id}
           error={playError}
           onToggle={() => toggleEpisodePlayed(spot)}
+        />
+        <EpisodeFavorite
+          episode={spot}
+          busy={favBusy === spot.Id}
+          error={favError}
+          onToggle={() => toggleEpisodeFavorite(spot)}
         />
         {actions}
       </div>
@@ -1263,6 +1449,7 @@ function BrowseHero({
   poster = null,
   episode = null,
   upNext = false,
+  note = "",
 }: {
   /** The page's own item: the series, or the season this page was opened for. */
   item: Item
@@ -1291,6 +1478,12 @@ function BrowseHero({
   episode?: Item | null
   /** Whether that episode is the one this season would play next, for the row's own flag. */
   upNext?: boolean
+  /**
+   * A line of the page's own facts, under the title's: what the library itself knows about the
+   * show - how many seasons it holds, how many episodes and how many are watched - for a page
+   * whose provider details are not there to state it.
+   */
+  note?: string
 }) {
   // What the copy names: the show itself, which is what this page is for. The episode the remote is
   // on is what the information area below the logo describes.
@@ -1340,7 +1533,8 @@ function BrowseHero({
           {series ? <TitleLogo item={series} /> : <h1>{season?.SeriesName || item.Name || "Untitled"}</h1>}
         </div>
         {episode && seasonLine}
-        <MetaLine item={subject} />
+        <HeroFacts item={subject} />
+        {note ? <p className="hero-note">{note}</p> : null}
         {/* The episode the remote is on: the row below chose it, and this is what says which one it
             is - its own name with the row's flags, its facts with its number in front of them, and
             what it is about. It is drawn from the episode the page hands in, so it follows the
@@ -1434,6 +1628,74 @@ function EpisodeWatched({
 }
 
 /**
+ * The favorite action for the episode the remote is on, beside that episode's watched action in the
+ * band under the row that chose it.
+ *
+ * It settles one episode: the item the row is resting on. It is not the show's favorite drawn a
+ * second time - the show's own `Favorite` belongs to the show's page, writes the show's item, and
+ * puts no episode on the shelf - so the two are told apart by what each one is about, which is
+ * stated here in the button's own words rather than left to its accessible name: `Favorite episode`
+ * and `Unfavorite episode` name the thing being hearted, where the title's own control says only
+ * `Favorite`, and this one stands with the episode's other control rather than among the season's
+ * actions. The heart, the app's `.btn.icon-btn` shape and the `on` state are the same ones every
+ * other favorite in Miru is drawn with, so it is the app's heart and not a second design.
+ *
+ * It is an action rather than a state - `Unfavorite episode` on an episode that is hearted, as
+ * `Mark Unwatched` stands on one that is watched - because a press here is what the viewer is
+ * about to do, and the state it will undo is carried by `aria-pressed` and the lit control.
+ *
+ * A press in flight is guarded rather than disabled, for the same reason the watched action is: a
+ * disabled control drops the remote's focus to the page body, which costs the viewer the place the
+ * row had put them in.
+ */
+function EpisodeFavorite({
+  episode,
+  busy,
+  error,
+  onToggle,
+}: {
+  /** The episode the row is on. */
+  episode: Item
+  /** Whether this episode's own favorite is being written. */
+  busy: boolean
+  /** What went wrong with the last press, if anything. */
+  error: string
+  onToggle: () => Promise<void>
+}) {
+  const saving = useRef(false)
+  const code = episodeCode(episode)
+  const favorited = Boolean(episode.UserData?.IsFavorite)
+  const named = `${code ? `${code} ` : ""}${episode.Name || "episode"}`.trim()
+
+  async function toggle() {
+    if (saving.current) return
+    saving.current = true
+    try {
+      await onToggle()
+    } finally {
+      saving.current = false
+    }
+  }
+
+  return (
+    <>
+      <button
+        className={`btn icon-btn ${favorited ? "on" : ""}`}
+        type="button"
+        onClick={() => void toggle()}
+        aria-pressed={favorited}
+        aria-label={`${favorited ? "Unfavorite" : "Favorite"} episode ${named}`}
+      >
+        <HeartIcon size={16} />
+        {favorited ? "Unfavorite episode" : "Favorite episode"}
+      </button>
+      {busy ? <span className="episode-note">Saving…</span> : null}
+      {error && <span className="error" role="alert">{error}</span>}
+    </>
+  )
+}
+
+/**
  * One episode in a season's row: the still, the number and name under it, the runtime, and the
  * marks the row has always carried - watched, and how far in.
  *
@@ -1486,7 +1748,7 @@ function EpisodeCard({
             <CheckIcon />
           </span>
         )}
-        {progress > 1 && progress < 98 && (
+        {isInProgress(episode) && (
           <span className="progress" aria-hidden="true">
             <span style={{ width: `${progress}%` }} />
           </span>
@@ -1886,51 +2148,84 @@ function PhotoBody({ item }: { item: Item }) {
  * sideways strip (`scroller`), so a row longer than the copy scrolls by the remote's own press and
  * brings the chip it landed on into view - the same movement, and the same engine, as a poster row.
  */
+/**
+ * The facts a title's head states, chosen for someone deciding whether to watch.
+ *
+ * The year, the runtime, the certificate, what it is and its score - and nothing else. A genre is a
+ * door when the library can be browsed by one (a genre the provider named without an id is a word,
+ * not a link), so the genre browse the page always offered is still on the page, in the line that
+ * says what the title is instead of in a second row of its own. Everything else the record holds -
+ * the status, the networks, the production companies, the language, the country and the original
+ * release date - is left to the title's own record rather than crowded into the line a viewer
+ * decides by. A field the server did not send is left out rather than left empty.
+ */
+function HeroFacts({ item }: { item: Item }) {
+  const { prefs } = usePrefs()
+  const { libraries } = useSession()
+  const libraryId = libraryTarget(item, libraries)
+  const meta = heroMeta(item, prefs.ratings)
+  // Three at most: a show that is drama, crime, action, thriller and mystery is three doors and a
+  // longer line, and the rest of its genres stay in the title's record.
+  const genres = genreLinks(item).slice(0, 3)
+  const entries: { key: string; text: string; href?: string }[] = meta.leading.map((text, index) => ({ key: `fact-${index}`, text }))
+  for (const genre of genres) {
+    entries.push({
+      key: `genre-${genre.id || genre.name}`,
+      text: genre.name,
+      href:
+        libraryId && genre.id
+          ? `/library/${libraryId}?genre=${encodeURIComponent(genre.id)}&genreName=${encodeURIComponent(genre.name)}`
+          : undefined,
+    })
+  }
+  if (meta.rating) entries.push({ key: "rating", text: meta.rating })
+  if (entries.length === 0) return null
+  return (
+    <p className="kicker hero-facts">
+      {entries.map((entry, index) => (
+        <Fragment key={entry.key}>
+          {index > 0 ? SEPARATOR : null}
+          {entry.href ? (
+            <Link className="hero-genre" to={entry.href}>
+              {entry.text}
+            </Link>
+          ) : (
+            <MetaText text={entry.text} />
+          )}
+        </Fragment>
+      ))}
+    </p>
+  )
+}
+
+/**
+ * The studios a title can be browsed by, as links.
+ *
+ * A film's studio is a thing the viewer explores the library by, so it is a door; a show's network
+ * and its production companies are facts about how it was made rather than doors, so they are left
+ * out here. Three at most: a co-production credit is a door, not a paragraph, and a title with more
+ * names than that keeps the rest of them out of the line.
+ */
 function FactLinks({ item }: { item: Item }) {
   const { libraries } = useSession()
   const libraryId = libraryTarget(item, libraries)
-  const genres = genreLinks(item)
-  // A show's network is a fact about the show rather than a door: it is stated in the metadata line
-  // with the year, the status and the rating (`metaFields`), which is why a series draws no studio
-  // row of its own here. Every other title keeps its studios as links - a film's studio is a thing
-  // the viewer browses the library by - and a title the server gave no studios keeps drawing nothing.
-  const studios = item.Type === "Series" ? [] : studioLinks(item)
-  if (genres.length === 0 && studios.length === 0) return null
+  const studios = item.Type === "Series" ? [] : studioLinks(item).slice(0, 3)
+  if (studios.length === 0) return null
   return (
-    <>
-      {genres.length > 0 && (
-        <p className="meta-links genre-pills">
-          {genres.map((genre) =>
-            libraryId && genre.id ? (
-              <Link
-                key={genre.id}
-                to={`/library/${libraryId}?genre=${encodeURIComponent(genre.id)}&genreName=${encodeURIComponent(genre.name)}`}
-              >
-                {genre.name}
-              </Link>
-            ) : (
-              <span key={genre.name}>{genre.name}</span>
-            ),
-          )}
-        </p>
+    <p className="meta-links studio-pills scroller">
+      {studios.map((studio) =>
+        libraryId && studio.id ? (
+          <Link
+            key={studio.id}
+            to={`/library/${libraryId}?studio=${encodeURIComponent(studio.id)}&studioName=${encodeURIComponent(studio.name)}`}
+          >
+            {studio.name}
+          </Link>
+        ) : (
+          <span key={studio.name}>{studio.name}</span>
+        ),
       )}
-      {studios.length > 0 && (
-        <p className="meta-links studio-pills scroller">
-          {studios.map((studio) =>
-            libraryId && studio.id ? (
-              <Link
-                key={studio.id}
-                to={`/library/${libraryId}?studio=${encodeURIComponent(studio.id)}&studioName=${encodeURIComponent(studio.name)}`}
-              >
-                {studio.name}
-              </Link>
-            ) : (
-              <span key={studio.name}>{studio.name}</span>
-            ),
-          )}
-        </p>
-      )}
-    </>
+    </p>
   )
 }
 

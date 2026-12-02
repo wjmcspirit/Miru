@@ -10,8 +10,8 @@ import {
   hasPassword,
   homeDir,
   loadConfig,
-  networkAddresses,
   passwordMatches,
+  serverAddresses,
   saveConfig,
   type MiruConfig,
 } from "./config"
@@ -111,14 +111,16 @@ export async function startServer(options: StartOptions = {}): Promise<void> {
     await saveConfig(state.config)
   }
 
-  const loopback = `http://127.0.0.1:${started.port}`
-  const lan = networkAddresses().map((address) => `http://${address}:${started.port}`)
-  console.log(`${state.config.serverName} is running at ${loopback}`)
-  for (const address of lan) console.log(`  on your network: ${address}`)
-  if (!state.config.setupComplete) console.log(`Finish setup at ${loopback}/setup`)
-  else console.log(`Dashboard: ${loopback}/admin   App: ${loopback}/`)
+  // Read from the socket rather than the settings: a host configured as 0.0.0.0 that ended up on
+  // 127.0.0.1 must not be announced as reachable, and one pinned to an interface announces only it.
+  const { localUrl, network } = serverAddresses(started.host, started.port)
+  console.log(`${state.config.serverName} is running at ${localUrl}`)
+  for (const address of network) console.log(`  on your network: ${address}`)
+  if (network.length === 0) console.log("  only this computer can reach it: the socket is bound to a loopback address.")
+  if (!state.config.setupComplete) console.log(`Finish setup at ${localUrl}/setup`)
+  else console.log(`Dashboard: ${localUrl}/admin   App: ${localUrl}/`)
   if (state.config.folders.length > 0) console.log(`Folders: ${state.config.folders.join(", ")}`)
-  if (!hasPassword(state.config)) console.log("No password is set: anyone on your network can watch. Set one in the dashboard.")
+  if (!hasPassword(state.config) && network.length > 0) console.log("No password is set: anyone on your network can watch. Set one in the dashboard.")
 
   const stop = () => {
     void started?.close().then(() => process.exit(0))

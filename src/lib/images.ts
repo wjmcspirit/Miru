@@ -68,8 +68,13 @@ export function primarySrc(item: Item, maxWidth: number = ART_WIDTH.poster.mediu
 
 /** Show poster for an episode or series. Episode stills are left out. */
 export function seriesPosterSrc(item: Item, maxWidth: number = ART_WIDTH.poster.medium) {
-  if (item.Type !== "Series" && item.SeriesId && item.SeriesPrimaryImageTag) {
-    return imageUrl(item.SeriesId, "Primary", { maxWidth, tag: item.SeriesPrimaryImageTag })
+  if (item.Type === "Episode") {
+    // An episode's own primary image is often a frame grab. Continue watching and poster shelves
+    // ask for the show's artwork instead; if the series has no image, leave the card on its
+    // placeholder rather than quietly turning an episode still into its poster.
+    return item.SeriesId
+      ? imageUrl(item.SeriesId, "Primary", { maxWidth, tag: item.SeriesPrimaryImageTag })
+      : null
   }
   return primarySrc(item, maxWidth)
 }
@@ -108,7 +113,11 @@ export function ownBackdropSrc(item: Item, maxWidth: number = 1920) {
  * shelf it stands on.
  */
 export function heroArt(item: Item) {
-  return ownBackdropSrc(item) || primarySrc(item, 1600)
+  // The artwork a hero actually paints: the title's own backdrop, or the backdrop of the item that
+  // holds one for it - a series for its episodes. It is deliberately not the poster: a turn preloads
+  // this URL before it happens, and decoding the poster while the screen paints the series backdrop
+  // would leave the incoming picture still loading when the copy arrives.
+  return backdropSrc(item)
 }
 
 /** The backdrop of the item that holds one for this one, such as a series. */
@@ -127,7 +136,24 @@ function backdropUrl(item: Item, maxWidth: number) {
 }
 
 export function backdropSrc(item: Item) {
-  return backdropUrl(item, 1920)
+  return backdropUrl(item, backdropWidth())
+}
+
+/**
+ * The width a full-screen backdrop is asked for.
+ *
+ * It used to be a flat 1920, which is right at 1080p and visibly soft on a 4K panel: the server
+ * was asked for a picture a quarter of the pixels the screen would draw it at. The screen's own
+ * width is what it is asked for now, rounded to the nearest hundred so the same panel keeps one
+ * cache entry, and held between 1920 and 3840 - a browser window a few hundred pixels wide still
+ * gets a picture worth filling it with.
+ */
+function backdropWidth() {
+  // The checks import this module in Node, where there is no window: the figure they and a
+  // fresh install read is the 1080p one.
+  if (typeof window === "undefined") return 1920
+  const screen = Math.round((window.innerWidth * (window.devicePixelRatio || 1)) / 100) * 100
+  return Math.min(3840, Math.max(1920, screen || 1920))
 }
 
 function ownThumbUrl(item: Item, maxWidth: number) {
@@ -161,6 +187,45 @@ export function wideBackdrop(item: Item | null | undefined) {
 const warmed: string[] = []
 const loaded = new Map<string, Promise<boolean>>()
 
+/**
+ * Where a backdrop keeps its subject, as a background position.
+ *
+ * Read from the picture's own shape rather than centring every frame: a very wide still is held on
+ * its middle, a 16:9 frame a little right of centre (where a film's artwork usually stands), and a
+ * squarer frame further right still and nearer its top, which is where a portrait-ish still puts its
+ * faces. The copy is drawn over the left of the frame, so the right of it is where the picture is
+ * left to be looked at.
+ */
+export function artworkFocus(image: HTMLImageElement) {
+  const width = image.naturalWidth
+  const height = image.naturalHeight
+  if (!width || !height) return { x: 58, y: 10 }
+  const ratio = width / height
+  if (ratio >= 1.85) return { x: 50, y: 6 }
+  if (ratio >= 1.6) return { x: 58, y: 10 }
+  if (ratio >= 1.3) return { x: 64, y: 8 }
+  return { x: 70, y: 4 }
+}
+
+/** The focus of an artwork URL once it has loaded, or the default frame if it never does. */
+export function artFocus(url: string): Promise<{ x: number; y: number }> {
+  const fallback = { x: 58, y: 10 }
+  if (typeof Image === "undefined") return Promise.resolve(fallback)
+  const existing = focusCache.get(url)
+  if (existing) return existing
+  const promise = new Promise<{ x: number; y: number }>((resolve) => {
+    const image = new Image()
+    image.crossOrigin = "anonymous"
+    image.onload = () => resolve(artworkFocus(image))
+    image.onerror = () => resolve(fallback)
+    image.src = url
+  })
+  focusCache.set(url, promise)
+  return promise
+}
+
+const focusCache = new Map<string, Promise<{ x: number; y: number }>>()
+
 /** Decode an artwork URL once and remember whether it is usable. */
 export function loadImage(url: string) {
   const existing = loaded.get(url)
@@ -182,6 +247,27 @@ export function warmImage(url: string | null | undefined) {
   warmed.push(url)
   if (warmed.length > 24) warmed.shift()
   void loadImage(url)
+}
+
+/**
+ * Settle the artwork a card is drawing, so that card paints a decoded picture rather than an empty
+ * box that is repainted once the decode lands.
+ *
+ * `loadImage` warms a URL on the app's behalf - a hero's next slide, the picture a hover is about
+ * to ask for - with a copy of its own. A card cannot wait on that copy: the image it paints is its
+ * own `<img>`, and a second `Image()` of the same picture is a second request that the card still
+ * has to draw (and one a server the viewer addresses directly answers without the CORS headers
+ * `loadImage` asks for). So the decode is asked of the element itself: `decode()` resolves once the
+ * frame is ready to draw - at once for a picture that is already decoded, including one a preload
+ * has warmed - and rejects for a picture that will not draw at all, which the card's own `onError`
+ * handles by stepping down its fallback chain.
+ */
+export function artworkDecoded(image: HTMLImageElement): Promise<boolean> {
+  if (typeof image.decode !== "function") return Promise.resolve(image.naturalWidth > 0)
+  return image.decode().then(
+    () => image.naturalWidth > 0,
+    () => false,
+  )
 }
 
 export function thumbSrc(item: Item, maxWidth: number = ART_WIDTH.wide.medium) {

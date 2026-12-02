@@ -30,8 +30,11 @@ import {
   type MetaKind,
 } from "./metadata"
 import { createLibraryMeta } from "./libraryMeta"
+import { COLLECTIONS_LIBRARY_ID, createCollections, type CollectionIndex } from "./collections"
+import { createWorth, selectWorth, WORTH_LIMIT, WORTH_MIN_ROW, type WorthFilm } from "./worth"
+import { selectSimilar, SIMILAR_LIMIT } from "./similar"
 import { createScanJob, type ScanState } from "./scanJob"
-import { hashPassword, type MiruConfig } from "./config"
+import { hashPassword, isLoopbackHost, serverAddresses, type MiruConfig } from "./config"
 import { discoverServers } from "./discover"
 
 /**
@@ -41,6 +44,14 @@ import { discoverServers } from "./discover"
  */
 
 const VERSION = "10.10.7"
+/**
+ * How many of one show's episodes a search page may hold.
+ *
+ * A query like "the" matches a series name and therefore every episode of it; without a cap the
+ * page becomes that one show's episode list and the films and shows the viewer asked to search
+ * never appear.
+ */
+const SEARCH_EPISODES_PER_SHOW = 4
 
 function md5(value: string) {
   return createHash("md5").update(value).digest("hex")
@@ -300,16 +311,6 @@ function tokenOf(req: IncomingMessage, url: URL) {
   return match ? match[1] : ""
 }
 
-function firstAddress() {
-  for (const entries of Object.values(os.networkInterfaces())) {
-    for (const entry of entries || []) {
-      const family = entry.family as string | number
-      if ((family === "IPv4" || family === 4) && !entry.internal) return entry.address
-    }
-  }
-  return "127.0.0.1"
-}
-
 export interface MediaServerOptions {
   roots?: string[]
   cacheDir?: string
@@ -339,6 +340,8 @@ export interface MediaServerOptions {
 export interface MediaServer {
   server: http.Server
   port: number
+  /** The address the socket actually bound, which is not always the one it was asked for. */
+  host: string
   serverId: string
   apply: (next: { serverName?: string; userName?: string; password?: string; folders?: string[] }) => Promise<void>
   rescan: () => Promise<void>
@@ -385,6 +388,114 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
   const libraryMeta = createLibraryMeta({ cacheDir, metadata, entries: () => library.entries, log })
 
   /**
+   * The film collections the library already holds the makings of.
+   *
+   * A matched film's provider answer is on disk beside its match, and that answer names the
+   * collection the film belongs to; the films are grouped by it, and a collection is shown only
+   * once two of its films are in the library. Nothing is fetched for this: the answer is the copy
+   * the metadata manager wrote, and the collections are built again when those answers change
+   * (see `collectionIndex`). The art a collection is drawn with is a member's, borrowed.
+   */
+  const collections = createCollections({
+    cacheDir,
+    entries: () => library.entries,
+    illustrated: (entry) => {
+      const shown = libraryMeta.apply(entry.item)
+      return { poster: Boolean(shown.ImageTags?.Primary), backdrop: Boolean(shown.BackdropImageTags?.length) }
+    },
+  })
+
+  /**
+   * The collections as they stand. Rebuilt when the matches or the library changed, and never in
+   * the middle of the metadata job, which rewrites the answers this reads: a job that is working
+   * is remembered here, and the first question after it finishes rebuilds once rather than
+   * rebuilding under every page it refreshes.
+   */
+  /**
+   * The films a shelf can be drawn from: the provider's score and genres for every matched film the
+   * library holds, read from the answers already on disk (see `worth.ts`). Built in the background
+   * after a scan, so Home's first shelf does not pay for reading a thousand cached answers, and
+   * rebuilt when a match or a refresh changes what those answers say.
+   */
+  const worth = createWorth({ cacheDir, entries: () => library.entries })
+
+  /** The shelf index as it stands, rebuilt when the metadata job has finished rewriting answers. */
+  let worthJobRan = false
+  async function worthFilms(): Promise<WorthFilm[]> {
+    try {
+      const job = libraryMeta.job()
+      const working = Boolean(job) && (job?.status === "running" || job?.status === "paused")
+      if (working) worthJobRan = true
+      else if (worthJobRan) {
+        worthJobRan = false
+        worth.invalidate()
+      }
+    } catch {
+      // A manager that has not finished loading is not a reason to lose what was built.
+    }
+    return worth.index()
+  }
+
+  let collectionJobRan = false
+  async function collectionIndex(): Promise<CollectionIndex> {
+    try {
+      const job = libraryMeta.job()
+      const working = Boolean(job) && (job?.status === "running" || job?.status === "paused")
+      if (working) collectionJobRan = true
+      else if (collectionJobRan) {
+        collectionJobRan = false
+        collections.invalidate()
+      }
+    } catch {
+      // A manager that has not finished loading is not a reason to lose what was built.
+    }
+    const index = await collections.index()
+    warmCollections(index)
+    return index
+  }
+
+  /**
+   * The prose about a collection, asked for in the background.
+   *
+   * A film's answer names the collection it belongs to and says nothing about it: TMDb keeps the
+   * synopsis on the collection's own record, which this server had never asked for. When the
+   * collections are read - the Collections library, a search, or a collection being opened - each
+   * one is put to the client here, one at a time through the provider's own gate. The client
+   * answers from the record on disk while it is fresh and asks the provider only when it is
+   * missing or a month old, so a library that already holds the records costs a read each.
+   *
+   * Nothing waits on this. A page is drawn from the records that exist, so a collection whose
+   * record has not arrived yet is drawn without prose and reads with it next time; a library whose
+   * films were matched before any of this existed therefore fills in as it is browsed, without a
+   * re-scan. Once an answer that changes the page does arrive the index is forgotten, so the next
+   * build sees it. Nothing is asked for when the provider is not configured.
+   */
+  let collectionRecordsWorking = false
+  function warmCollections(index: CollectionIndex) {
+    const ask = metadata.collection
+    if (!ask || collectionRecordsWorking || !metadata.configured()) return
+    const wanted = index.collections
+    if (wanted.length === 0) return
+    collectionRecordsWorking = true
+    void (async () => {
+      let arrived = false
+      try {
+        for (const entry of wanted) {
+          const record = await ask(entry.tmdbId).catch(() => null)
+          // A fresh record answers exactly what the index already drew, so only a record that says
+          // something else - one that has just arrived, one the provider has since rewritten, one
+          // whose record was gone from disk - is worth building the collections again for.
+          if (record && record.overview !== entry.overview) arrived = true
+        }
+      } finally {
+        collectionRecordsWorking = false
+        // A record that arrived changes what the next build draws: prose, or nothing at all.
+        if (arrived) collections.invalidate()
+      }
+    })()
+  }
+
+  /**
    * A web file's URL carrying a marker taken from the file itself. The admin page is written by the
    * server rather than built with the web app, so it cannot borrow the app's build marker: without
    * this, artwork that a new build replaces would keep being answered from the ten-minute cache.
@@ -418,14 +529,54 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     if (data.PlaybackPositionTicks && entry.durationTicks > 0) {
       data.PlayedPercentage = Math.min(100, (data.PlaybackPositionTicks / entry.durationTicks) * 100)
     }
+    // A show or a season is watched when the episodes it holds are: Jellyfin keeps the watched
+    // state on the episode, one record each, so a folder has no record of its own until it is
+    // toggled by hand. Reading it from the episodes is what keeps a page that counts `5 of 5
+    // watched` from also offering `Mark show watched`, and what lets the library's Watched and
+    // Unwatched filters answer for a show at all. Nothing is stored: the answer follows the
+    // episodes, which are the only thing the viewer actually watched.
+    const episodes = episodesUnder(entry)
+    if (episodes) data.Played = episodes.filter((episode) => store.get(userId, episode.item.Id).Played === true).length === episodes.length
     return data
   }
 
   // Every item the server hands out carries the viewer's own edits and chosen artwork: the details
   // page, the rows and the metadata manager all read one answer, and no refresh can undo either.
-  const view = (entry: LibraryEntry): MediaItem => ({ ...libraryMeta.apply(entry.item), UserData: userDataOf(entry) })
+  //
+  // An episode is also named by the show's own provider metadata. A row of episodes is drawn from
+  // what is already stored, and asks about the shows it does not have yet in the background - a
+  // list must not wait on a lookup per show. A page about one episode, which is what the player
+  // opens, waits for the answer instead.
+  const view = (entry: LibraryEntry): MediaItem => {
+    if (entry.item.Type === "Episode" && entry.item.SeriesId) libraryMeta.warmSeries(entry.item.SeriesId)
+    // A show's own page and a season's are where the season posters are read, so opening either one
+    // is where the seasons still missing a picture are fetched - for the next time the row is drawn.
+    if (entry.item.Type === "Series") libraryMeta.warmSeasons(entry.item.Id)
+    else if (entry.item.Type === "Season" && entry.item.SeriesId) libraryMeta.warmSeasons(entry.item.SeriesId)
+    return { ...libraryMeta.apply(entry.item), UserData: userDataOf(entry) }
+  }
 
   const playableEntries = () => [...library.entries.values()].filter((entry) => entry.item.Type !== "CollectionFolder")
+
+  /**
+   * The episodes a folder holds, for the watched state `userDataOf` reads off them.
+   *
+   * Only a show and a season are folders of episodes: everything else answers null at once, which
+   * is what keeps a library-wide query from walking the episodes once per film in it. An episode
+   * is filed under its own `SeriesId` and `SeasonId`, so a show and one of its seasons each count
+   * exactly their own episodes - never another season's, and never one the server placed elsewhere.
+   * A folder with no episodes answers null too: it has no episodes to be watched or unwatched, and
+   * whatever was stored for it stands.
+   */
+  function episodesUnder(entry: LibraryEntry): LibraryEntry[] | null {
+    const kind = entry.item.Type
+    if (kind !== "Series" && kind !== "Season") return null
+    const episodes = playableEntries().filter((candidate) =>
+      candidate.item.Type === "Episode" &&
+      (kind === "Series" ? candidate.item.SeriesId === entry.item.Id : candidate.item.SeasonId === entry.item.Id),
+    )
+    return episodes.length > 0 ? episodes : null
+  }
 
   const inside = (file: string, root: string) => {
     const target = path.resolve(file).toLowerCase()
@@ -440,6 +591,16 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     current: () => library,
     commit: async (next) => {
       library = next
+      // The provider's stored answers become the overlay every page reads: a scan is where the
+      // library is rebuilt, so it is where the overlay is rebuilt with it.
+      void libraryMeta.warmFacts()
+      // A film added or removed changes the collections: the next page builds them again.
+      collections.invalidate()
+      // And it changes what a shelf could be drawn from. The index is read again on the next
+      // question, and warmed now so a Home screen opened straight after a scan does not wait for
+      // a thousand cached answers to be parsed.
+      worth.invalidate()
+      worth.warm()
       lastScan = new Date().toISOString()
       const playable = [...next.entries.values()].filter((entry) => entry.file)
       folderStats = await Promise.all(
@@ -536,8 +697,16 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       case "datelastmediaadded":
       case "datelastcontentadded":
         return Date.parse(item.DateCreated || "") || 0
-      case "premieredate":
-        return Date.parse((item as { PremiereDate?: string }).PremiereDate || "") || item.ProductionYear || 0
+      case "premieredate": {
+        // A release date is a day when the server has one and the year is all there is otherwise.
+        // Both are put on one scale, so a library of years sorts as a library and a title with no
+        // date at all is not mistaken for the beginning of time.
+        const dated = Date.parse(item.PremiereDate || "")
+        if (Number.isFinite(dated)) return dated
+        return item.ProductionYear ? Date.UTC(item.ProductionYear, 0, 1) : 0
+      }
+      case "productionyear":
+        return item.ProductionYear || 0
       case "communityrating":
         return item.CommunityRating || 0
       case "criticrating":
@@ -552,12 +721,56 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         return item.IndexNumber || 0
       case "officialrating":
         return item.OfficialRating || ""
+      // When the viewer last played this item, in milliseconds - the `LastPlayedDate` the player's
+      // own progress reports write, so nothing is invented to answer it. A row asked for by
+      // `DatePlayed` is therefore in the order the viewer watched, which is what Home's Next up
+      // row means by recent activity; a title with no record at all has no date and answers 0.
+      case "dateplayed": {
+        const played = Date.parse(store.get(userId, item.Id).LastPlayedDate || "")
+        return Number.isFinite(played) ? played : 0
+      }
       default:
         return item.Name.toLowerCase()
     }
   }
 
-  function queryItems(url: URL) {
+  /**
+   * One page of search results, shared between the kinds of thing the library holds.
+   *
+   * Each kind may take a third of the page, and one show may contribute a handful of its episodes,
+   * so a series with two hundred episodes cannot answer for all of television. Whatever a kind
+   * leaves unused goes to the others in the order the server already sorted them, so a query with
+   * no films still fills the page with shows and episodes.
+   */
+  function searchPage(pool: LibraryEntry[], limit: number) {
+    const share = Math.max(1, Math.ceil(limit / 3))
+    const perKind = new Map<string, number>()
+    const perShow = new Map<string, number>()
+    const chosen: LibraryEntry[] = []
+    const spare: LibraryEntry[] = []
+    for (const entry of pool) {
+      const kind = entry.item.Type || ""
+      if ((perKind.get(kind) || 0) >= share) {
+        spare.push(entry)
+        continue
+      }
+      if (kind === "Episode") {
+        const show = entry.item.SeriesId || entry.item.SeriesName || ""
+        const used = perShow.get(show) || 0
+        if (used >= SEARCH_EPISODES_PER_SHOW) {
+          spare.push(entry)
+          continue
+        }
+        perShow.set(show, used + 1)
+      }
+      perKind.set(kind, (perKind.get(kind) || 0) + 1)
+      chosen.push(entry)
+    }
+    if (chosen.length >= limit) return chosen.slice(0, limit)
+    return [...chosen, ...spare.slice(0, limit - chosen.length)]
+  }
+
+  async function queryItems(url: URL) {
     const q = (name: string) => url.searchParams.get(name) || ""
     const parentId = q("ParentId")
     const recursive = q("Recursive").toLowerCase() === "true"
@@ -574,11 +787,39 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     const minPremiere = q("MinPremiereDate")
     const maxPremiere = q("MaxPremiereDate")
 
+    // The collections are only read when the question is about them: a film library's rows ask
+    // for their own folder or for nothing of this at all, and must not pay for the index. A
+    // parent the scan does not know is a collection being opened, so that asks for it too.
+    const index =
+      parentId === COLLECTIONS_LIBRARY_ID || types.has("BoxSet") || (Boolean(search) && !parentId) || (parentId !== "" && !library.entries.has(parentId))
+        ? await collectionIndex()
+        : null
+    const collection = index && parentId ? index.byId.get(parentId) || null : null
+    if (collection) {
+      // A collection's order is the collection's own: the films it holds, oldest first, which is
+      // the order a franchise is watched in. The client asks with its own sort fields; they are
+      // not this list's order, so they are not applied to it.
+      const start = Math.max(0, Number(q("StartIndex")) || 0)
+      const limit = Number(q("Limit")) > 0 ? Number(q("Limit")) : 0
+      const page = collection.members.slice(start, limit ? start + limit : undefined)
+      return { Items: page.map(view), TotalRecordCount: collection.members.length }
+    }
+
     let pool = playableEntries()
-    if (parentId) {
+    if (parentId === COLLECTIONS_LIBRARY_ID && index) {
+      // The Collections library holds the collections and nothing else: a film is in the library
+      // that scanned it, never drawn as a child of this folder.
+      pool = index.collections.map((entry) => entry.entry)
+    } else if (parentId) {
       pool = pool.filter((entry) =>
         recursive ? entry.ancestors.includes(parentId) : entry.item.ParentId === parentId,
       )
+    }
+    // A search of everything, and the categories that ask for collections by type, are the only
+    // other places a collection is offered: a library grid asks for its own kind and never for
+    // these, so no film list grows one of them.
+    if (index && parentId !== COLLECTIONS_LIBRARY_ID && (types.has("BoxSet") || (Boolean(search) && !parentId))) {
+      pool = [...pool, ...index.collections.map((entry) => entry.entry)]
     }
     if (ids.size > 0) pool = pool.filter((entry) => ids.has(entry.item.Id))
     if (types.size > 0) pool = pool.filter((entry) => typeMatches(entry.item, types))
@@ -601,19 +842,20 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         return true
       })
     }
+    // What a viewer searches for is the name they were shown, so every match is made against the
+    // item as the app draws it: the provider's episode title rather than the release file name the
+    // row no longer says, and a show's official title rather than the folder it was read from.
     if (search) {
-      pool = pool.filter(
-        (entry) =>
-          entry.item.Name.toLowerCase().includes(search) ||
-          (entry.item.SeriesName || "").toLowerCase().includes(search),
-      )
+      pool = pool.filter((entry) => {
+        const shown = libraryMeta.apply(entry.item)
+        return shown.Name.toLowerCase().includes(search) || (shown.SeriesName || "").toLowerCase().includes(search)
+      })
     }
     if (startsWith) {
-      pool = pool.filter(
-        (entry) =>
-          entry.item.Name.toLowerCase().startsWith(startsWith) ||
-          (entry.item.SeriesName || "").toLowerCase().startsWith(startsWith),
-      )
+      pool = pool.filter((entry) => {
+        const shown = libraryMeta.apply(entry.item)
+        return shown.Name.toLowerCase().startsWith(startsWith) || (shown.SeriesName || "").toLowerCase().startsWith(startsWith)
+      })
     }
 
     const sortFields = (q("SortBy") || "SortName")
@@ -628,23 +870,48 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       }
     } else {
       const descending = q("SortOrder").toLowerCase() === "descending"
-      pool = [...pool].sort((a, b) => {
+      // A list sorted by name is read by the names on screen, so it is sorted under those names: a
+      // show the provider titled, or an episode it named, must not sit wherever its folder or file
+      // name used to be - that is how a retitled series came to sit between two neighbours it does
+      // not belong between. A search is the same question asked of every kind at once. No other
+      // sort is reshaped: a date or a year is the library's own either way.
+      const byName = search || sortFields.some((field) => field === "sortname" || field === "name")
+      const rows = pool.map((entry) => ({ entry, item: byName ? libraryMeta.apply(entry.item) : entry.item }))
+      // A year, a release date or a watched date the server did not give is not a value, so a
+      // title without one stands after everything dated - in either direction - instead of leading
+      // the oldest list as if it were from year zero, or the most recently watched list as if it
+      // had just been played. Nothing is invented to fill the gap.
+      const dated = sortFields.some(
+        (field) => field === "productionyear" || field === "premieredate" || field === "dateplayed",
+      )
+      rows.sort((a, b) => {
         for (const field of sortFields) {
           const left = sortValue(a.item, field)
           const right = sortValue(b.item, field)
           let result = 0
-          if (typeof left === "number" && typeof right === "number") result = left - right
-          else result = String(left).localeCompare(String(right), undefined, { sensitivity: "base" })
+          if (typeof left === "number" && typeof right === "number") {
+            // A title with no year and no date has nothing to compare, so it stands after
+            // everything that has one whichever way the list runs. The direction is not applied
+            // to that pair: "oldest first" is not a claim about a title with no year at all.
+            if (dated && !left !== !right) return left ? -1 : 1
+            result = left - right
+          } else result = String(left).localeCompare(String(right), undefined, { sensitivity: "base" })
           if (result !== 0) return descending ? -result : result
         }
         return 0
       })
+      pool = rows.map((row) => row.entry)
     }
 
     const total = pool.length
     const start = Math.max(0, Number(q("StartIndex")) || 0)
     const limit = Number(q("Limit")) > 0 ? Number(q("Limit")) : 0
-    const items = (limit ? pool.slice(start, start + limit) : pool.slice(start)).map(view)
+    // A search is one query across films, shows and episodes at once, and this library holds
+    // thousands of episodes: one alphabetical cut spends the whole page on whichever kind sorts
+    // first, which is how a search for a common word came back with no shows at all. A search's
+    // first page is shared out instead; every other listing is cut exactly where it was asked to.
+    const page = search && limit > 0 && start === 0 ? searchPage(pool, limit) : pool.slice(start, limit ? start + limit : undefined)
+    const items = page.map(view)
     return { Items: items, TotalRecordCount: total }
   }
 
@@ -787,8 +1054,15 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
   }
 
   async function sendImage(req: IncomingMessage, res: ServerResponse, entry: LibraryEntry, imageUrl: URL, type: string) {
+    // A title's logo is its wordmark, and it only ever comes from the provider: a frame of the film
+    // is not a logo, so there is nothing here to fall back to.
     if (type.toLowerCase() === "logo") {
-      notFound(res)
+      const logo = libraryMeta.chosenFile(entry.item.Id, "logo")
+      if (!logo) {
+        notFound(res)
+        return
+      }
+      await serveFile(req, res, logo, IMAGE_MIME[path.extname(logo).toLowerCase()] || "image/png")
       return
     }
     // A poster or backdrop chosen from the provider is served from its downloaded copy, so the app
@@ -1024,6 +1298,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
   // ---------------------------------------------------------------- routing
 
   let boundPort = 0
+  let boundHost = ""
 
   const WEB_MIME: Record<string, string> = {
     ".html": "text/html; charset=utf-8",
@@ -1068,7 +1343,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
   }
 
   /** Serves the built app the server hosts, so a browser or television has one address to use. */
-  async function serveWeb(res: ServerResponse, pathname: string) {
+  async function serveWeb(res: ServerResponse, pathname: string, accept = "") {
     let relative = ""
     try {
       relative = decodeURIComponent(pathname).replace(/^\/+/, "")
@@ -1078,6 +1353,10 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     if (relative.includes("..")) return false
     if (relative && (await sendWebFile(res, path.join(webDir, relative)))) return true
     if (APP_ROUTES.some((route) => route.test(pathname))) return sendWebFile(res, path.join(webDir, "index.html"))
+    /* A document that no route names is still a page: the client router draws the app's own
+       not-found screen. Without this, a stale link left the browser showing the API's raw
+       `{"Message":"Unauthorized."}` body on a white page, with nothing to get back to. */
+    if (accept.includes("text/html")) return sendWebFile(res, path.join(webDir, "index.html"))
     return false
   }
 
@@ -1119,7 +1398,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         cancelScan: () => scanJob.cancel(),
         stats,
         port: () => boundPort || Number(options.port) || 8096,
-        host: () => options.host || "127.0.0.1",
+        host: () => boundHost || options.host || "127.0.0.1",
         launcher: () => options.launcher ?? path.join(process.cwd(), "Miru Server.vbs"),
         asset: assetUrl,
         log,
@@ -1132,7 +1411,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       return
     }
 
-    if ((method === "GET" || method === "HEAD") && (await serveWeb(res, url.pathname))) return
+    if ((method === "GET" || method === "HEAD") && (await serveWeb(res, url.pathname, req.headers.accept || ""))) return
 
     if (url.pathname === "/System/Info/Public") {
       sendJson(res, 200, {
@@ -1221,6 +1500,49 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
      * provider never delays a page: the title renders from local files first, and this arrives (or
      * does not) afterwards.
      */
+    /*
+     * A person's page: what the provider knows about them, and what of their work this library
+     * actually holds.
+     *
+     * The two halves are answered together but never blended. `person` is the career the provider
+     * files - a biography, the dates, the portrait and every credit it lists - and `library` is
+     * only the entries whose remembered match is one of those credits, by the provider's own id
+     * and kind. A title that merely shares a name is never offered as something the viewer owns,
+     * and nothing here decides what is playable beyond the library's own items.
+     */
+    if (parts[0] === "miru" && parts[1] === "person" && parts[2] && method === "GET") {
+      const personId = parts[2]
+      const profile =
+        metadata.capabilities.people && metadata.person ? await metadata.person(personId).catch(() => null) : null
+      if (!profile) {
+        sendJson(res, 200, { configured: metadata.configured(), person: null, library: [] })
+        return
+      }
+      const credits = new Map(profile.credits.map((credit) => [`${credit.kind}:${credit.tmdbId}`, credit]))
+      const local: { item: MediaItem; role: string; kind: MetaKind; tmdbId: string }[] = []
+      for (const entry of library.entries.values()) {
+        const kind: MetaKind | null = entry.item.Type === "Movie" ? "movie" : entry.item.Type === "Series" ? "tv" : null
+        if (!kind) continue
+        const match = await metadata
+          .knownMatch({
+            Id: entry.item.Id,
+            Name: entry.item.Name,
+            Type: entry.item.Type,
+            ProductionYear: entry.item.ProductionYear,
+            PremiereDate: entry.item.PremiereDate,
+          })
+          .catch(() => null)
+        if (!match) continue
+        const credit = credits.get(`${match.kind}:${match.tmdbId}`)
+        if (!credit) continue
+        local.push({ item: view(entry), role: credit.role || "", kind: credit.kind, tmdbId: credit.tmdbId })
+      }
+      // Newest first, and a title the provider gave no year for sits at the end of the row.
+      local.sort((a, b) => (b.item.ProductionYear || 0) - (a.item.ProductionYear || 0))
+      sendJson(res, 200, { configured: true, person: profile, library: local })
+      return
+    }
+
     if (parts[0] === "miru" && parts[1] === "meta") {
       const itemId = parts[2] || ""
       if (itemId === "search" && method === "GET") {
@@ -1333,6 +1655,16 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         ProductionYear: entry.item.ProductionYear,
       }
 
+      if (parts[3] === "trailers" && method === "GET") {
+        try {
+          sendJson(res, 200, (await metadata.trailers?.(metaItem)) || [])
+        } catch (error) {
+          log(`Trailer lookup failed for ${metaItem.Name || metaItem.Id}: ${error instanceof Error ? error.message : String(error)}`)
+          sendJson(res, 200, [])
+        }
+        return
+      }
+
       if (parts[3] === "match" && method === "POST") {
         const body = await readJson(req)
         const tmdbId = String(body.tmdbId || "").trim()
@@ -1342,12 +1674,22 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
           return
         }
         await metadata.setMatch(metaItem, tmdbId, kind, String(body.title || ""), Number(body.year) || undefined)
+        // Episodes named by the previous match are forgotten, so a correction cannot leave another
+        // show's titles under this one.
+        await libraryMeta.forgetEpisodes(metaItem.Id).catch(() => {})
+        // A new match can put a film in another collection, or take it out of one - and it changes
+        // the score and genres a shelf is drawn from.
+        collections.invalidate()
+        worth.invalidate()
         sendJson(res, 200, await metadata.forItem(metaItem))
         return
       }
 
       if (parts[3] === "unmatch" && method === "POST") {
         await metadata.clearMatch(metaItem)
+        await libraryMeta.forgetEpisodes(metaItem.Id).catch(() => {})
+        collections.invalidate()
+        worth.invalidate()
         sendJson(res, 200, await metadata.forItem(metaItem))
         return
       }
@@ -1458,6 +1800,10 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
           }
           if (action === "refresh" && method === "POST") {
             const result = await libraryMeta.refreshOne(entry)
+            // The refreshed answer is the one a collection and a shelf are read from: a new score
+            // or a new genre replaces what the last build held.
+            collections.invalidate()
+            worth.invalidate()
             sendJson(res, 200, { ok: true, status: result.status })
             return
           }
@@ -1470,7 +1816,11 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     }
 
     if (parts[0] === "Users" && parts[2] === "Views") {
-      sendJson(res, 200, { Items: library.libraries.map(view), TotalRecordCount: library.libraries.length })
+      // Collections is a library only while there are collections to list: a library with none
+      // offers the two it has, exactly as it did before collections were derived.
+      const index = await collectionIndex()
+      const libraries = index.library ? [...library.libraries, index.library] : library.libraries
+      sendJson(res, 200, { Items: libraries.map(view), TotalRecordCount: libraries.length })
       return
     }
 
@@ -1496,12 +1846,55 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         sendJson(res, 200, pool.slice(0, limit).map(view))
         return
       }
-      const itemId = parts[3]
-      if (!itemId) {
-        sendJson(res, 200, queryItems(url))
+      /**
+       * The worth watching shelf: the well-rated films and shows this library holds that the screen
+       * is not already showing (see `worth.ts`). Only titles the provider scored at 7.5 or better
+       * are eligible; an unrated title is never offered.
+       *
+       * `ExcludeIds` is what the caller already has on screen - Home sends the hero's deck and every
+       * row above the shelf - and the films the viewer is part way through are removed here, because
+       * a resume belongs to Continue watching rather than to a recommendation. `Seed` makes a check
+       * repeatable; without it every Home load gets a fresh shuffle.
+       *
+       * Only the copies handed back carry the provider's score and genres: the library, its grids
+       * and every other query are untouched by this.
+       */
+      if (parts[3] === "Worth") {
+        const asked = Number(q("Limit"))
+        const limit = Number.isFinite(asked) && asked > 0 ? Math.min(Math.floor(asked), WORTH_LIMIT) : WORTH_LIMIT
+        const exclude = new Set(
+          q("ExcludeIds")
+            .split(",")
+            .map((value) => value.trim())
+            .filter(Boolean),
+        )
+        for (const entry of playableEntries()) {
+          if (entry.item.Type !== "Movie") continue
+          const data = userDataOf(entry)
+          if (data.PlaybackPositionTicks && !data.Played) exclude.add(entry.item.Id)
+        }
+        const seed = q("Seed") || `${Date.now().toString(36)}:${Math.random().toString(36).slice(2)}`
+        const shelf = selectWorth(await worthFilms(), { seed, limit, exclude })
+        const items = shelf.picks.map((pick) => ({
+          ...view(pick.entry),
+          CommunityRating: pick.rating,
+          Genres: pick.genres,
+        }))
+        sendJson(res, 200, {
+          Items: items,
+          TotalRecordCount: items.length,
+          Threshold: shelf.threshold,
+          Seed: seed,
+        })
         return
       }
-      const entry = library.entries.get(itemId)
+      const itemId = parts[3]
+      if (!itemId) {
+        sendJson(res, 200, await queryItems(url))
+        return
+      }
+      // A collection and the folder that lists them answer to ids the scan never made.
+      const entry = library.entries.get(itemId) || (await collectionIndex()).entries.get(itemId)
       if (!entry) {
         notFound(res)
         return
@@ -1510,18 +1903,33 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         sendJson(res, 200, { Items: [], TotalRecordCount: 0 })
         return
       }
+      // The page the player opens asks for one episode by id, so its title is ready for the first
+      // frame rather than becoming right on a later visit.
+      if (entry.item.Type === "Episode" && entry.item.SeriesId) {
+        await libraryMeta.enrichSeries(entry.item.SeriesId).catch(() => null)
+      }
       sendJson(res, 200, view(entry))
       return
     }
 
     if (parts[0] === "Users" && (parts[2] === "PlayedItems" || parts[2] === "FavoriteItems")) {
       const itemId = parts[3]
-      const entry = itemId ? library.entries.get(itemId) : undefined
+      // A collection can be favourited like the shelf it is: it has a record of its own, and no
+      // descendants for a folder's state to be written to.
+      const entry = itemId ? library.entries.get(itemId) || (await collectionIndex()).entries.get(itemId) : undefined
       if (!entry) {
         notFound(res)
         return
       }
-      const targets = [entry, ...playableEntries().filter((candidate) => candidate.ancestors.includes(entry.item.Id))]
+      // A favorite is a mark on the one thing the viewer pressed, and it is never the folder's
+      // state: a show can be hearted while every episode of it stays unhearted, and an episode can
+      // be hearted on its own under a show nobody hearted - so the write lands on that item and on
+      // nothing beneath it. Watched is the opposite: a folder is watched as a whole, so that write
+      // still settles every episode it holds.
+      const targets =
+        parts[2] === "PlayedItems"
+          ? [entry, ...playableEntries().filter((candidate) => candidate.ancestors.includes(entry.item.Id))]
+          : [entry]
       for (const target of targets) {
         const data = { ...store.get(userId, target.item.Id) }
         if (parts[2] === "PlayedItems") {
@@ -1542,20 +1950,31 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       const pool = playableEntries().filter(
         (entry) => entry.item.Type === "Series" && (!seriesId || entry.item.Id === seriesId),
       )
-      const next: MediaItem[] = []
+      // A show's next episode is still the one after the last it played, in the show's own order:
+      // what is ranked here is the shows. One watched or resumed a minute ago answers before one
+      // left a month ago, and a show never started has no date to rank by, so it keeps the
+      // library's order behind them. The date is the `LastPlayedDate` the player's own reports
+      // write, read off the show's episodes; the ranking is worked out per request and nothing is
+      // stored for it.
+      const next: { item: MediaItem; active: number; order: number }[] = []
       for (const series of pool) {
         const episodes = episodesOf(series.item.Id)
         if (episodes.length === 0) continue
+        const data = episodes.map((episode) => userDataOf(episode))
         let lastPlayed = -1
-        episodes.forEach((episode, index) => {
-          if (userDataOf(episode).Played) lastPlayed = index
+        let active = 0
+        data.forEach((entry, index) => {
+          if (entry.Played) lastPlayed = index
+          const at = Date.parse(entry.LastPlayedDate || "")
+          if (Number.isFinite(at) && at > active) active = at
         })
         const following = episodes[lastPlayed + 1]
-        if (!following || userDataOf(following).Played) continue
-        next.push(view(following))
-        if (next.length >= (Number(q("Limit")) || 20)) break
+        if (!following || data[lastPlayed + 1]?.Played) continue
+        next.push({ item: view(following), active, order: next.length })
       }
-      sendJson(res, 200, { Items: next, TotalRecordCount: next.length })
+      next.sort((left, right) => right.active - left.active || left.order - right.order)
+      const limit = Number(q("Limit")) || 20
+      sendJson(res, 200, { Items: next.slice(0, limit).map((entry) => entry.item), TotalRecordCount: next.length })
       return
     }
 
@@ -1568,6 +1987,9 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     }
 
     if (parts[0] === "Shows" && parts[1] && parts[2] === "Episodes") {
+      // One show's episodes, so the answer can wait for that show's titles: a season page draws
+      // them as its rows, and a row that says `S01E03.mkv` is a row that has not been described.
+      await libraryMeta.enrichSeries(parts[1]).catch(() => null)
       const seasonId = q("seasonId") || q("SeasonId")
       const episodes = episodesOf(parts[1]).filter((entry) => !seasonId || entry.item.SeasonId === seasonId)
       sendJson(res, 200, { Items: episodes.map(view), TotalRecordCount: episodes.length })
@@ -1575,23 +1997,50 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     }
 
     if (parts[0] === "Items" && parts[1]) {
-      const entry = library.entries.get(parts[1])
+      const entry = library.entries.get(parts[1]) || (await collectionIndex()).entries.get(parts[1])
       if (!entry) {
         notFound(res)
         return
       }
+      /**
+       * What else is like this: the titles the provider filed under the same genres, drawn from
+       * the answers already on disk (see `worth.ts` and `similar.ts`). The shelf index is asked for
+       * rather than the library, so a film is never answered with the alphabetical head of a shelf
+       * it happened to be sitting beside - only with titles that share what it is.
+       *
+       * A title the cache never described, one with no genres, or one of a kind this does not
+       * recommend (a collection, a season, an episode) answers with an empty list: a page simply
+       * draws no row, where the old answer drew an unrelated one. A title the viewer is part way
+       * through is not offered back to them; films they finished or favourited still may be, since
+       * those are exactly what "more like this" is made of.
+       *
+       * The response carries the ordinary item views and nothing else: the score and genres this
+       * ranking used stay on the server, as they do for every other query but the shelf.
+       */
       if (parts[2] === "Similar") {
-        const pool = playableEntries().filter(
-          (candidate) => candidate.item.Id !== entry.item.Id && candidate.item.Type === entry.item.Type,
-        )
-        const limit = Number(q("Limit")) || 16
-        sendJson(res, 200, { Items: pool.slice(0, limit).map(view), TotalRecordCount: pool.length })
+        const pool = await worthFilms()
+        const source = pool.find((film) => film.id === entry.item.Id)
+        const asked = Number(q("Limit"))
+        const limit = Number.isFinite(asked) && asked > 0 ? Math.floor(asked) : SIMILAR_LIMIT
+        const exclude = new Set<string>()
+        for (const film of pool) {
+          const data = store.get(userId, film.id)
+          if (data.PlaybackPositionTicks && data.Played !== true) exclude.add(film.id)
+        }
+        const picks = source ? selectSimilar(pool, source, { limit, exclude }) : []
+        sendJson(res, 200, { Items: picks.map((pick) => view(pick.entry)), TotalRecordCount: picks.length })
         return
       }
-      // The reverse collection index is a newer server feature; this one answers that it cannot be
-      // asked rather than inventing an empty answer.
+      // The collections this title was found in, read off the index the collection pages are drawn
+      // from. A film in none, or one the library never matched, answers with an empty list: the
+      // question was asked and answered, so the client has nothing to derive.
       if (parts[2] === "Collections") {
-        notFound(res)
+        const index = await collectionIndex()
+        const items = (index.byMember.get(entry.item.Id) || []).flatMap((id) => {
+          const collection = index.byId.get(id)
+          return collection ? [view(collection.entry)] : []
+        })
+        sendJson(res, 200, { Items: items, TotalRecordCount: items.length })
         return
       }
       if (parts[2] === "ThemeSongs") {
@@ -1599,7 +2048,10 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         return
       }
       if (parts[2] === "Images" && parts[3]) {
-        await sendImage(req, res, entry, url, parts[3])
+        // A collection borrows a member's artwork: no provider image is downloaded for it, and the
+        // request is served by the film whose picture the collection is drawn with.
+        const art = entry.item.Type === "BoxSet" ? (await collectionIndex()).byId.get(entry.item.Id)?.art || null : null
+        await sendImage(req, res, art || entry, url, parts[3])
         return
       }
       if (parts[2] === "PlaybackInfo" && method === "POST") {
@@ -1633,6 +2085,9 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
           MediaSources: [{ ...source, TranscodingUrl: transcodingUrl }],
         })
         return
+      }
+      if (entry.item.Type === "Episode" && entry.item.SeriesId) {
+        await libraryMeta.enrichSeries(entry.item.SeriesId).catch(() => null)
       }
       sendJson(res, 200, view(entry))
       return
@@ -1696,6 +2151,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       }
       if (parts[2] === "master.m3u8") {
         const encoding = await ensureEncoding(entry, url).catch((error: Error) => {
+          log(`Playback transcode failed for ${entry.item.Name || entry.item.Id}: ${error.message}`)
           sendText(res, 500, error.message)
           return null
         })
@@ -1772,12 +2228,16 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
   })
   const address = server.address() as AddressInfo
   boundPort = address.port
+  boundHost = address.address
 
   // A broadcast that advertises a loopback address is a broadcast no television can use, so the
-  // discovery responder only runs when the server was started for the network.
-  const loopback = !options.host || options.host === "127.0.0.1" || options.host === "localhost" || options.host === "::1"
+  // discovery responder only runs when the socket really is reachable, and it names the address the
+  // socket bound rather than the one the settings asked for: a host configured as 0.0.0.0 that a
+  // hosting shell moved to 127.0.0.1 must not be broadcast to the network.
   const discovery =
-    options.discovery && !loopback ? startDiscovery(serverId, serverName, address.port, options.host) : null
+    options.discovery && !isLoopbackHost(address.address)
+      ? startDiscovery(serverId, serverName, address.port, address.address)
+      : null
 
   const close = async () => {
     clearInterval(idle)
@@ -1796,6 +2256,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
   return {
     server,
     port: address.port,
+    host: address.address,
     serverId,
     apply,
     rescan: () => scanJob.rescan(),
@@ -1811,21 +2272,25 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
  * Answers the broadcast a Jellyfin client sends when it looks for a server on the network, so the
  * television app finds this machine without an address being typed in.
  */
-function startDiscovery(serverId: string, serverName: string, port: number, host: string | undefined) {
+function startDiscovery(serverId: string, serverName: string, port: number, host: string) {
+  // The reply is named the same way as the dashboard and the startup log: a wildcard bind answers
+  // with the machine's network address, a bind to one interface answers with that one, and a
+  // loopback bind has nothing to advertise, which is why the caller never starts this for one.
+  const url = serverAddresses(host, port).network[0]
+  if (!url) return null
   try {
     const socket = dgram.createSocket({ type: "udp4", reuseAddr: true })
     socket.on("message", (message, from) => {
       if (!message.toString("utf8").includes("Who is JellyfinServer")) return
-      const address = !host || host === "0.0.0.0" || host === "::" ? firstAddress() : host
       const reply = Buffer.from(
         JSON.stringify({
-          Address: `http://${address}:${port}`,
+          Address: url,
           Id: serverId,
           Name: serverName,
           // Says that a reply on the discovery port is Miru's, not another product's that is
           // running on the same computer.
           ProductName: "Miru Server",
-          EndpointAddress: `http://${address}:${port}`,
+          EndpointAddress: url,
         }),
       )
       socket.send(reply, from.port, from.address, () => {})
@@ -1879,15 +2344,15 @@ export async function startFromEnvironment() {
     process.exit(1)
   })
 
-  const shown = host === "0.0.0.0" || host === "::" ? firstAddress() : host
+  // The address shown is the one the socket bound, so a server limited to loopback by its
+  // environment does not print a network address a television cannot reach.
+  const { localUrl, network } = serverAddresses(started.host, started.port)
   const info = await fetch(`http://127.0.0.1:${started.port}/System/Info/Public`)
     .then((response) => response.json() as Promise<{ ServerName?: string }>)
     .catch(() => ({ ServerName: undefined }))
-  console.log(`${info.ServerName || "Miru Server"} is serving at http://${shown}:${started.port}`)
+  console.log(`${info.ServerName || "Miru Server"} is serving at ${network[0] || localUrl}`)
   console.log(`Library: ${roots.join(", ")}   (rescan: POST /Library/Refresh)`)
-  if (host !== "0.0.0.0" && host !== "::") {
-    console.log("For a television on the network, start with MIRU_HOST=0.0.0.0")
-  }
+  if (network.length === 0) console.log("For a television on the network, start with MIRU_HOST=0.0.0.0")
 
   const stop = () => {
     void started.close().then(() => process.exit(0))

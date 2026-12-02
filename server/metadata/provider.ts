@@ -3,14 +3,18 @@ import type {
   MetaArticle,
   MetaAttribution,
   MetaCandidate,
+  MetaCollection,
   MetaCredit,
   MetaDetails,
   MetaEpisode,
   MetaItem,
   MetaKind,
   MetaMatch,
+  MetaPerson,
+  MetaPersonCredit,
   MetaResult,
   MetaScore,
+  MetaTrailer,
 } from "../tmdb"
 
 /**
@@ -36,6 +40,10 @@ export const METADATA_CAPABILITIES = [
   "tvMetadata",
   "movieSearch",
   "tvSearch",
+  // People are their own subject: a provider can describe the cast of a title without being able
+  // to say anything about the people in it, so biographies, portraits and a filmography are a
+  // separate promise from "this title has credits".
+  "people",
   "cast",
   "castCharacters",
   "castPortraits",
@@ -57,13 +65,24 @@ export const METADATA_CAPABILITIES = [
   "certification",
   "posters",
   "backdrops",
+  // A logo is the title's own wordmark rather than a picture of it, and a screen draws it in place
+  // of the name in type. It is its own promise: a provider can offer posters and no logos.
+  "logos",
+  // A season's own poster. "Can show a poster" says nothing about whether a show's seasons are
+  // drawn differently from one another, so it is stated separately.
+  "seasonArtwork",
   "artworkGalleries",
   "seasons",
   "episodes",
   "episodeSynopsis",
   "episodeRuntime",
   "episodeArtwork",
+  // A collection's own record - the prose about a series of films - is a separate answer from any
+  // film's: "describes films" says nothing about whether the provider describes the series they
+  // belong to, so it is its own promise.
+  "collectionOverview",
   "similarTitles",
+  "trailers",
   // Phase 3 additions. They are separate capabilities because "can show a plot" and "can find the
   // article it came from" are different promises, and a provider may keep one and not the other.
   "plot",
@@ -98,6 +117,8 @@ export interface ProviderAttribution {
 export interface MetadataArtwork {
   posters: ArtworkImage[]
   backdrops: ArtworkImage[]
+  /** Title wordmarks, best first. Empty when the provider offers none or does not support them. */
+  logos: ArtworkImage[]
 }
 
 /**
@@ -149,6 +170,9 @@ export interface MetadataProvider {
   /** Whether the provider has everything it needs (such as an API key) to answer. */
   configured(): boolean
 
+  /** Playable trailers for a matched library title, when the provider supplies them. */
+  trailers?(item: MetaItem): Promise<MetaTrailer[]>
+
   /** Search for candidates the viewer can choose from. */
   search(query: string, kind?: MetaKind): Promise<MetaCandidate[]>
 
@@ -166,6 +190,25 @@ export interface MetadataProvider {
 
   /** Posters and backdrops, empty when the provider has none or does not support artwork. */
   images(match: MetaMatch): Promise<MetadataArtwork>
+
+  /**
+   * A person's own facts and body of work, when the provider knows people. Optional: a provider
+   * that only describes titles leaves this out, and a person page says so rather than guessing.
+   */
+  person?(id: string): Promise<MetaPerson | null>
+
+  /**
+   * A collection's own record, by the provider id a film's answer names. Optional: a provider that
+   * describes titles but not the series they belong to leaves this out, and a collection page then
+   * draws no prose at all rather than prose borrowed from one of its films.
+   */
+  collection?(id: string): Promise<MetaCollection | null>
+
+  /**
+   * One season's own poster, when the provider files artwork per season. Optional: a provider that
+   * only knows a title's own poster leaves this out, and callers fall back rather than guessing.
+   */
+  seasonArtwork?(match: MetaMatch, season: number): Promise<ArtworkImage | null>
 
   /**
    * Resolve a provider-relative artwork path to the original download URL. This keeps artwork
@@ -219,12 +262,16 @@ export type {
   MetaArticle,
   MetaAttribution,
   MetaCandidate,
+  MetaCollection,
   MetaCredit,
   MetaDetails,
   MetaEpisode,
   MetaItem,
   MetaKind,
   MetaMatch,
+  MetaPerson,
+  MetaPersonCredit,
   MetaResult,
   MetaScore,
+  MetaTrailer,
 }

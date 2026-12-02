@@ -52,6 +52,40 @@ export interface MetaCredit {
   characterId?: string
 }
 
+/**
+ * One credit in a person's filmography, as the provider files it.
+ *
+ * `kind` and `tmdbId` are what a person page matches against the library: a local title is the
+ * same work when its remembered match is this kind and this id, never when its name merely looks
+ * alike. The role is the part the provider credits them with, and is only drawn when it states one.
+ */
+export interface MetaPersonCredit {
+  kind: MetaKind
+  tmdbId: string
+  title: string
+  year?: number
+  role?: string
+  poster?: string
+  /** The provider's own ordering weight; never invented, and zero when it states none. */
+  popularity: number
+}
+
+/** A person as the provider describes them: facts first, then the body of work. */
+export interface MetaPerson {
+  id: string
+  name: string
+  biography?: string
+  birthday?: string
+  deathday?: string
+  placeOfBirth?: string
+  /** Acting, Directing, Writing - the provider's own wording. */
+  department?: string
+  profile?: string
+  credits: MetaPersonCredit[]
+  /** The most prominent credits, which is the row a profile opens with. */
+  knownFor: MetaPersonCredit[]
+}
+
 /** A score with a named source, kept separate from the normalized ten-point rating. */
 export interface MetaScore {
   source: string
@@ -172,6 +206,31 @@ export interface MetaDetails {
   sourceImages?: string[]
 }
 
+export interface MetaTrailer {
+  name: string
+  url: string
+  official: boolean
+  language?: string
+}
+
+/**
+ * A collection's own record: what the provider says a series of films is.
+ *
+ * `overview` is the provider's own prose, or the empty string when it wrote none. It is never filled
+ * in from a member film's synopsis: that describes one film, and presenting it as the account of the
+ * whole series would be making something up rather than reporting what the provider holds.
+ */
+export interface MetaCollection {
+  /** The provider's own id for the collection, which is what a film's answer names. */
+  id: string
+  name: string
+  overview: string
+  /** The collection's own poster, when the provider holds one. */
+  poster?: string
+  /** The collection's own backdrop, when the provider holds one. */
+  backdrop?: string
+}
+
 export interface MetaResult {
   /** Whether a key is configured at all, so the page can explain why nothing is shown. */
   configured: boolean
@@ -233,6 +292,23 @@ interface MovieAnswer {
   spoken_languages?: { english_name?: string; name?: string }[]
   credits?: { cast?: CastAnswer[]; crew?: CrewAnswer[] }
   release_dates?: { results?: { iso_3166_1?: string; release_dates?: { certification?: string; type?: number }[] }[] }
+  videos?: { results?: VideoAnswer[] }
+}
+
+/**
+ * What `/collection/{id}` answers, as far as a collection page reads it.
+ *
+ * A film's answer carries `belongs_to_collection`, but only its id, its name and its artwork: the
+ * prose about the series lives on the collection's own record, which is a separate request. Those
+ * are the fields this server keeps; the rest of the answer (the parts list, the translations) is
+ * not read by anything and is not stored.
+ */
+interface CollectionAnswer {
+  id?: number
+  name?: string
+  overview?: string
+  poster_path?: string | null
+  backdrop_path?: string | null
 }
 
 interface ShowAnswer {
@@ -254,9 +330,26 @@ interface ShowAnswer {
   spoken_languages?: { english_name?: string; name?: string }[]
   credits?: { cast?: CastAnswer[]; crew?: CrewAnswer[] }
   content_ratings?: { results?: { iso_3166_1?: string; rating?: string }[] }
+  videos?: { results?: VideoAnswer[] }
+}
+
+interface VideoAnswer {
+  key?: string
+  name?: string
+  site?: string
+  type?: string
+  official?: boolean
+  iso_639_1?: string
+  published_at?: string
+}
+
+interface VideoListAnswer {
+  results?: VideoAnswer[]
 }
 
 interface CastAnswer {
+  /** The provider's own person id, which is what a cast card opens. */
+  id?: number
   name?: string
   character?: string
   profile_path?: string | null
@@ -269,7 +362,33 @@ interface CrewAnswer {
   profile_path?: string | null
 }
 
+interface PersonCreditAnswer {
+  id: number
+  media_type?: string
+  title?: string
+  name?: string
+  character?: string
+  release_date?: string
+  first_air_date?: string
+  poster_path?: string | null
+  popularity?: number
+}
+
+interface PersonAnswer {
+  id: number
+  name?: string
+  biography?: string
+  birthday?: string | null
+  deathday?: string | null
+  place_of_birth?: string | null
+  known_for_department?: string
+  profile_path?: string | null
+  combined_credits?: { cast?: PersonCreditAnswer[] }
+}
+
 interface SeasonAnswer {
+  /** The season's own poster, which is what makes one season's shelf differ from the next. */
+  poster_path?: string | null
   episodes?: {
     episode_number?: number
     name?: string
@@ -293,6 +412,7 @@ interface ImageAnswer {
 interface ImagesAnswer {
   posters?: ImageAnswer[]
   backdrops?: ImageAnswer[]
+  logos?: ImageAnswer[]
 }
 
 interface SearchAnswer {
@@ -348,6 +468,23 @@ export function matchScore(candidate: { title?: string; year?: number }, wanted:
 
 /** A score at which the matcher may act on its own, rather than leaving it to the viewer. */
 export const CONFIDENT_SCORE = 8
+
+/**
+ * The one answer a television title without a year can rest on.
+ *
+ * The score needs a year to reach its threshold, and a show's folder usually has none: `Severance`
+ * is a folder, not `Severance (2022)`, so the year evidence never arrives and an exact name tops out
+ * below it. This does not lower the threshold - it asks a different question of the provider's own
+ * ranked search: is there exactly one result whose name is this name? Two shows of one name (a
+ * remake, a local version, a spin-off filed under the same title) make two, and two is a question
+ * for the viewer, so the title stays unmatched exactly as before.
+ */
+export function soleExactTitle(candidates: MetaCandidate[], title: string) {
+  const wanted = normalizeTitle(title)
+  if (!wanted) return null
+  const exact = candidates.filter((candidate) => normalizeTitle(candidate.title || "") === wanted)
+  return exact.length === 1 ? exact[0] : null
+}
 
 function kindOf(item: MetaItem): MetaKind {
   return item.Type === "Series" ? "tv" : "movie"
@@ -537,6 +674,7 @@ export function createMetadata(options: Options) {
         name: String(person.name),
         role: person.character || undefined,
         photo: person.profile_path ? `${IMAGE}/w185${person.profile_path}` : undefined,
+        personId: person.id ? String(person.id) : undefined,
       }))
   }
 
@@ -606,6 +744,58 @@ export function createMetadata(options: Options) {
   }
 
   /**
+   * A person, and the body of work the provider files under them.
+   *
+   * One cached answer serves the whole page: the biography, the dates, the portrait and the
+   * `combined_credits` list it carries. Nothing here decides what the library holds - a credit is
+   * the provider's fact about a career, not a promise that the title can be played - and the
+   * server matches it against the remembered matches before the page ever sees it.
+   */
+  function personOf(answer: PersonAnswer): MetaPerson {
+    const seen = new Set<string>()
+    const credits: MetaPersonCredit[] = []
+    const rows = (answer.combined_credits?.cast || []).slice().sort((a, b) => (b.popularity || 0) - (a.popularity || 0))
+    for (const credit of rows) {
+      const kind: MetaKind | null = credit.media_type === "movie" ? "movie" : credit.media_type === "tv" ? "tv" : null
+      const title = credit.title || credit.name
+      if (!kind || !title) continue
+      const key = `${kind}:${credit.id}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      const date = credit.release_date || credit.first_air_date || ""
+      credits.push({
+        kind,
+        tmdbId: String(credit.id),
+        title,
+        year: yearOfDate(date),
+        role: credit.character || undefined,
+        poster: credit.poster_path ? `${IMAGE}/w342${credit.poster_path}` : undefined,
+        popularity: credit.popularity || 0,
+      })
+    }
+    return {
+      id: String(answer.id),
+      name: answer.name || "",
+      biography: answer.biography?.trim() || undefined,
+      birthday: answer.birthday || undefined,
+      deathday: answer.deathday || undefined,
+      placeOfBirth: answer.place_of_birth || undefined,
+      department: answer.known_for_department || undefined,
+      profile: answer.profile_path ? `${IMAGE}/w342${answer.profile_path}` : undefined,
+      credits,
+      knownFor: credits.slice(0, 12),
+    }
+  }
+
+  async function personById(id: string): Promise<MetaPerson | null> {
+    if (!/^\d+$/.test(id)) return null
+    const answer = await cached<PersonAnswer>(`person:${id}`, DETAIL_TTL, () =>
+      api<PersonAnswer>(`/person/${id}`, { append_to_response: "combined_credits" }),
+    )
+    return personOf(answer)
+  }
+
+  /**
    * A matched title's details, from the cache while it is fresh. `fresh` throws the cached copy away
    * first, which is what a metadata refresh is.
    */
@@ -648,13 +838,17 @@ export function createMetadata(options: Options) {
       .map((candidate) => ({ candidate, score: matchScore(candidate, { title, year }) }))
       .sort((a, b) => b.score - a.score)
     const best = scored[0]
-    if (!best || best.score < CONFIDENT_SCORE) return null
+    // A year the library gave is evidence and is never set aside; only a show with none may rest on
+    // the provider's search holding one result of exactly this name.
+    const withoutYear = kind === "tv" && !year ? soleExactTitle(candidates, title) : null
+    if (!withoutYear && (!best || best.score < CONFIDENT_SCORE)) return null
+    const accepted = withoutYear || best.candidate
 
     const found: MetaMatch = {
       kind,
-      tmdbId: best.candidate.tmdbId,
-      title: best.candidate.title,
-      year: best.candidate.year,
+      tmdbId: accepted.tmdbId,
+      title: accepted.title,
+      year: accepted.year,
       source: "auto",
       updatedAt: new Date().toISOString(),
     }
@@ -681,8 +875,16 @@ export function createMetadata(options: Options) {
     return answer
   }
 
-  /** Every poster and backdrop the provider offers for a matched title. */
-  async function artwork(match: MetaMatch): Promise<{ posters: ArtworkImage[]; backdrops: ArtworkImage[] }> {
+  /**
+   * Every poster, backdrop and logo the provider offers for a matched title.
+   *
+   * A logo is the title's own wordmark, which is what a screen draws in place of its name in type.
+   * It is language-dependent, so the logos are ordered before the app ever sees them: the English
+   * wordmark first, then a textless one, then anything the provider returned for another language.
+   * The request already narrows the answer to English and textless artwork, so a title without an
+   * English logo still offers its textless one rather than none at all.
+   */
+  async function artwork(match: MetaMatch): Promise<{ posters: ArtworkImage[]; backdrops: ArtworkImage[]; logos: ArtworkImage[] }> {
     const answer = await cached<ImagesAnswer>(`images:${match.kind}:${match.tmdbId}`, DETAIL_TTL, () =>
       api<ImagesAnswer>(`/${match.kind === "movie" ? "movie" : "tv"}/${match.tmdbId}/images`, {
         include_image_language: "en,null",
@@ -699,11 +901,66 @@ export function createMetadata(options: Options) {
           votes: image.vote_count || 0,
         }))
         .sort((a, b) => b.votes - a.votes || b.width - a.width)
-    return { posters: shape(answer.posters), backdrops: shape(answer.backdrops) }
+    const rank = (image: ArtworkImage) => (image.language === "en" ? 0 : image.language ? 2 : 1)
+    const logos = shape(answer.logos).sort((a, b) => rank(a) - rank(b) || b.votes - a.votes || b.width - a.width)
+    return { posters: shape(answer.posters), backdrops: shape(answer.backdrops), logos }
+  }
+
+  /**
+   * One collection's own record: its name and the prose about the series.
+   *
+   * A film's answer names the collection it belongs to and says nothing about it, so the synopsis a
+   * collection page could show is only ever on the collection's record, one request away. It is
+   * asked for once and kept for the same month a film's answer is kept, in `collection-<id>.json`
+   * beside the films' answers, so opening the collection afterwards costs no request at all. A
+   * collection the provider does not know, or a provider that cannot be reached, is `null` rather
+   * than an empty record: a page shows prose only when the provider actually wrote some.
+   */
+  async function collectionById(tmdbId: string): Promise<MetaCollection | null> {
+    const id = String(tmdbId || "").trim()
+    if (!id) return null
+    try {
+      const answer = await cached<CollectionAnswer>(`collection:${id}`, DETAIL_TTL, () =>
+        api<CollectionAnswer>(`/collection/${encodeURIComponent(id)}`),
+      )
+      return {
+        id: String(answer.id || id),
+        name: (answer.name || "").trim(),
+        overview: (answer.overview || "").trim(),
+        poster: answer.poster_path ? `${IMAGE}/w342${answer.poster_path}` : undefined,
+        backdrop: answer.backdrop_path ? `${IMAGE}/w780${answer.backdrop_path}` : undefined,
+      }
+    } catch (error) {
+      // A collection nobody has described is not a failure worth a page: the collection is drawn
+      // without prose and the lookup is retried after the client's own failure window.
+      options.log(`Collection ${id} could not be read: ${error instanceof Error ? error.message : String(error)}`)
+      return null
+    }
   }
 
   return {
     configured: () => Boolean(options.apiKey().trim()),
+
+    /** Trailer videos for a title, separate from its cached descriptive metadata. */
+    async trailers(item: MetaItem): Promise<MetaTrailer[]> {
+      if (!options.apiKey().trim()) return []
+      const match = await matchFor(item)
+      if (!match) return []
+      const endpoint = match.kind === "movie" ? "movie" : "tv"
+      const answer = await cached<VideoListAnswer>(`videos:${match.kind}:${match.tmdbId}`, DETAIL_TTL, () =>
+        api<VideoListAnswer>(`/${endpoint}/${match.tmdbId}/videos`),
+      )
+      return (answer.results || [])
+        .filter((video) => video.site?.toLowerCase() === "youtube" && video.type?.toLowerCase() === "trailer" && /^[A-Za-z0-9_-]{6,}$/.test(video.key || ""))
+        .map((video) => ({
+          name: video.name?.trim() || "Trailer",
+          url: `https://www.youtube.com/watch?v=${encodeURIComponent(video.key || "")}`,
+          official: video.official === true,
+          language: video.iso_639_1 || undefined,
+        }))
+        .sort((a, b) => Number(b.official) - Number(a.official) || Number(b.language === "en") - Number(a.language === "en"))
+        .slice(0, 8)
+    },
 
     /** The match already remembered for an item, or null. Never asks the provider. */
     async knownMatch(item: MetaItem): Promise<MetaMatch | null> {
@@ -718,6 +975,12 @@ export function createMetadata(options: Options) {
 
     /** Cached details without a request, or null when none have been fetched yet. */
     peek: (match: MetaMatch) => peekDetails(match),
+
+    /** A person's own facts and filmography, from the cache while it is fresh. */
+    person: (id: string) => personById(id),
+
+    /** A collection's own record, from the cache while it is fresh. */
+    collection: (id: string) => collectionById(id),
 
     /** Posters and backdrops the provider offers. */
     images: (match: MetaMatch) => artwork(match),
@@ -753,6 +1016,22 @@ export function createMetadata(options: Options) {
         // The match is still worth showing: the page can say which title it is, even without the rest.
         return { configured: true, match, details: null, kind }
       }
+    },
+
+    /**
+     * One season's own poster.
+     *
+     * It is read from the same cached answer the season's episodes come from - the season endpoint
+     * carries its `poster_path` beside them - so asking for a season's artwork costs no request of
+     * its own, and a show whose seasons are already described answers immediately.
+     */
+    async seasonArtwork(match: MetaMatch, season: number): Promise<ArtworkImage | null> {
+      if (match.kind !== "tv") return null
+      const answer = await cached<SeasonAnswer>(`tv:${match.tmdbId}:season:${season}`, DETAIL_TTL, () =>
+        api<SeasonAnswer>(`/tv/${match.tmdbId}/season/${season}`),
+      )
+      if (!answer.poster_path) return null
+      return { path: answer.poster_path, width: 0, height: 0, votes: 0 }
     },
 
     /** One season's episodes, for a show's page. Keyed by season and episode number. */

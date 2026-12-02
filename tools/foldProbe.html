@@ -106,16 +106,17 @@
       </div>
     </div>
     <!--
-      The same shell with a library's page in it: the library's rotating hero, then what the
-      library states about itself - its eyebrow, its name, its count and its tools - and the grid
+      The same shell with a library's page in it: the library's featured titles in the one shared
+      cinematic hero Home draws - the page's own stage behind the copy, the rail over it - then what
+      the library states about itself: its eyebrow, its name, its count and its tools - and the grid
       under them.
 
-      A library page used to draw that hero from the base `.hero`, whose 520px floor is 62% of the
-      844-unit canvas, so the heading, the count and the grid sat below the bottom edge. The
-      measurement below says what has to be true instead: the hero is Home's height, the heading,
-      the count and the tools are above the fold, and so is the first row's artwork.
+      A library page used to draw a band of its own, from the base `.hero`, so its height, its copy
+      and its rail were measured by different rules from Home's. The measurement below says what has
+      to be true instead: the hero is the one cinematic composition, its copy stays inside it, the
+      heading, the count and the tools are above the fold, and so is the first row's artwork.
     -->
-    <div class="shell" id="library-shell" style="display: none">
+    <div class="shell full-bleed" id="library-shell" style="display: none">
       <header class="side">
         <div class="brand" role="img" aria-label="Miru">
           <img class="brand-logo" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='34'%3E%3C/svg%3E" alt="" />
@@ -138,22 +139,29 @@
       <div class="main">
         <div class="library-page">
           <div class="library-body">
-            <div class="library-hero">
-              <section class="hero stage-copy">
+            <div class="library-hero" style="--content-pad: var(--strip-pad)">
+              <section class="hero hero-carousel cinema">
+                <div class="carousel-viewport">
+                  <div class="carousel-track">
+                    <div class="carousel-slide">
                 <div class="hero-copy">
-                  <p class="eyebrow"></p>
+                  <p class="eyebrow">Film</p>
                   <div class="hero-title"><h1>Underworld Awakening</h1></div>
                   <p class="hero-episode"></p>
-                  <p class="kicker">2012 · 1h 28m · R · 6.3 <span class="star" aria-hidden="true">★</span> · Rotten 25% Critics</p>
+                  <p class="kicker">2012 · 1h 28m · R · 6.3 <span class="star" aria-hidden="true">★</span> · Action, Fantasy, Horror</p>
                   <p class="overview clamp" id="library-overview">
-                    Having escaped years of imprisonment, vampire warrioress Selene finds herself in a
-                    changed world where humans have discovered the existence of both Vampire and Lycan.
+                    When human forces discover the existence of the Vampire and Lycan clans, a war
+                    erupts between the two species, and Selene must escape both the pack that has
+                    turned on her and the humans who would put an end to every one of them.
                   </p>
                   <div class="actions">
                     <a class="btn btn-primary" href="#">Play</a>
                     <a class="btn" href="#">Details</a>
                     <button class="btn icon-btn" type="button">Favorite</button>
-                    <button class="btn" type="button">Trailers</button>
+                    <button class="btn" type="button">Trailer</button>
+                  </div>
+                </div>
+                    </div>
                   </div>
                 </div>
               </section>
@@ -351,7 +359,7 @@
          * line or two the composition's own two-line reserve is for - so the two ends of the range are
          * both measured.
          */
-        if (/(^|[?&])synopsis=long(&|$)/.test(location.search)) {
+        if (/(^|[?&])synopsis=long(&|$)/.test(location.search) && document.getElementById("library-overview")) {
           document.getElementById("library-overview").textContent =
             "A description of the sort a server actually sends for a series, and then keeps sending: " +
             "this one runs to several times the length of the usual line, which is the tallest copy a " +
@@ -470,8 +478,12 @@
           homeShell.style.display = "none"
           libShell.style.display = "grid"
 
-          var hero = units(libShell.querySelector(".hero"))
-          var copyBox = units(libShell.querySelector(".hero .hero-copy"))
+          // A library opens on its featured title, drawn by the shared `Hero`. The hero, its copy
+          // and the heading under it are measured as they are drawn.
+          var heroNode = libShell.querySelector(".library-hero .hero")
+          var hero = heroNode ? units(heroNode) : { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 }
+          var copyNode = libShell.querySelector(".library-hero .hero-copy")
+          var copyBox = copyNode ? units(copyNode) : { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 }
           var head = units(libShell.querySelector(".library-head"))
           var count = units(libShell.querySelector(".count-line"))
           var tools = units(libShell.querySelector(".library-icons"))
@@ -496,16 +508,20 @@
             // it has would show up here as a title box that gave way rather than as a page that only
             // looks slightly different.
             copy: (function () {
-              var eyebrow = units(libShell.querySelector(".hero .eyebrow"))
-              var description = units(libShell.querySelector(".hero .overview"))
-              var actions = units(libShell.querySelector(".hero .actions"))
+              var eyebrowNode = libShell.querySelector(".library-hero .hero .eyebrow")
+              var descriptionNode = libShell.querySelector(".library-hero .hero .overview")
+              var actionsNode = libShell.querySelector(".library-hero .hero .actions")
+              var titleNode = libShell.querySelector(".library-hero .hero .hero-title")
+              var eyebrow = eyebrowNode ? units(eyebrowNode) : { top: 0, bottom: 0 }
+              var description = descriptionNode ? units(descriptionNode) : { top: 0, bottom: 0 }
+              var actions = actionsNode ? units(actionsNode) : { top: 0, bottom: 0 }
               return {
                 top: round(eyebrow.top),
                 bottom: round(actions.bottom),
                 height: round(actions.bottom - eyebrow.top),
                 synopsisBottom: round(description.bottom),
                 actionsTop: round(actions.top),
-                title: round(units(libShell.querySelector(".hero .hero-title")).height),
+                title: titleNode ? round(units(titleNode).height) : 0,
                 // The copy's own box, padding included: it is what the hero is as tall as when the
                 // copy needs more room than the share of the screen the composition stands at.
                 box: round(copyBox.height),
@@ -517,6 +533,9 @@
             // is drawn in full is one that does not report itself as clipped.
             description: (function () {
               var node = libShell.querySelector("#library-overview")
+              if (!node) {
+                return { top: 0, bottom: 0, height: 0, lineHeight: 0, lines: 0, clipped: false }
+              }
               var lineHeight = parseFloat(getComputedStyle(node).lineHeight) || 0
               var box = units(node)
               return {
@@ -532,10 +551,10 @@
             // the page under the hero has to follow it rather than be run over by it.
             copyInside: copyBox.top >= hero.top - 0.5 && copyBox.bottom <= hero.bottom + 0.5,
             headFollowsHero: head.top >= hero.bottom - 0.5,
-            // The library's own one left edge: the hero's title, the heading under it and the first
-            // card in the grid are three different boxes, and they have to begin in the same place.
+            // The library's own one left edge: the hero's copy, the heading under it and the first
+            // card in the grid are three different boxes, and they begin in the same place.
             lefts: {
-              hero: round(units(libShell.querySelector(".hero-title h1")).left),
+              hero: round(units(libShell.querySelector(".library-hero .hero .eyebrow")).left),
               heading: round(units(libShell.querySelector(".library-head h1")).left),
               card: round(units(first).left),
             },

@@ -11,7 +11,7 @@ import { usePrefs } from "../session"
 export const STAR = "★"
 
 /** What separates one field of the line from the next: the separator the rest of the app uses. */
-const SEPARATOR = "  ·  "
+export const SEPARATOR = "  ·  "
 
 /**
  * A metadata line with its rating star drawn in the app's own gold.

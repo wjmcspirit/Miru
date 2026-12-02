@@ -108,7 +108,7 @@ export type JobStatus = "running" | "paused" | "cancelled" | "done" | "interrupt
 
 export interface ManageJob {
   id: string
-  mode: "refresh" | "identify" | "repair"
+  mode: "refresh" | "identify" | "repair" | "artwork"
   scope: string
   status: JobStatus
   total: number
@@ -116,6 +116,13 @@ export interface ManageJob {
   matched: number
   failed: number
   downloaded: number
+  posters: number
+  backdrops: number
+  /** Title wordmarks downloaded during the job. */
+  logos: number
+  /** Episodes the provider named or described during the job. */
+  episodes: number
+  failures: { id: string; name: string; reason: string }[]
   startedAt: string
   endedAt?: string
   current?: string
@@ -123,7 +130,14 @@ export interface ManageJob {
 }
 
 export function jobLabel(job: ManageJob) {
-  const work = job.mode === "refresh" ? "Refreshing metadata" : job.mode === "identify" ? "Identifying titles" : "Repairing artwork"
+  const work =
+    job.mode === "refresh"
+      ? "Refreshing metadata"
+      : job.mode === "identify"
+        ? "Identifying titles"
+        : job.mode === "artwork"
+          ? "Fetching artwork"
+          : "Repairing artwork"
   if (job.status === "done") return `${work} · finished`
   if (job.status === "cancelled") return `${work} · stopped`
   if (job.status === "interrupted") return `${work} · interrupted`

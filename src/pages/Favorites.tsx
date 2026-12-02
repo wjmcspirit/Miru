@@ -1,17 +1,15 @@
 import { useEffect, useMemo, useState } from "react"
 import { PosterCard } from "../components/Cards"
-import { Hero } from "../components/Hero"
-import { useHeroRotation } from "../components/HeroDeck"
+import { HeroCarousel } from "../components/HeroCarousel"
 import { Loading, Problem } from "../components/Status"
-import { useHeroStage, usePinnedArt, useStageActions } from "../components/Stage"
+import { useCinemaStage, usePinnedArt, useStageActions } from "../components/Stage"
 import * as api from "../lib/api"
 import { collectionSizeLabel } from "../lib/collections"
 import {
-  HERO_DECK_LIMIT,
+  FEATURED_LIMIT,
   favoriteCategories,
   favoriteCategory,
   favoriteCountLabel,
-  favoriteHeroAction,
   favoriteHeroDeck,
   favoritesInCategory,
   type FavoriteCategory,
@@ -35,8 +33,8 @@ let lastFavoriteHero = ""
  * The viewer's own shelf: the titles they hearted, as a personal library rather than a grid with a
  * picture behind it.
  *
- * The page has the same shape as the other libraries - the shared `Hero` over a heading, a count
- * and the grid - so a favorite is browsed the way anything else is. What is its own is the row of
+ * The page has the same shape as every other cinematic screen - the shared carousel over a heading,
+ * a count and the grid - so a favorite is browsed the way anything else is. What is its own is the row of
  * categories across the top: All, Movies, TV Shows, Episodes, Collections and People, which narrows
  * what is drawn and nothing else. All is what the page opens on, so a shelf the viewer has not
  * categorised is still the whole of what they saved.
@@ -57,8 +55,6 @@ export function FavoritesPage() {
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading")
   const [error, setError] = useState("")
   const [chosen, setChosen] = useState<FavoriteCategory>("all")
-  const [heroHold, setHeroHold] = useState(false)
-  const [trailerHold, setTrailerHold] = useState(false)
 
   function load() {
     setStatus("loading")
@@ -89,23 +85,34 @@ export function FavoritesPage() {
   const categories = useMemo(() => favoriteCategories(people), [people])
   const category = favoriteCategory(people, chosen)
   const shown = useMemo(() => favoritesInCategory(items, category), [items, category])
-  // The hero turns through the same favorites the grid is showing, so a category can never leave a
-  // title in the hero that the grid beneath it has hidden. Its order is a fresh sample of that
-  // list - `shown` keeps the server's own order for the poster grid - and the title the page was
-  // last showing is kept out of the opening slide, so a revisit does not feature it again.
-  const heroPool = useMemo(
-    () => favoriteHeroDeck(shown, HERO_DECK_LIMIT, lastFavoriteHero),
+  // The hero features the same favorites the grid is showing, so a category can never leave a title
+  // in the hero that the grid beneath it has hidden. Its order is a fresh sample of that list -
+  // `shown` keeps the server's own order for the poster grid - and the title the page was last
+  // showing is kept out of the opening slide, so a revisit does not feature it again.
+  //
+  // Films and series only: an episode is a part of a show, not a title to feature, and its artwork
+  // is not the show's. A shelf holding nothing a hero may feature - the Episodes category, a shelf
+  // of people - is drawn without a hero rather than with a slide that leads somewhere else.
+  const heroDeck = useMemo(
+    () =>
+      favoriteHeroDeck(
+        shown.filter((item) => item.Type === "Movie" || item.Type === "Series"),
+        FEATURED_LIMIT,
+        lastFavoriteHero,
+      ),
     // The last title is read when the deck is built, not watched: a turn that changes it must not
     // rebuild the deck and restart the beat.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [shown],
   )
-  const heroItem = useHeroRotation(heroPool, heroHold || trailerHold)
+  const [heroSlide, setHeroSlide] = useState<Item | null>(null)
+  const heroItem =
+    heroSlide && heroDeck.some((entry) => entry.Id === heroSlide.Id) ? heroSlide : heroDeck[0] || null
   useEffect(() => {
     if (heroItem) lastFavoriteHero = heroItem.Id
   }, [heroItem])
 
-  useHeroStage(Boolean(heroItem))
+  useCinemaStage(Boolean(heroItem))
   // A page of the viewer's own titles rests on one of them, not on whatever a poster under the
   // pointer happens to be: the hero names a title, so it keeps the stage while it is showing.
   useEffect(() => {
@@ -121,23 +128,21 @@ export function FavoritesPage() {
   const label = categories.find((option) => option.id === category)?.label || ""
   const count = favoriteCountLabel(category, shown.length)
   const countLine = items.length === 0 ? "Nothing saved yet" : category === "all" ? count : `${label}  ·  ${count}`
-  // The hero's one action: what this favorite is. A film, an episode or a series plays or opens as
-  // it always does; a collection is opened rather than played. See `favoriteHeroAction`.
-  const heroAction = heroItem ? favoriteHeroAction(heroItem) : null
-  const heroDetail = heroItem && heroItem.Type === "BoxSet" ? collectionSizeLabel(heroItem.ChildCount) : undefined
-
+  // The shelf is a library grid like any other, so it takes the viewer's own Shape and Size: the
+  // same columns at the same width and the same gap as TV Shows and Movies, at the same setting.
+  // Every card in it is the grid's shape - a hearted episode is cropped the way every other card
+  // in the grid is, rather than being a second, wider object in a shelf of posters.
+  const wide = prefs.libraryStyle === "landscape"
   return (
     <div className="favorites-page">
       {heroItem && (
         <div className="library-hero">
-          <Hero
-            item={heroItem}
-            playHref={heroAction?.href}
-            playLabel={heroAction?.label}
-            detail={heroDetail}
-            onHold={setHeroHold}
-            onTrailer={setTrailerHold}
-            flow="stack"
+          <HeroCarousel
+            items={heroDeck}
+            variant="cinema"
+            onActive={setHeroSlide}
+            onTrailer={() => undefined}
+            label="Featured favorites"
           />
         </div>
       )}
@@ -168,12 +173,12 @@ export function FavoritesPage() {
           <p>{`Nothing saved under ${label} yet. The categories narrow what is shown here; they do not change what is saved.`}</p>
         </div>
       ) : (
-        <div className={`card-board size-${prefs.posterSize}`}>
+        <div className={`grid ${wide ? "landscape" : "poster"} size-${prefs.posterSize}`}>
           {shown.map((item) => (
             <PosterCard
               key={item.Id}
               item={item}
-              layout={item.Type === "Episode" ? "wide" : "poster"}
+              layout={wide ? "wide" : "poster"}
               size={prefs.posterSize}
               href={itemCardHref(item)}
               detail={item.Type === "BoxSet" ? collectionSizeLabel(item.ChildCount) : undefined}

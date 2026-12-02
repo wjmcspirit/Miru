@@ -10,7 +10,7 @@
  * Run it with `npm run personcheck`. Like the other harnesses here it is a check rather than a
  * suite: delete it when the project grows a real test runner.
  */
-import { creditsOf, distinctById, filmographyRows } from "../src/lib/people"
+import { creditKey, creditsOf, distinctById, filmographyRows, localByCredit, personLifespan } from "../src/lib/people"
 import type { Item, Person } from "../src/lib/types"
 
 let failures = 0
@@ -135,6 +135,29 @@ same(
   1,
 )
 same("a filmography with no usable ids draws no rows", filmographyRows([{ Name: "No id" }, { Id: "", Name: "Also no id" }]), [])
+
+// --------------------------------------------------------------------------- a life, and a career
+
+same("a birthday is stated as a date", personLifespan("1954-04-09").startsWith("Born 9 April 1954"), true)
+same("a living person's age is counted to today", /Age \d+$/.test(personLifespan("1954-04-09")), true)
+same(
+  "a person who has died says both dates and the age they reached",
+  personLifespan("1929-05-04", "1980-07-24"),
+  "Born 4 May 1929  ·  Died 24 July 1980  ·  Age 51",
+)
+same("a death with no birthday is still stated", personLifespan(undefined, "1980-07-24"), "Died 24 July 1980")
+same("a person with no dates says nothing at all", personLifespan(), "")
+same("a birthday the provider gives only as a year is still a birth year", personLifespan("1954"), "Born 1954")
+
+// A library entry is the same work as a credit only when the provider's own kind and id agree.
+const held = [
+  { item: title("m1", "A Film"), role: "Rick", kind: "movie" as const, tmdbId: "12" },
+  { item: title("s1", "A Show", "Series"), role: "", kind: "tv" as const, tmdbId: "34" },
+]
+same("a credit is keyed by its kind and the provider's id", creditKey({ kind: "tv", tmdbId: "34" }), "tv:34")
+same("the library's copy is found by the credit's own key", localByCredit(held).get("movie:12")?.item.Id, "m1")
+same("a film and a show sharing an id are not the same work", localByCredit(held).get("movie:34"), undefined)
+same("a credit the library does not hold matches nothing", localByCredit(held).get("movie:99"), undefined)
 
 console.log(failures === 0 ? "\nAll person checks passed." : `\n${failures} check(s) failed.`)
 if (failures > 0) throw new Error(`${failures} check(s) failed`)

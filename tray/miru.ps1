@@ -125,20 +125,11 @@ function Open-Url([string]$path) {
 }
 
 function New-Icon {
-  $bitmap = New-Object System.Drawing.Bitmap 32, 32
-  $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
-  $graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
-  $graphics.Clear([System.Drawing.Color]::Transparent)
-  $rect = New-Object System.Drawing.Rectangle 0, 0, 32, 32
-  $brush = New-Object System.Drawing.Drawing2D.LinearGradientBrush $rect, ([System.Drawing.Color]::FromArgb(242, 193, 78)), ([System.Drawing.Color]::FromArgb(196, 143, 38)), 60
-  $graphics.FillEllipse($brush, 1, 1, 30, 30)
-  $font = New-Object System.Drawing.Font "Segoe UI", 16, ([System.Drawing.FontStyle]::Bold), ([System.Drawing.GraphicsUnit]::Pixel)
-  $ink = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(26, 20, 7))
-  $format = New-Object System.Drawing.StringFormat
-  $format.Alignment = [System.Drawing.StringAlignment]::Center
-  $format.LineAlignment = [System.Drawing.StringAlignment]::Center
-  $graphics.DrawString("M", $font, $ink, (New-Object System.Drawing.RectangleF 0, 0, 32, 32), $format)
-  return [System.Drawing.Icon]::FromHandle($bitmap.GetHicon())
+  # The approved MIRU app icon travels beside this script, so the tray wears the same mark as the
+  # application instead of a second, hand-drawn one.
+  $iconPath = Join-Path $PSScriptRoot "miru-tray.ico"
+  if (-not (Test-Path $iconPath)) { throw "Tray icon not found: $iconPath" }
+  return New-Object System.Drawing.Icon -ArgumentList $iconPath
 }
 
 function Set-Startup([bool]$enabled) {
@@ -237,7 +228,7 @@ function Update-Tray {
       # Windows 11 puts a new tray icon in the overflow drawer, so this says where it went.
       if (-not $script:greeted -and -not $SelfTest) {
         $script:greeted = $true
-        $icon.ShowBalloonTip(8000, "Miru Server", "$name is running with $count titles.`nDouble-click the gold M to open Miru.", [System.Windows.Forms.ToolTipIcon]::Info)
+        $icon.ShowBalloonTip(8000, "Miru Server", "$name is running with $count titles.`nDouble-click the MIRU icon to open Miru.", [System.Windows.Forms.ToolTipIcon]::Info)
       }
     }
   } else {

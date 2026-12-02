@@ -424,24 +424,60 @@ const api = readFileSync("src/lib/api.ts", "utf8")
 const format = readFileSync("src/lib/format.ts", "utf8")
 const remote = readFileSync("src/lib/remote.ts", "utf8")
 
-/* One hero, one beat. Every screen that features a title draws the same component and turns it over
-   through the same hook, and the hook waits the same 15s Home's hero waits. */
-for (const [page, source] of [
-  ["Home", home],
-  ["a library", library],
-  ["Favorites", favorites],
-] as const) {
-  check(`${page} features a title with the shared Hero`, /<Hero\b/.test(source), page)
-}
+/* One hero, one system. Home, Movies and TV Shows feature their titles in the one shared carousel -
+   a complete slide per title. Home's feature is the app's opening shot and turns itself on its own
+   twenty-second beat, which any change of slide restarts; a library's carousel is the viewer's
+   alone. Collections and Favorites still feature one title at a time through the shared hook. */
+const carousel = readFileSync("src/components/HeroCarousel.tsx", "utf8")
+const copy = readFileSync("src/components/HeroCopy.tsx", "utf8")
+check("Home features its titles with the shared carousel", /<HeroCarousel items=\{featured\}/.test(home), "Home.tsx")
 check(
-  "a library's hero, a collection's hero and a favorite's hero all turn through the shared hook",
-  (library.match(/useHeroRotation\(/g) || []).length >= 3 && /useHeroRotation\(heroPool/.test(favorites),
-  "Library.tsx and Favorites.tsx",
+  "a library features its titles with the same carousel, for films and shows alike",
+  /<HeroCarousel items=\{heroPool\}/.test(library) && /<HeroCarousel items=\{showDeck\}/.test(library),
+  "Library.tsx",
 )
 check(
-  "and the shared beat is the one every hero waits",
-  /const HERO_DWELL_MS = 15000/.test(deck) && /useHeroRotation/.test(home) && !/const HERO_ROTATE_MS/.test(home),
-  "heroDeck.ts and Home.tsx",
+  "and all five cinematic pages feature their titles with that one carousel",
+  /<HeroCarousel items=\{featured\}/.test(home) &&
+    /<HeroCarousel items=\{heroPool\}/.test(library) &&
+    /<HeroCarousel items=\{showDeck\}/.test(library) &&
+    /<HeroCarousel\s+items=\{collectionPool\}/.test(library) &&
+    /<HeroCarousel\s+items=\{heroDeck\}/.test(favorites),
+  "Home.tsx, Library.tsx and Favorites.tsx",
+)
+check(
+  "and all five ask it for the same look: the page's own stage behind one copy block",
+  (home.match(/variant="cinema"/g) || []).length === 1 &&
+    (library.match(/variant="cinema"/g) || []).length === 3 &&
+    (favorites.match(/variant="cinema"/g) || []).length === 1 &&
+    !/<Hero\s/.test(home) &&
+    !/<Hero\s/.test(library) &&
+    !/<Hero\s/.test(favorites),
+  "Home.tsx, Library.tsx and Favorites.tsx",
+)
+check(
+  "and no page turns a hero through the single-title hook any more",
+  !/useHeroRotation/.test(home) && !/useHeroRotation/.test(library) && !/useHeroRotation/.test(favorites),
+  "Home.tsx, Library.tsx and Favorites.tsx",
+)
+check(
+  "and every hero turns itself on a twenty-second beat, which every change of slide restarts",
+  /export const CAROUSEL_DWELL_MS = 20000/.test(deck) &&
+    /window\.setTimeout\(\(\) => go\(1\), CAROUSEL_DWELL_MS\)/.test(carousel) &&
+    // Keyed on the slide: a press - an arrow, a dot, a swipe - changes `index` and the clock starts
+    // again rather than landing a second before the turn it was already counting down to.
+    /\[go, index, slides\.length, visible\]/.test(carousel) &&
+    // A deck of one has nothing to turn to, and a window that is not on screen does not turn.
+    /if \(slides\.length < 2 \|\| !visible\) return/.test(carousel) &&
+    /const go = useCallback/.test(carousel) &&
+    !/useHeroRotation/.test(home) &&
+    !/MOVIE_HERO_DWELL/.test(library),
+  "heroDeck.ts, HeroCarousel.tsx, Home.tsx and Library.tsx",
+)
+check(
+  "and the shared beat is still the collection's and the favorite's",
+  /const HERO_DWELL_MS = 15000/.test(deck) && /useHeroRotation/.test(deck) === false,
+  "heroDeck.ts",
 )
 check("the hook waits that beat rather than one of its own", /HERO_DWELL_MS/.test(hook) && /window\.setTimeout/.test(hook), "HeroDeck.ts")
 /* The artwork of the slide that is coming is decoded before the hero turns to it, so a turn never
@@ -456,11 +492,11 @@ check(
 )
 check("a title with no artwork at all is stepped over rather than frozen on", /if \(!url\) \{\s*advance\(\)/.test(hook), "HeroDeck.ts")
 check(
-  "the hero stands still while the viewer is on it or a trailer is open",
-  /useHeroRotation\(showPool, heroEngaged\)/.test(library) &&
-    /useHeroRotation\(collectionPool, heroEngaged\)/.test(library) &&
-    /useHeroRotation\(heroPool, heroHold \|\| trailerHold\)/.test(favorites),
-  "Library.tsx and Favorites.tsx",
+  "and the carousel is the only thing that turns: no page keeps a beat of its own",
+  !/useHeroRotation|useHeroQuiet/.test(library) &&
+    !/useHeroRotation|useHeroQuiet/.test(favorites) &&
+    !/useHeroRotation|useHeroQuiet/.test(home),
+  "Home.tsx, Library.tsx and Favorites.tsx",
 )
 /* The pause is a quiet window, not a switch. The focus ring is parked on a hero's own Play control
    from the moment a library or the favorites page opens, and a hero that waited for the ring to
@@ -471,24 +507,23 @@ check(
   /const HERO_QUIET_MS = 20000/.test(deck) &&
     /export function useHeroQuiet\(engaged: boolean, quietMs = HERO_QUIET_MS\)/.test(hook) &&
     /const rested = useHeroQuiet\(engaged\)/.test(hook) &&
-    /if \(!rested \|\| !moves \|\| deck\.length < 2\) return/.test(hook) &&
+    /if \(!rested \|\| !canTurn \|\| deck\.length < 2\) return/.test(hook) &&
     /REMOTE_KEYS\.has\(remoteKey\(event\)\)/.test(hook),
   "heroDeck.ts and HeroDeck.ts",
 )
 check(
-  "and every screen's hero turns through that window",
-  /const current = useHeroRotation\(featured, engaged\)/.test(home) &&
-    /const heroRested = useHeroQuiet\(heroEngaged\)/.test(library) &&
-    /heroMoves && heroRested/.test(library),
-  "Home.tsx and Library.tsx",
+  "and the carousel's copy holds the slide it belongs to, so a slide is one title from edge to edge",
+  /<HeroCopy[\s\S]{0,80}?key=\{item.Id\}[\s\S]{0,600}?face=\{\{ item[,\s]/.test(carousel) &&
+    /const copy = slot === Math.min\(index, last\) \|\| slot === leaving/.test(carousel),
+  "HeroCarousel.tsx",
 )
 /* The beat is restarted by the slide changing, never by the deck being rebuilt: a page that builds
    an equal deck on every render - a clock in the header is enough - would otherwise reset the timer
    several times a second and the hero would stand still. */
 check(
   "and the beat is keyed on the slide, not on the objects a rebuilt deck hands over",
-  /\}, \[deck\.length, key, moves, next\?\.Id, rested\]\)/.test(hook) && /\[heroCycling, heroNext\?\.Id\]/.test(library),
-  "HeroDeck.ts and Library.tsx",
+  /\}, \[canTurn, deck\.length, key, next\?\.Id, rested\]\)/.test(hook) && /\}, \[current\?\.Id\]\)/.test(carousel),
+  "HeroDeck.ts and HeroCarousel.tsx",
 )
 check(
   "a turn keeps the ring where the viewer put it, and never reaches for the focus on its own",
@@ -498,23 +533,37 @@ check(
     /at\.current = -1/.test(hero),
   "Hero.tsx",
 )
+/* A viewer who asked for less motion still gets the carousel: the slides change, they just arrive
+   without the track's easing. Nothing about the carousel is timed, so there is no rotation to stop. */
 check(
-  "and asking for less motion, or leaving the app, stops every hero",
-  /useArtMotion/.test(hook) && /visibilitychange/.test(stage) && /prefers-reduced-motion: reduce/.test(stage),
-  "HeroDeck.ts and Stage.tsx",
+  "and asking for less motion keeps the carousel usable, with its easing dropped",
+  /@media \(prefers-reduced-motion: reduce\) \{\s*\n\s*\.hero-carousel \.carousel-track \{ transition: none; \}/.test(
+    readFileSync("src/styles.css", "utf8"),
+  ) &&
+    /const canTurn = options\.rotateWhenMotionReduced \? visible : moves/.test(hook) &&
+    /visibilitychange/.test(stage),
+  "styles.css, HeroDeck.ts and Stage.tsx",
 )
 
 /* Where each hero's candidates come from, and that one page of them can fill a deck. */
 check(
-  "Home asks a library again when its first page cannot fill the hero",
-  /topUpLimit\(heroDeck\(rows, HERO_DECK_LIMIT\)\.length, HOME_ROW_LIMIT\)/.test(home) &&
-    /api\.latest\(userId, view\.Id, HERO_CANDIDATE_LIMIT\)/.test(home) &&
-    /const HOME_ROW_LIMIT = 16/.test(home),
+  "Home features the newest films and shows in the library, five of them",
+  /api\.recentTitles\(userId, FEATURED_LIMIT \* 3\)/.test(home) &&
+    /featuredTitles\(recent\.Items \|\| \[\]\)/.test(home) &&
+    /<HeroCarousel items=\{featured\} variant="cinema"/.test(home),
   "Home.tsx",
 )
 check(
+  "and a featured title is a film or a show, never an episode and never twice",
+  /export const FEATURED_LIMIT = 5/.test(deck) &&
+    /if \(item\.Type !== "Movie" && item\.Type !== "Series"\) continue/.test(deck) &&
+    /seen\.has\(item\.Id\)/.test(deck) &&
+    /SortBy: "DateCreated",\s*\n\s*SortOrder: "Descending"/.test(api),
+  "lib/heroDeck.ts and lib/api.ts",
+)
+check(
   "and its rows still draw the newest sixteen they always drew",
-  /items: await settle\(api\.latest\(userId, view\.Id, HOME_ROW_LIMIT\), \[\]\)/.test(home) && /setHeroRows\(heroRows\)/.test(home),
+  /items: await settle\(api\.latest\(userId, view\.Id, HOME_ROW_LIMIT\), \[\]\)/.test(home) && /setFeatured\(featuredNow\)/.test(home),
   "Home.tsx",
 )
 check(
@@ -523,17 +572,25 @@ check(
   "Library.tsx",
 )
 check(
-  "and its sample is a deck of the same ten every hero turns through",
-  /movieHeroDeck\(result\.Items \|\| \[\]\)/.test(library) &&
-    /export function movieHeroDeck\(candidates: Item\[\], limit = HERO_DECK_LIMIT\)/.test(deck),
+  "and its deck is five films, one of each, in a fresh order",
+  /movieHeroDeck\(result\.Items \|\| \[\], FEATURED_LIMIT\)/.test(library) &&
+    /export function movieHeroDeck\(candidates: Item\[\], limit = HERO_DECK_LIMIT\)/.test(deck) &&
+    /export const FEATURED_LIMIT = 5/.test(deck),
   "Library.tsx and heroDeck.ts",
 )
 check(
-  "a TV library's hero leads with the recently added series, ten of them",
-  /recentlyAddedSeries\(added\.Items \|\| \[\]\)/.test(library) && /limit = HERO_DECK_LIMIT/.test(format) && !/slice\(0, 8\)/.test(format),
-  "Library.tsx and format.ts",
+  "a TV library's hero leads with the shows whose newest episode was added most recently, five of them",
+  /setOrderedShows\(added\.Items \|\| \[\]\)/.test(library) &&
+    /seriesByRecentEpisodes\(userId, id/.test(library) &&
+    /showHeroDeck\(orderedShows, items, FEATURED_LIMIT\)/.test(library) &&
+    /export const FEATURED_LIMIT = 5/.test(deck),
+  "Library.tsx and heroDeck.ts",
 )
-check("and its added-episode deck is the same ten, deduplicated", /deckFrom\(items, HERO_DECK_LIMIT\)/.test(library), "Library.tsx")
+check(
+  "and the hero never features an added episode, whatever the grid is sorted by",
+  !/addedPool/.test(library) && !/deckFrom\(items, HERO_DECK_LIMIT\)/.test(library) && /showHeroDeck\(/.test(library),
+  "Library.tsx",
+)
 check(
   "so no hero turns through a fixed eight any more",
   !/slice\(0, 8\)/.test(library) && !/slice\(0, 8\)/.test(deck) && !/slice\(0, 8\)/.test(format),
@@ -544,7 +601,9 @@ check(
    its own any more: the five-second interval it used to have is gone. */
 check(
   "a TV library's hero is built from the recently added series and the rest of the library",
-  /showHeroDeck\(\s*recent\.map\(\(entry\) => entry\.series\)/.test(library),
+  /showHeroDeck\(orderedShows, items, FEATURED_LIMIT\)/.test(library) &&
+    // The ranking is the server's own answer to "whose newest episode was added most recently".
+    /DateLastContentAdded/.test(api),
   "Library.tsx",
 )
 check("and no screen turns a hero on an interval of its own", !/setInterval\(\(\) => setHeroId/.test(library) && !/5000\)/.test(library), "Library.tsx")
@@ -553,13 +612,12 @@ check("recency for a TV library is the series' own added date, not an aired one"
 /* A Collections page features a collection and lists the recently added ones, and the complete
    library is still the grid below them. */
 check(
-  "a Collections page features a collection, with its count and one action that opens it",
-  /collections && rotatingCollection/.test(library) &&
-    /eyebrow="Collection"/.test(library) &&
-    /detail=\{collectionSizeLabel\(rotatingCollection\.ChildCount\)\}/.test(library) &&
-    /playLabel="View collection"/.test(library) &&
-    /playHref=\{`\/item\/\$\{rotatingCollection\.Id\}`\}/.test(library),
-  "Library.tsx",
+  "a Collections page features its collections in the same carousel, and opens them",
+  /<HeroCarousel\s+items=\{collectionPool\}\s+variant="cinema"/.test(library) &&
+    /collectionHeroDeck\(result\.Items \|\| \[\], lastCollection\.current, FEATURED_LIMIT\)/.test(library) &&
+    /const openable = item\.Type === "BoxSet"/.test(copy) &&
+    /if \(type === "BoxSet"\) return "Collection"/.test(copy),
+  "Library.tsx and HeroCopy.tsx",
 )
 check(
   "and lists the collections the server dated under the hero",
@@ -646,9 +704,10 @@ check(
   "Library.tsx and api.ts",
 )
 check(
-  "and shuffles it into a deck of the same ten every hero turns through",
-  /collectionHeroDeck\(result\.Items \|\| \[\], lastCollection\.current\)/.test(library) &&
-    /export function collectionHeroDeck\(collections: Item\[\], avoid = "", limit = HERO_DECK_LIMIT\)/.test(deck),
+  "and shuffles it into a deck of five, one of each",
+  /collectionHeroDeck\(result\.Items \|\| \[\], lastCollection\.current, FEATURED_LIMIT\)/.test(library) &&
+    /export function collectionHeroDeck\(collections: Item\[\], avoid = "", limit = HERO_DECK_LIMIT\)/.test(deck) &&
+    /export const FEATURED_LIMIT = 5/.test(deck),
   "Library.tsx and heroDeck.ts",
 )
 check(
@@ -662,10 +721,8 @@ check(
   "Library.tsx",
 )
 check(
-  "the collections hero turns with the shared rotation and the shared interval",
-  /useHeroRotation\(collectionPool, heroEngaged\)/.test(library) &&
-    /export const HERO_DWELL_MS = 15000/.test(deck) &&
-    /export const HERO_QUIET_MS = 20000/.test(deck),
+  "the collections hero turns with the shared carousel and the shared beat",
+  /<HeroCarousel\s+items=\{collectionPool\}/.test(library) && /export const CAROUSEL_DWELL_MS = 20000/.test(deck),
   "Library.tsx and heroDeck.ts",
 )
 check(
@@ -674,10 +731,10 @@ check(
   "HeroDeck.ts",
 )
 check(
-  "the featured collection still draws its own count and one action that opens it",
-  /detail=\{collectionSizeLabel\(rotatingCollection\.ChildCount\)\}/.test(library) &&
-    /playHref=\{`\/item\/\$\{rotatingCollection\.Id\}`\}/.test(library),
-  "Library.tsx",
+  "and a featured collection draws its own count and one action that opens it",
+  /item\.Type === "BoxSet" \? collectionSizeLabel\(item\.ChildCount\) : ""/.test(copy) &&
+    /series \|\| openable \? `\/item\/\$\{item\.Id\}`/.test(copy),
+  "HeroCopy.tsx",
 )
 check(
   "and the grid below keeps its own sorting, filters and poster size",
@@ -699,7 +756,9 @@ check("and the grid draws what the category chose", /shown\.map\(/.test(favorite
 check(
   "Favorites samples the narrowed shelf for its hero rather than the server's own order",
   /const shown = useMemo\(\(\) => favoritesInCategory\(items, category\), \[items, category\]\)/.test(favorites) &&
-    /favoriteHeroDeck\(shown, HERO_DECK_LIMIT, lastFavoriteHero\)/.test(favorites),
+    /favoriteHeroDeck\(/.test(favorites) &&
+    /shown\.filter\(\(item\) => item\.Type === "Movie" \|\| item\.Type === "Series"\)/.test(favorites) &&
+    /FEATURED_LIMIT/.test(favorites),
   "Favorites.tsx",
 )
 check(
@@ -713,12 +772,9 @@ check(
   "Favorites.tsx",
 )
 check(
-  "the hero's actions are marked as the page's vertical focus order",
-  /<Hero[\s\S]{0,500}?flow="stack"/.test(favorites) &&
-    /data-nav-flow=\{flow\}/.test(hero) &&
-    /band\.getAttribute\("data-nav-flow"\) === "stack"/.test(remote) &&
-    /stacked\(band\)/.test(remote),
-  "Favorites.tsx, Hero.tsx and remote.ts",
+  "and the carousel's actions are the copy's own, with no second set drawn per page",
+  /<HeroCarousel[\s\S]{0,400}?onActive=\{setHeroSlide\}/.test(favorites) && /data-nav-flow=\{flow\}/.test(copy),
+  "Favorites.tsx and HeroCopy.tsx",
 )
 /* The categories are deliberately not a stack: a stack is entered at one of its ends and walked a
    control at a time, which would make Down from the first category land on the next category
@@ -741,9 +797,9 @@ check(
   "Favorites.tsx",
 )
 check(
-  "and the hero's one action follows from the favorite it is showing",
-  /favoriteHeroAction\(heroItem\)/.test(favorites) && /playHref=\{heroAction\?\.href\}/.test(favorites) && /playLabel=\{heroAction\?\.label\}/.test(favorites),
-  "Favorites.tsx",
+  "and the hero's one action follows from the title it is showing",
+  /const href = playHref \|\| \(series \|\| openable/.test(copy) && /openLabel\(item\.Type\)/.test(copy),
+  "HeroCopy.tsx",
 )
 check(
   "Favorites reads the shelf from the API rather than inferring it from the grid",
@@ -776,10 +832,14 @@ check("and favoriting is never a side effect of filtering or browsing", !/setFav
    rotation is on, and its Details button is dropped when the primary action already opens it. */
 check(
   "the hero's actions all belong to the title it is showing",
-  /<Hero\s+item=\{heroItem\}/.test(favorites) && /<Hero\s+item=\{showHeroItem\}/.test(library) && /<Hero\s+item=\{rotatingCollection\}/.test(library),
-  "Favorites.tsx and Library.tsx",
+  // A carousel slide draws its own copy from the slide's own item: no copy is handed a title
+  // from outside the slide it travels in.
+  /<HeroCopy[\s\S]{0,80}?key=\{item.Id\}[\s\S]{0,600}?face=\{\{ item[,\s]/.test(carousel) &&
+    !/<Hero\s/.test(library) &&
+    !/<Hero\s/.test(favorites),
+  "HeroCarousel.tsx, Library.tsx and Favorites.tsx",
 )
-check("and Details is not offered twice when the primary action already opens the title", /href !== detailsTo && \(/.test(hero), "Hero.tsx")
+check("and Details is not offered twice when the primary action already opens the title", /href !== detailsTo && \(/.test(copy), "HeroCopy.tsx")
 
 // --------------------------------------------------------------------------- the inventory
 
@@ -798,46 +858,39 @@ const INVENTORY = [
     source: "the newest of every library",
     eligible: FRAMED.length,
     deck: heroDeck([{ items: FRAMED }]).length,
-    wired: /useHeroRotation\(featured, engaged\)/.test(home),
+    wired: /<HeroCarousel items=\{featured\}/.test(home),
   },
   {
     hero: "Movies",
     source: "a random sample of the library",
     eligible: FILMS.length,
     deck: movieHeroDeck(FILMS).length,
-    wired: /setHeroId\(heroNext\.Id\)/.test(library) && /heroMoves && heroRested/.test(library),
+    wired: /<HeroCarousel items=\{heroPool\} variant="cinema"/.test(library),
   },
   {
     hero: "TV Shows",
     source: "recently added series, then the library",
     eligible: SHOWS.length,
     deck: showHeroDeck(SHOWS.slice(0, 12), SHOWS).length,
-    wired: /useHeroRotation\(showPool, heroEngaged\)/.test(library),
-  },
-  {
-    hero: "TV Shows (added)",
-    source: "the library sorted by added episode",
-    eligible: SHOWS.length,
-    deck: deckFrom(SHOWS).length,
-    wired: /useHeroRotation\(addedPool, heroEngaged\)/.test(library),
+    wired: /<HeroCarousel items=\{showDeck\} variant="cinema"/.test(library),
   },
   {
     hero: "Collections",
     source: "a random sample of the library's collections",
     eligible: BOXSETS.length,
     deck: collectionHeroDeck(BOXSETS).length,
-    wired: /useHeroRotation\(collectionPool, heroEngaged\)/.test(library),
+    wired: /<HeroCarousel\s+items=\{collectionPool\}\s+variant="cinema"/.test(library),
   },
   {
     hero: "Favorites",
     source: "the viewer's own favorites",
     eligible: BOXSETS.length,
     deck: favoriteHeroDeck(BOXSETS).length,
-    wired: /useHeroRotation\(heroPool, heroHold \|\| trailerHold\)/.test(favorites),
+    wired: /<HeroCarousel\s+items=\{heroDeck\}\s+variant="cinema"/.test(favorites),
   },
 ]
 
-console.log("\nHero                    eligible  deck  rotating")
+console.log("\nHero                    eligible  deck  featured")
 for (const entry of INVENTORY) {
   console.log(`  ${entry.hero.padEnd(22)}${String(entry.eligible).padStart(8)}${String(entry.deck).padStart(6)}  ${entry.wired ? "yes" : "NO"}`)
 }
@@ -849,7 +902,7 @@ check(
   INVENTORY.map((entry) => `${entry.hero} ${entry.deck}`).join(", "),
 )
 check(
-  "and every one of them is wired to turn",
+  "and every one of them hands its deck to the shared hero, to move or to turn",
   INVENTORY.every((entry) => entry.wired),
   INVENTORY.filter((entry) => !entry.wired).map((entry) => entry.hero).join(", ") || "all wired",
 )

@@ -149,7 +149,10 @@ export function ManagePage() {
     }
   }
 
-  async function startJob(mode: "refresh" | "identify" | "repair", scope: "all" | "unmatched" | "missing-poster") {
+  async function startJob(
+    mode: "refresh" | "identify" | "repair" | "artwork",
+    scope: "all" | "unmatched" | "missing-poster" | "missing-backdrop" | "missing-artwork",
+  ) {
     setJobError("")
     try {
       const result = await api.manageStartJob(mode, scope)
@@ -161,7 +164,7 @@ export function ManagePage() {
     }
   }
 
-  async function control(action: "pause" | "resume" | "cancel") {
+  async function control(action: "pause" | "resume" | "cancel" | "retry") {
     setJobError("")
     try {
       const result = await api.manageJobControl(action)
@@ -210,19 +213,32 @@ export function ManagePage() {
           <button className="btn" type="button" disabled={!configured} onClick={() => void startJob("repair", "missing-poster")}>
             Fill missing posters
           </button>
+          <button className="btn" type="button" disabled={!configured} onClick={() => void startJob("artwork", "missing-artwork")}>
+            Fill missing artwork
+          </button>
         </div>
         {job && (
           <div className={`manage-job ${job.status}`}>
             <div className="manage-job-top">
               <span>{jobLabel(job)}</span>
               <span className="hint">
-                {job.matched} matched · {job.downloaded} posters · {job.failed} failed
+                {job.matched} matched · {job.episodes || 0} episodes · {job.posters} posters · {job.backdrops} backdrops ·{" "}
+                {job.logos || 0} logos · {job.failed} failed · {Math.max(0, job.total - job.done)} left
               </span>
             </div>
             <div className="manage-progress" role="progressbar" aria-valuemin={0} aria-valuemax={job.total} aria-valuenow={job.done}>
               <span style={{ width: `${job.total ? Math.round((job.done / job.total) * 100) : 0}%` }} />
             </div>
             {job.current && <p className="hint">{job.current}</p>}
+            {(job.failures || []).length > 0 && (
+              <p className="hint">
+                Could not fetch artwork for {(job.failures || [])
+                  .slice(0, 3)
+                  .map((failure) => failure.name || failure.id)
+                  .join(", ")}
+                {(job.failures || []).length > 3 ? ` and ${(job.failures || []).length - 3} more` : ""}.
+              </p>
+            )}
             <div className="manage-job-buttons">
               {job.status === "running" && (
                 <button className="btn" type="button" onClick={() => void control("pause")}>
@@ -237,6 +253,11 @@ export function ManagePage() {
               {["running", "paused", "interrupted"].includes(job.status) && (
                 <button className="btn" type="button" onClick={() => void control("cancel")}>
                   Stop
+                </button>
+              )}
+              {(job.failures || []).length > 0 && !["running", "paused"].includes(job.status) && (
+                <button className="btn" type="button" onClick={() => void control("retry")}>
+                  Retry {(job.failures || []).length} failed
                 </button>
               )}
             </div>

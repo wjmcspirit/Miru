@@ -1,11 +1,11 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
 import * as api from "../lib/api"
-import { backdropSrc, primarySrc, warmImage, wideBackdrop } from "../lib/images"
+import { artworkFocus, backdropSrc, primarySrc, warmImage, wideBackdrop } from "../lib/images"
 import type { Item } from "../lib/types"
 import { useSession } from "../session"
 
 interface StageLook {
-  pace: "cinematic" | "focus" | "hero"
+  pace: "cinematic" | "focus" | "browse" | "cinema"
   retain: boolean
   atmosphere: boolean
   wide: boolean
@@ -28,10 +28,32 @@ const FILMOGRAPHY_LOOK: StageLook = {
   reel: false,
 }
 
-/** Home's rotating hero: one controlled crossfade beat for the backdrop. */
-const HERO_LOOK: StageLook = {
+/**
+ * The cinematic hero: the one look Home, TV Shows, Movies, Collections and Favorites share.
+ *
+ * The artwork is the page rather than a band above it - it runs from the top of the window, behind
+ * the rail and the shelves, and dissolves through its own colour at the bottom (see
+ * `.stage.pace-cinema` in the stylesheet) - and it moves on the one controlled crossfade beat, so
+ * the outgoing frame never lingers as a second picture under the incoming one.
+ */
+const CINEMA_LOOK: StageLook = {
   ...DEFAULT_LOOK,
-  pace: "hero",
+  pace: "cinema",
+}
+
+/**
+ * A show's page, and the page that browses one of its seasons: one still backdrop behind a page
+ * that is already a wall of artwork.
+ *
+ * The picture is held back further than everywhere else - the wash reaches further across it and
+ * begins its fade to the page's own ink sooner - and the reel is off: a trailer playing behind a
+ * poster, a logo and a row of season posters is a second moving picture competing with the first. A
+ * season is chosen by looking at it, so nothing behind it may move.
+ */
+const BROWSE_LOOK: StageLook = {
+  ...DEFAULT_LOOK,
+  pace: "browse",
+  reel: false,
 }
 
 /**
@@ -40,9 +62,16 @@ const HERO_LOOK: StageLook = {
  * The collection's own art where it has some, and the widest among its members where it does not,
  * with the atmosphere showing while neither has loaded. The reel is off: a page that lists a
  * collection's films must not start playing one of their trailers behind them.
+ *
+ * The wash is the cinema one, which is what lets the picture end the page in its own colour: the
+ * ramp dissolves the frame through the tone read from it (`artworkTone`) and lands on that tone's
+ * deep shade, so the films under the head stand on a page made of the collection's own artwork
+ * rather than on a fixed ink that is the same for every collection. Nothing else about the page's
+ * composition changes: it is still the retained, wide, quiet picture a shelf of films wants.
  */
 const COLLECTION_LOOK: StageLook = {
   ...DEFAULT_LOOK,
+  pace: "cinema",
   retain: true,
   atmosphere: true,
   wide: true,
@@ -52,7 +81,8 @@ const COLLECTION_LOOK: StageLook = {
 const PACE_CLASS: Record<StageLook["pace"], string> = {
   cinematic: "",
   focus: "pace-focus",
-  hero: "pace-hero",
+  browse: "pace-browse",
+  cinema: "pace-cinema",
 }
 
 interface StageActions {
@@ -60,11 +90,14 @@ interface StageActions {
   hover: (item: Item | null) => () => void
   holdPin: (held: boolean) => void
   setLook: (look: StageLook | null) => void
+  setFullBleed: (on: boolean) => void
 }
 
 interface StageState {
   pinned: Item | null
   hovered: Item | null
+  /** Whether the page on screen hands the rail to its picture. See `useStageFullBleed`. */
+  fullBleed: boolean
 }
 
 const FOCUS_SETTLE_MS = 260
@@ -80,6 +113,7 @@ export function StageProvider({ children }: { children: ReactNode }) {
   const [posterFallback, setPosterFallback] = useState(false)
   const [still, setStill] = useState(false)
   const [look, setLookState] = useState(DEFAULT_LOOK)
+  const [fullBleed, setFullBleedState] = useState(false)
   const hoveredRef = useRef<Item | null>(null)
   const hoverTimer = useRef(0)
   const warmTimer = useRef(0)
@@ -91,6 +125,7 @@ export function StageProvider({ children }: { children: ReactNode }) {
   lookRef.current = look
   const holdPin = useCallback((next: boolean) => setHeld(next), [])
   const setLook = useCallback((next: StageLook | null) => setLookState(next || DEFAULT_LOOK), [])
+  const setFullBleed = useCallback((on: boolean) => setFullBleedState(on), [])
   const pin = useCallback((item: Item | null, fallback = false, nextStill = false) => {
     setPinned(item)
     setPosterFallback(fallback)
@@ -148,10 +183,11 @@ export function StageProvider({ children }: { children: ReactNode }) {
       hover,
       holdPin,
       setLook,
+      setFullBleed,
     }),
-    [holdPin, hover, pin, setLook],
+    [holdPin, hover, pin, setLook, setFullBleed],
   )
-  const state = useMemo<StageState>(() => ({ pinned, hovered }), [hovered, pinned])
+  const state = useMemo<StageState>(() => ({ pinned, hovered, fullBleed }), [fullBleed, hovered, pinned])
   const focus = still ? pinned : held ? pinned || hovered : hovered || pinned
   const pinnedFocus = Boolean(posterFallback && pinned && focus?.Id === pinned.Id)
   const art = focus ? focusArtwork(focus, look, pinnedFocus) : null
@@ -187,25 +223,14 @@ export function StageProvider({ children }: { children: ReactNode }) {
  * The vertical anchor keeps the top of the frame - faces, a title treatment, a skyline - and only
  * gives way as the artwork gets taller than the screen.
  */
-function artworkFocus(image: HTMLImageElement) {
-  const width = image.naturalWidth
-  const height = image.naturalHeight
-  if (!width || !height) return { x: 58, y: 10 }
-  const ratio = width / height
-  if (ratio >= 1.85) return { x: 50, y: 6 }
-  if (ratio >= 1.6) return { x: 58, y: 10 }
-  if (ratio >= 1.3) return { x: 64, y: 8 }
-  return { x: 70, y: 4 }
-}
-
 /**
  * The artwork's own colour, as the wash under it is tinted.
  *
  * Read from the part of the frame the viewer is actually looking at - the right of it, above the
  * bottom ramp - rather than from the whole picture: the left of the frame is behind the copy and
  * under the darkest part of the wash, so sampling it would tint the page with a colour nobody sees.
- * Saturated pixels are what the wash is drawn from, and a frame with no colour worth speaking of
- * leaves the page's own background in place.
+ * Saturated pixels are what the wash is drawn from; a monochrome frame is read from its own light,
+ * and only a frame too dark to read anything from leaves the page's own background in place.
  */
 function artworkTone(image: HTMLImageElement) {
   try {
@@ -238,8 +263,14 @@ function artworkTone(image: HTMLImageElement) {
     if (weight < 1) return null
     const raw = [red / weight, green / weight, blue / weight]
     const spread = Math.max(...raw) - Math.min(...raw)
-    if (spread < 14) return null
-    const tone = raw.map((value) => Math.round(Math.min(126, value * 0.46))) as [number, number, number]
+    // A frame with a colour of its own is read from that colour. A frame that is effectively
+    // monochrome is read from its own light rather than thrown away: a black-and-white backdrop
+    // still ends the page in its own dark grey, and Home's rows stand on it instead of on the
+    // app's ink. Flattening it to that light also drops the small cast a monochrome picture picks
+    // up on its way through a video encoder, so it cannot tint the page green.
+    const light = raw[0] * 0.299 + raw[1] * 0.587 + raw[2] * 0.114
+    const source = spread < 14 ? [light, light, light] : raw
+    const tone = source.map((value) => Math.round(Math.min(126, value * 0.46))) as [number, number, number]
     const deep = tone.map((value) => Math.round(value * 0.5)) as [number, number, number]
     return { tone, deep }
   } catch {
@@ -268,6 +299,10 @@ function StageArt({
   const [tone, setTone] = useState<[number, number, number]>([9, 9, 11])
   const [deep, setDeep] = useState<[number, number, number]>([9, 9, 11])
   const [focus, setFocus] = useState({ x: 58, y: 10 })
+  // A title with no wide artwork of its own falls back to its poster, and a portrait frame cropped
+  // to a wide screen loses the title treatment across the middle of it. The fallback is drawn whole
+  // instead, centred on the page's own ink: see `.stage-img.poster-art`.
+  const [portrait, setPortrait] = useState(false)
 
   useEffect(() => {
     if (!src) {
@@ -278,6 +313,7 @@ function StageArt({
       setTone([9, 9, 11])
       setDeep([9, 9, 11])
       setFocus({ x: 58, y: 10 })
+      setPortrait(false)
       return
     }
     if (src === current) return
@@ -299,9 +335,16 @@ function StageArt({
       setTone(next?.tone || [9, 9, 11])
       setDeep(next?.deep || [9, 9, 11])
       setFocus(artworkFocus(image))
+      setPortrait(image.naturalWidth > 0 && image.naturalHeight > 0 && image.naturalWidth / image.naturalHeight < 1.2)
       setSettled(false)
-      setPrevious(current)
+      const outgoing = current
+      setPrevious(outgoing)
       setCurrent(src)
+      // The outgoing frame leaves on the end of its fade. A window that is not painting - it is
+      // occluded, or the viewer asked for less motion and the stylesheet drops every transition -
+      // never reports that end, so the frame is dropped on a timer as well; it is two opaque
+      // pictures stacked otherwise, with the older one still mounted underneath.
+      if (outgoing) window.setTimeout(() => setPrevious((shown) => (shown === outgoing ? null : shown)), 1600)
     }
     image.onload = () => apply(true)
     image.onerror = () => apply(false)
@@ -312,17 +355,45 @@ function StageArt({
     }
   }, [current, retain, src])
 
+  /**
+   * Begin the incoming frame's fade, once it has been laid out.
+   *
+   * The fade is a class change, and a class change in the same frame as the element's creation
+   * would be a still picture rather than a crossfade: two frames are waited for so the browser has
+   * painted the new frame at zero opacity first. A window that is not painting - occluded, or a
+   * page the app is not showing - never answers those frames, and the artwork would then stay on
+   * the outgoing title for as long as the window is covered, which is exactly what a backdrop that
+   * "does not change" looks like when the viewer comes back. The timer is the fallback for that:
+   * the picture is shown either way, half a beat late at worst.
+   */
   useEffect(() => {
     if (!current) return
+    let settledNow = false
     let second = 0
+    const show = () => {
+      if (settledNow) return
+      settledNow = true
+      setSettled(true)
+    }
     const first = requestAnimationFrame(() => {
-      second = requestAnimationFrame(() => setSettled(true))
+      second = requestAnimationFrame(show)
     })
+    const fallback = window.setTimeout(show, 120)
     return () => {
       cancelAnimationFrame(first)
       cancelAnimationFrame(second)
+      window.clearTimeout(fallback)
     }
   }, [current])
+
+  // The hero carousel paints the featured title's picture in its own band, framed to match this
+  // stage: it reads the same focus from the root rather than guessing at the artwork's shape, so the
+  // band is a window onto the picture behind the page and not a second crop of it.
+  useEffect(() => {
+    const root = document.documentElement
+    root.style.setProperty("--art-focus-x", `${focus.x}%`)
+    root.style.setProperty("--art-focus-y", `${focus.y}%`)
+  }, [focus.x, focus.y])
 
   const tint = {
     "--art-r": tone[0],
@@ -342,7 +413,20 @@ function StageArt({
     <div className={["stage", PACE_CLASS[pace], quick ? "pace-quick" : ""].filter(Boolean).join(" ")} style={tint} aria-hidden="true">
       {atmosphere && (!current || (!previous && !settled)) && <div className="stage-atmosphere" />}
       {previous && previous !== current && <div key={previous} className="stage-img on" style={{ backgroundImage: `url("${previous}")` }} />}
-      {current && <div key={current} className={settled ? "stage-img on" : "stage-img"} style={{ backgroundImage: `url("${current}")` }} />}
+      {/*
+        Once the incoming frame has finished its fade it is the only artwork on the screen: the
+        outgoing one is dropped rather than left mounted underneath it. Two live full-bleed frames
+        were what made the same picture read as two - an interrupted fade left the older crop on
+        screen at full opacity, under a newer one at a slightly different scale.
+      */}
+      {current && (
+        <div
+          key={current}
+          className={[settled ? "stage-img on" : "stage-img", portrait ? "poster-art" : ""].filter(Boolean).join(" ")}
+          style={{ backgroundImage: `url("${current}")` }}
+          onTransitionEnd={() => setPrevious(null)}
+        />
+      )}
       <StageReel itemId={reelId} />
       <div className="stage-scrim" />
     </div>
@@ -457,6 +541,35 @@ function focusArtwork(item: Item, look: StageLook, pinnedFocus: boolean) {
   return backdropSrc(item) || (pinnedFocus ? primarySrc(item, 1600) : null)
 }
 
+/**
+ * A page whose top is the stage itself hands the rail to the picture, the way the five cinematic
+ * screens do: the shell draws the rail over the page instead of in a row above it, so the artwork
+ * reaches the top edge of the window and no strip of ink stands between the navigation and it.
+ *
+ * Home, Favorites and the three libraries say so by route, because a route is known before the page
+ * draws. A season's page is not a route of its own - it opens from its show, at `/item/`, the same
+ * address a film uses - so it says so from the item it is showing, in a layout effect, so the rail
+ * has left the flow by the frame the page first paints.
+ */
+export function useStageFullBleed(enabled = true) {
+  const { setFullBleed } = useStageActions()
+  useLayoutEffect(() => {
+    if (!enabled) return
+    setFullBleed(true)
+    return () => setFullBleed(false)
+  }, [enabled, setFullBleed])
+}
+
+/** A show's page and a season's: one restrained backdrop. See `BROWSE_LOOK`. */
+export function useBrowseStage(enabled = true) {
+  const { setLook } = useStageActions()
+  useEffect(() => {
+    if (!enabled) return
+    setLook(BROWSE_LOOK)
+    return () => setLook(null)
+  }, [enabled, setLook])
+}
+
 export function useFilmographyStage(enabled = true) {
   const { hover, setLook } = useStageActions()
   useEffect(() => {
@@ -481,17 +594,31 @@ export function useCollectionStage(enabled = true) {
 }
 
 /**
- * Home's hero: the backdrop crossfades in one controlled beat instead of the
- * cinematic dissolve, so the outgoing artwork never lingers as a second image.
- * Hover-driven changes on the same screen still use the quick pace.
+ * A page whose top is a cinematic hero: Home, TV Shows, Movies, Collections, Favorites.
+ *
+ * Every one of them asks for the same look - the artwork is the page, and the page below it is the
+ * colour the artwork gave it - so the five cannot drift apart. Hover-driven changes on the same
+ * screen still use the quick pace.
  */
-export function useHeroStage(enabled = true) {
+export function useCinemaStage(enabled = true) {
   const { setLook } = useStageActions()
   useEffect(() => {
     if (!enabled) return
-    setLook(HERO_LOOK)
+    setLook(CINEMA_LOOK)
     return () => setLook(null)
   }, [enabled, setLook])
+}
+
+/** Whether this page is on screen: watched live, so backgrounding the app stops a rotating hero. */
+export function usePageVisible() {
+  const [visible, setVisible] = useState(() => document.visibilityState !== "hidden")
+  useEffect(() => {
+    const sync = () => setVisible(document.visibilityState !== "hidden")
+    sync()
+    document.addEventListener("visibilitychange", sync)
+    return () => document.removeEventListener("visibilitychange", sync)
+  }, [])
+  return visible
 }
 
 /**

@@ -797,7 +797,7 @@ export function createWikidataProvider(options: MetadataProviderOptions): Metada
     peek: (match: MetaMatch) => peekDetails(match),
 
     async images(): Promise<MetadataArtwork> {
-      return { posters: [], backdrops: [] }
+      return { posters: [], backdrops: [], logos: [] }
     },
 
     originalArtworkUrl() {

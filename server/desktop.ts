@@ -104,7 +104,7 @@ async function main() {
   const beside = path.dirname(process.execPath)
   const launcher = path.join(beside, "Miru Server.vbs")
   if (process.env[TRAY_SERVER] !== "1" && (await exists(launcher))) {
-    console.log("Starting Miru in the system tray. Look for the gold M beside the clock.")
+    console.log("Starting Miru in the system tray. Look for the MIRU icon beside the clock.")
     startTray(launcher, beside)
     const configured = (await loadConfig().catch(() => null))?.port ?? DEFAULT_PORT
     const port = Number(process.env.MIRU_PORT) || configured

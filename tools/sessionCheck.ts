@@ -15,6 +15,8 @@
  */
 import { readFileSync } from "node:fs"
 import { LIBRARY_RETRY_MS, librariesFor, libraryRetryDelay, loadLibraries } from "../src/lib/libraryLoad"
+import type { TokenState } from "../src/lib/api"
+import { SIGN_OUT_CONFIRM_MS, guardSession, type GuardWorld } from "../src/lib/sessionGuard"
 import { RESTORE_MS, restoreSession, type KeptSession, type RestoreWorld } from "../src/lib/sessionRestore"
 import type { Item } from "../src/lib/types"
 
@@ -419,6 +421,118 @@ function testSessionUsesTheRestore() {
   )
 }
 
+// ---------------------------------------------------------------------------
+// What a rejected request is allowed to do to the sign-in
+// ---------------------------------------------------------------------------
+
+/**
+ * A world the check drives by hand: the store, the server's answers, and the wait between the
+ * two. `during` is what happens while the server is being asked the second time.
+ */
+function guard(options: {
+  failed: string
+  current?: string
+  verify: (token: string) => TokenState | Promise<TokenState>
+  during?: () => void
+}) {
+  const asked: string[] = []
+  const signedOut: string[] = []
+  let current = options.current ?? options.failed
+  const world: GuardWorld = {
+    failedToken: options.failed,
+    currentToken: () => current,
+    verify: async (token) => {
+      asked.push(token)
+      return options.verify(token)
+    },
+    after: async () => {
+      options.during?.()
+    },
+    signOut: (token) => {
+      signedOut.push(token)
+      current = ""
+    },
+  }
+  return {
+    world,
+    asked,
+    signedOut,
+    setToken: (token: string) => {
+      current = token
+    },
+    run: () => guardSession(world),
+  }
+}
+
+async function testGuardIgnoresRequestsWithoutAToken() {
+  const run = guard({ failed: "", verify: () => "rejected" })
+  same("a request that carried no token signs nobody out", await run.run(), "ignored")
+  same("and the server is not asked about a token that was never sent", run.asked.length, 0)
+  same("and the session is left alone", run.signedOut.length, 0)
+}
+
+async function testGuardKeepsASessionTheServerStillAccepts() {
+  const run = guard({ failed: "t1", verify: () => "valid" })
+  same("one rejection with a working token keeps the sign-in", await run.run(), "kept")
+  same("and nothing is cleared", run.signedOut.length, 0)
+}
+
+async function testGuardKeepsASessionTheServerCannotJudge() {
+  const run = guard({ failed: "t1", verify: () => "unknown" })
+  same("a server that cannot answer keeps the sign-in", await run.run(), "kept")
+  same("and nothing is cleared", run.signedOut.length, 0)
+}
+
+async function testGuardSignsOutOnlyAfterASecondRejection() {
+  const run = guard({ failed: "t1", verify: () => "rejected" })
+  same("a token the server rejects twice ends the sign-in", await run.run(), "signed-out")
+  same("the same token is asked about both times", run.asked, ["t1", "t1"])
+  same("and it is that token the session is cleared for", run.signedOut, ["t1"])
+}
+
+async function testGuardKeepsASessionRejectedOnlyOnce() {
+  let calls = 0
+  const run = guard({ failed: "t1", verify: () => (++calls === 1 ? "rejected" : "valid") })
+  same("a rejection that is not repeated keeps the sign-in", await run.run(), "kept")
+  same("and nothing is cleared", run.signedOut.length, 0)
+  same("the second opinion is asked for", calls, 2)
+}
+
+async function testGuardIgnoresARejectionFromAnEarlierSession() {
+  const run = guard({ failed: "old", current: "new", verify: () => "rejected" })
+  same("a rejection from a token the store no longer holds is ignored", await run.run(), "ignored")
+  same("and the newer session is never judged for it", run.asked.length, 0)
+  same("and nothing is cleared", run.signedOut.length, 0)
+}
+
+async function testGuardNeverClearsASessionThatSignedInWhileItWaited() {
+  const run = guard({
+    failed: "old",
+    verify: () => "rejected",
+    during: () => run.setToken("new"),
+  })
+  same("a sign-in during the check is not taken with the old token", await run.run(), "ignored")
+  same("the new token is never asked about", run.asked, ["old"])
+  same("and nothing is cleared", run.signedOut.length, 0)
+}
+
+function testGuardWaitsBriefly() {
+  check(
+    "the second opinion waits long enough to outlast a moment",
+    SIGN_OUT_CONFIRM_MS >= 200 && SIGN_OUT_CONFIRM_MS <= 1000,
+    String(SIGN_OUT_CONFIRM_MS),
+  )
+}
+
+/** The sign-out has to go through the guard, and the guard has to be told the failed token. */
+function testSessionSignsOutThroughTheGuard() {
+  const session = readFileSync("src/session.tsx", "utf8")
+  check("the sign-out decision is made by the guard", session.includes("guardSession("), "session.tsx")
+  check("and the handler is told which token failed", /setUnauthorizedHandler\(\s*\(\s*\w+/.test(session), "session.tsx")
+  const api = readFileSync("src/lib/api.ts", "utf8")
+  check("a rejected request reports the token it carried", /onUnauthorized\(sentToken\)/.test(api), "api.ts")
+}
+
 testWaits()
 await testAsksAgainUntilAnAnswerArrives()
 await testGivesUpEventually()
@@ -434,6 +548,15 @@ await testStoredSessionSkipsTheShell()
 await testEmptyAndFailingShell()
 await testSilentShell()
 await testStoppingDropsTheAnswer()
+await testGuardIgnoresRequestsWithoutAToken()
+await testGuardKeepsASessionTheServerStillAccepts()
+await testGuardKeepsASessionTheServerCannotJudge()
+await testGuardSignsOutOnlyAfterASecondRejection()
+await testGuardKeepsASessionRejectedOnlyOnce()
+await testGuardIgnoresARejectionFromAnEarlierSession()
+await testGuardNeverClearsASessionThatSignedInWhileItWaited()
+testGuardWaitsBriefly()
+testSessionSignsOutThroughTheGuard()
 
 console.log(failures === 0 ? "\nAll session checks passed." : `\n${failures} session check(s) failed.`)
 if (failures > 0) throw new Error(`${failures} session check(s) failed`)

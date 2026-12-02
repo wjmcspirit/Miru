@@ -21,6 +21,7 @@ export const TMDB_CAPABILITIES: readonly MetadataCapability[] = [
   "tvMetadata",
   "movieSearch",
   "tvSearch",
+  "people",
   "cast",
   "castCharacters",
   "castPortraits",
@@ -42,12 +43,18 @@ export const TMDB_CAPABILITIES: readonly MetadataCapability[] = [
   "certification",
   "posters",
   "backdrops",
+  "logos",
+  "seasonArtwork",
   "artworkGalleries",
   "seasons",
   "episodes",
   "episodeSynopsis",
   "episodeRuntime",
   "episodeArtwork",
+  "trailers",
+  // The prose about a series of films, from the collection's own record. A film's answer names
+  // its collection but does not describe it; TMDb describes it at `/collection/{id}`.
+  "collectionOverview",
 ]
 
 export function createTmdbProvider(options: MetadataProviderOptions): MetadataProvider {

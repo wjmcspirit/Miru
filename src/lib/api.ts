@@ -2,7 +2,8 @@ import { viewsForNavigation } from "./homeLayout"
 import { isLiveTvChannel } from "./liveTv"
 import type { AuthResult, Favorites, Item, ItemList, LiveStreamResponse, MediaSegment, MediaSource, PlaybackInfo, PublicInfo, PublicUser } from "./types"
 import { jellyfinFetchUrl, mediaUrl, playbackUrl } from "./media"
-import type { MetaCandidate, MetaKind, MetaResult } from "./meta"
+import type { MetaCandidate, MetaKind, MetaResult, MetaTrailer } from "./meta"
+import type { PersonLibraryEntry, PersonProfile } from "./people"
 import type { ManageArtwork, ManageEditView, ManageFilter, ManageJob, ManageOverview, ManagePage } from "./manage"
 import { getDeviceId, getToken, getUserId, loadPrefs } from "./storage"
 import { APP_VERSION } from "./version"
@@ -17,21 +18,25 @@ export class ApiError extends Error {
   }
 }
 
-let onUnauthorized = () => {}
+let onUnauthorized: (failedToken: string) => void = () => {}
 
-export function setUnauthorizedHandler(handler: () => void) {
+/**
+ * What to do about a rejected request. It is told which token the request carried, because a
+ * 401 is only ever evidence about that one.
+ */
+export function setUnauthorizedHandler(handler: (failedToken: string) => void) {
   onUnauthorized = handler
 }
 
-export function authHeader() {
-  const token = getToken().replaceAll('"', "")
+export function authHeader(token = getToken()) {
+  const value = token.replaceAll('"', "")
   const parts = [
     'Client="Miru"',
     'Device="Miru"',
     `DeviceId="${getDeviceId()}"`,
     `Version="${APP_VERSION}"`,
   ]
-  if (token) parts.push(`Token="${token}"`)
+  if (value) parts.push(`Token="${value}"`)
   return `MediaBrowser ${parts.join(", ")}`
 }
 
@@ -46,9 +51,9 @@ async function readError(response: Response) {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit, quiet = false): Promise<T> {
+async function request<T>(path: string, init?: RequestInit, quiet = false, token = getToken()): Promise<T> {
   const headers = new Headers(init?.headers)
-  const authorization = authHeader()
+  const authorization = authHeader(token)
   headers.set("Authorization", authorization)
   headers.set("X-Emby-Authorization", authorization)
   headers.set("Accept", "application/json")
@@ -71,9 +76,9 @@ async function request<T>(path: string, init?: RequestInit, quiet = false): Prom
 
   if (!response.ok) {
     const message = await readError(response)
-    const sentToken = Boolean(getToken())
+    const sentToken = token
     if (!quiet && response.status === 401 && sentToken && !path.includes("/AuthenticateByName") && !path.includes("/QuickConnect/")) {
-      onUnauthorized()
+      onUnauthorized(sentToken)
     }
     throw new ApiError(message || `Request failed (${response.status})`, response.status)
   }
@@ -226,19 +231,25 @@ export function publicUsers() {
   return jf<PublicUser[]>("/Users/Public")
 }
 
+/** What the server says about one token. */
+export type TokenState = "valid" | "rejected" | "unknown"
+
 /**
- * Whether the saved token still works, for the one place that signs a viewer out. A single
- * rejected request is not proof that the sign-in is gone, and an unreachable server proves
- * nothing at all, so this asks the server directly - quietly, so that asking does not arm the
- * sign-out handler again.
+ * What the server says about one named token, for the one place that signs a viewer out.
+ *
+ * The token is named rather than read from the store, because a sign-out check is only ever
+ * evidence about the token the rejected request was sent with: by the time the answer arrives
+ * the viewer may have signed in again, and that newer token must not be judged for it. An
+ * answer that never arrives proves nothing either, so it is `unknown` rather than a rejection.
+ * The request is quiet, so asking does not arm the sign-out handler again.
  */
-export async function tokenStillWorks() {
+export async function verifyToken(token: string): Promise<TokenState> {
   try {
-    await request<PublicUser>("/Users/Me", undefined, true)
-    return true
+    await request<PublicUser>("/Users/Me", undefined, true, token)
+    return "valid"
   } catch (error) {
-    // Only a rejected token counts against the sign-in.
-    return !(error instanceof ApiError) || error.status !== 401
+    if (error instanceof ApiError && error.status === 401) return "rejected"
+    return "unknown"
   }
 }
 
@@ -373,9 +384,11 @@ function dayStamp(date: Date) {
 /**
  * The series a library has added episodes to lately, for a show library's own hero.
  *
- * Narrowed like the grid, so a library opened on a genre shows a series of that genre.
+ * Narrowed like the grid, so a library opened on a genre shows a series of that genre. `limit` is
+ * how many the caller wants the server to offer: Home asks for its own row plus the shows it is
+ * about to exclude, so the row still fills after the filtering; everything else takes the 24.
  */
-export function seriesByRecentEpisodes(userId: string, parentId: string, filter?: LibraryFilter) {
+export function seriesByRecentEpisodes(userId: string, parentId: string, filter?: LibraryFilter, limit = 24) {
   const params = narrowedBy(
     new URLSearchParams({
       ParentId: parentId,
@@ -383,7 +396,7 @@ export function seriesByRecentEpisodes(userId: string, parentId: string, filter?
       IncludeItemTypes: "Series",
       SortBy: "DateLastContentAdded",
       SortOrder: "Descending",
-      Limit: "24",
+      Limit: String(limit),
       Fields: `${CARD_FIELDS},DateLastMediaAdded`,
       EnableImageTypes: CARD_IMAGES,
       ImageTypeLimit: "1",
@@ -463,6 +476,52 @@ export function latest(userId: string, parentId: string, limit = 16) {
     ImageTypeLimit: "1",
   })
   return jf<Item[]>(`/Users/${userId}/Items/Latest?${params}`)
+}
+
+/**
+ * The newest films and series in the library, for Home's featured carousel.
+ *
+ * Films and series only - episodes are never featured, and a season is not a title a viewer picks
+ * from the top of the screen - sorted by when the server added them, newest first. The order is the
+ * server's `DateCreated`, which is what "recently added" means in Jellyfin, so opening Home twice
+ * shows the same five titles in the same order until something is added.
+ */
+export function recentTitles(userId: string, limit = 12) {
+  const params = new URLSearchParams({
+    Recursive: "true",
+    IncludeItemTypes: "Movie,Series",
+    ExcludeItemTypes: "BoxSet",
+    CollapseBoxSetItems: "false",
+    SortBy: "DateCreated",
+    SortOrder: "Descending",
+    Limit: String(limit),
+    Fields: `${CARD_FIELDS},DateCreated,Genres,OfficialRating,CommunityRating,Status,PremiereDate,ChildCount,BackdropImageTags,ParentBackdropItemId,ParentBackdropImageTags`,
+    EnableImageTypes: CARD_IMAGES,
+    ImageTypeLimit: "1",
+  })
+  return jf<ItemList>(`/Users/${userId}/Items?${params}`)
+}
+
+/**
+ * The worth watching shelf: the well-rated films and shows the library holds that the screen is not
+ * already showing.
+ *
+ * The server chooses and orders it from the score and genres it already cached for each matched
+ * title, using only titles scored 7.5 or better. The scores are the provider's own - nothing is
+ * fetched and nothing is guessed. `exclude` is everything already on screen: the hero's deck and the
+ * rows above the shelf, by id, so no title is offered twice. `seed` pins one Home load's selection,
+ * so the cards turn over when the screen is reopened but stay still while it is being read.
+ */
+export function worthWatching(userId: string, options: { limit?: number; exclude?: string[]; seed?: string } = {}) {
+  const params = new URLSearchParams({
+    Limit: String(options.limit ?? 20),
+    Fields: `${CARD_FIELDS},Genres,CommunityRating`,
+    EnableImageTypes: CARD_IMAGES,
+    ImageTypeLimit: "1",
+  })
+  if (options.exclude?.length) params.set("ExcludeIds", options.exclude.join(","))
+  if (options.seed) params.set("Seed", options.seed)
+  return jf<ItemList & { Threshold?: number | null }>(`/Users/${userId}/Items/Worth?${params}`)
 }
 
 export function libraryItems(
@@ -657,6 +716,11 @@ export function metadata(itemId: string) {
   return request<MetaResult>(`/miru/meta/${itemId}`)
 }
 
+/** Playable YouTube trailers for one title, resolved by the server's configured metadata provider. */
+export function metadataTrailers(itemId: string) {
+  return request<MetaTrailer[]>(`/miru/meta/${itemId}/trailers`)
+}
+
 /** Titles the provider knows, for correcting a match by hand. */
 export function metadataSearch(query: string, kind: MetaKind) {
   const params = new URLSearchParams({ q: query, kind })
@@ -735,14 +799,17 @@ export function manageJob() {
   return request<{ configured: boolean; job: ManageJob | null }>("/miru/manage/job")
 }
 
-export function manageStartJob(mode: "refresh" | "identify" | "repair", scope: "all" | "unmatched" | "missing-poster") {
+export function manageStartJob(
+  mode: "refresh" | "identify" | "repair" | "artwork",
+  scope: "all" | "unmatched" | "missing-poster" | "missing-backdrop" | "missing-artwork",
+) {
   return request<{ job: ManageJob | null }>("/miru/manage/job", {
     method: "POST",
     body: JSON.stringify({ mode, scope }),
   })
 }
 
-export function manageJobControl(action: "pause" | "resume" | "cancel") {
+export function manageJobControl(action: "pause" | "resume" | "cancel" | "retry") {
   return request<{ job: ManageJob | null }>(`/miru/manage/job/${action}`, { method: "POST" })
 }
 
@@ -809,6 +876,17 @@ export function collectionItems(userId: string, collectionId: string) {
  * alone by the page that draws it: it is the one ordering Jellyfin answers for a whole body of
  * work, and it puts the titles a viewer is most likely to want at the front.
  */
+/**
+ * A person's page as the server answers it: what the provider knows about them, and which of
+ * their credits this library holds. The two are separate answers on purpose - the library list is
+ * matched by the provider's own ids, so a title is only ever offered as owned when it is owned.
+ */
+export function person(id: string) {
+  return request<{ configured: boolean; person: PersonProfile | null; library: PersonLibraryEntry[] }>(
+    `/miru/person/${encodeURIComponent(id)}`,
+  )
+}
+
 export function filmography(userId: string, personId: string) {
   const params = new URLSearchParams({
     PersonIds: personId,
@@ -859,9 +937,15 @@ export function search(userId: string, term: string) {
   const params = new URLSearchParams({
     SearchTerm: term,
     Recursive: "true",
-    IncludeItemTypes: "Movie,Series,Episode,Person,MusicAlbum,Audio,Video",
+    // Collections are titles of a kind in the page's own groups, so a search looks for them too:
+    // the server's collections are items like any other, and one the viewer can open should be
+    // findable by its name.
+    IncludeItemTypes: "Movie,Series,Episode,BoxSet,Person,MusicAlbum,Audio,Video",
     Limit: "48",
-    Fields: CARD_FIELDS,
+    // Episodes read as a show's run - its series, then its season and episode - and everything else
+    // stays alphabetical, so one order suits every group the page draws.
+    SortBy: "SeriesName,ParentIndexNumber,IndexNumber,SortName",
+    Fields: `${CARD_FIELDS},SeriesId,SeriesName,SeasonId,ParentIndexNumber,IndexNumber`,
   })
   return jf<ItemList>(`/Users/${userId}/Items?${params}`)
 }
@@ -887,7 +971,11 @@ export async function favorites(userId: string): Promise<Favorites> {
     SortBy: "SeriesName,ParentIndexNumber,IndexNumber,SortName",
     SortOrder: "Ascending",
     Limit: "80",
-    Fields: `${CARD_FIELDS},ChildCount,BackdropImageTags,ParentBackdropItemId,ParentBackdropImageTags`,
+    // An episode is a favorite of its own, so the shelf is told which show it belongs to, which
+    // season it is in and its number there: that is what lets a hearted episode be drawn as an
+    // episode - the show's name and S2:E5 under its own title - and opened on the season it lives in,
+    // rather than read as a title with no series and no number.
+    Fields: `${CARD_FIELDS},ChildCount,BackdropImageTags,ParentBackdropItemId,ParentBackdropImageTags,SeriesId,SeriesName,SeasonId,ParentIndexNumber,IndexNumber`,
     EnableImageTypes: CARD_IMAGES,
     ImageTypeLimit: "1",
   })

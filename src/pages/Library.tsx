@@ -2,19 +2,18 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from "react-dom"
 import { useParams, useSearchParams } from "react-router-dom"
 import { LiveTvGuide, liveChannelNote } from "../components/LiveTvGuide"
+import { HeroCarousel } from "../components/HeroCarousel"
 import { PosterCard } from "../components/Cards"
-import { Hero } from "../components/Hero"
-import { useHeroQuiet, useHeroRotation } from "../components/HeroDeck"
 import { Row } from "../components/Row"
 import { FilterIcon, SortIcon, ViewIcon } from "../components/Icons"
 import { Loading, Problem } from "../components/Status"
-import { usePinnedArt, useArtMotion, useHeroStage, useStage } from "../components/Stage"
+import { usePinnedArt, useCinemaStage, useStage } from "../components/Stage"
 import * as api from "../lib/api"
 import { collectionSizeLabel } from "../lib/collections"
-import { episodeCode, heroPlayTarget, libraryItemTypes, mergeAddedSeries, recentlyAddedSeries, seriesFallback, seriesFromAddedEpisodes, addedSeriesNote, type AddedSeries, type RecentSeries } from "../lib/format"
+import { libraryItemTypes, mergeAddedSeries, seriesFallback, seriesFromAddedEpisodes, addedSeriesNote, type AddedSeries } from "../lib/format"
 import { itemCardHref } from "../lib/seasons"
-import { backdropSrc, loadImage, logoSrc, ownBackdropSrc, primarySrc, warmImage } from "../lib/images"
-import { HERO_DECK_LIMIT, collectionHeroDeck, deckFrom, movieHeroDeck, recentlyAddedCollections, shuffle, showHeroDeck } from "../lib/heroDeck"
+import { backdropSrc, ownBackdropSrc } from "../lib/images"
+import { FEATURED_LIMIT, collectionHeroDeck, movieHeroDeck, recentlyAddedCollections, shuffle, showHeroDeck } from "../lib/heroDeck"
 import { DEFAULT_LIBRARY_VIEW, EPISODE_SORT, LIBRARY_FILTERS, librarySorts, savedLibraryView } from "../lib/libraryView"
 import { isBackKey, noteBackKeydown, ownArrows, ownBack, placeFocus } from "../lib/remote"
 import { libraryToolNeighbor, placeToolMenu, type LibraryTool } from "../lib/toolMenu"
@@ -27,16 +26,10 @@ const PAGE = 60
 const ADDED_PAGE = 180
 const BACKDROP_DWELL = 15000
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("")
-/** The movie hero samples this many films and turns through ten of them, one every MOVIE_HERO_DWELL. */
+/** The movie carousel samples this many films and features ten of them. */
 const MOVIE_HERO_POOL = 30
-const MOVIE_HERO_DWELL = 15000
 /** The collections hero samples this many collections per visit, and turns through ten of them. */
 const COLLECTION_HERO_POOL = 30
-
-/** The artwork the stage paints for a hero movie: its own backdrop, then its own poster. */
-function movieHeroArt(item: Item) {
-  return ownBackdropSrc(item) || primarySrc(item, 1600)
-}
 
 function backdropSlides(list: Item[]) {
   const slides: Item[] = []
@@ -144,14 +137,22 @@ export function LibraryPage() {
   const [status, setStatus] = useState<"loading" | "ready" | "error" | "more">("loading")
   const [morePass, setMorePass] = useState(0)
   const [error, setError] = useState("")
-  const [heroId, setHeroId] = useState("")
+
   const [movieDeck, setMovieDeck] = useState<Item[] | null>(null)
   const [collectionDeck, setCollectionDeck] = useState<Item[] | null>(null)
-  const [heroHold, setHeroHold] = useState(false)
-  const [trailerHold, setTrailerHold] = useState(false)
+  // A library features a title of its own, the way Home and Favorites do, so the same two holds
+  // apply: the hero stands still while the viewer is on it, and while a trailer is open.
+  // The hero holds its beat while a trailer is open; the carousel itself owns the timer, so only
+  // the setter is needed here.
+  const [, setTrailerHold] = useState(false)
   const [quiet, setQuiet] = useState<Record<string, true>>({})
-  const [recent, setRecent] = useState<RecentSeries[]>([])
-  const [upcoming, setUpcoming] = useState<Item[]>([])
+  // Every series in the library, in the order the server ranks them by when their newest episode was
+  // added (`DateLastContentAdded`). This is what the TV Shows hero features: the ranking is the
+  // page's own rule, not the grid's sort - the grid may be A-Z, by date, or narrowed by a genre.
+  const [orderedShows, setOrderedShows] = useState<Item[]>([])
+  // The next-up episodes are still fetched and kept: the band's backdrop is chosen from the same
+  // library data as the shelf, and the fetch is what keeps that list warm for the show's page.
+  const [, setUpcoming] = useState<Item[]>([])
   const [addedInfo, setAddedInfo] = useState<Record<string, { note: string; episodeId: string; resume: boolean }>>({})
   const [addedMore, setAddedMore] = useState(false)
   const [onNow, setOnNow] = useState<Record<string, string>>({})
@@ -233,9 +234,8 @@ export function LibraryPage() {
     setLetter(view.letter)
     setAppliedKey("")
     setMenu(null)
-    setHeroId("")
     setQuiet({})
-    setRecent([])
+    setOrderedShows([])
     setUpcoming([])
     setOnNow({})
     setSaved([])
@@ -335,26 +335,12 @@ export function LibraryPage() {
         api.nextUp(userId, undefined, 40).catch(() => ({ Items: [] as Item[] })),
       ])
       if (cancel) return
-      const picks = recentlyAddedSeries(added.Items || [])
-      const episodes = await Promise.all(picks.map((series) => api.newestEpisode(userId, series.Id).catch(() => ({ Items: [] as Item[] }))))
-      if (cancel) return
-      const built: RecentSeries[] = []
-      picks.forEach((series, index) => {
-        const episode = episodes[index].Items?.find((item) => item.Type === "Episode")
-        if (!episode) return
-        built.push({
-          seriesId: series.Id,
-          series,
-          added: Date.parse(series.DateLastMediaAdded || ""),
-          episode: { ...episode, SeriesId: episode.SeriesId || series.Id, SeriesName: episode.SeriesName || series.Name },
-        })
-      })
-      setRecent(built)
+      setOrderedShows(added.Items || [])
       setUpcoming(next.Items || [])
     }
     run().catch(() => {
       if (!cancel) {
-        setRecent([])
+        setOrderedShows([])
         setUpcoming([])
       }
     })
@@ -550,11 +536,33 @@ export function LibraryPage() {
     setMenu(null)
   }
 
+  /**
+   * Every narrowing at once: the kind of title, the letter the list starts on, and the genre or
+   * studio the page was opened on. It is the way back out of a filtered library, so it is offered
+   * where a viewer runs into one - at the end of the Filter menu, and beside the line that says
+   * nothing matched. Sorting is not touched: what a list is sorted by is not what narrows it.
+   */
+  function clearFilters(restToToolbar = false) {
+    setFilter("")
+    setLetter("")
+    const nextParams = new URLSearchParams(params)
+    for (const key of ["genre", "genreName", "studio", "studioName"]) nextParams.delete(key)
+    setParams(nextParams, { replace: true })
+    saveView({ filter: "", letter: "" })
+    setMenu(null)
+    // The control that clears them goes away with the narrow results, so the remote is given the
+    // toolbar's Filter icon rather than being left on a node that no longer exists.
+    if (restToToolbar) {
+      const tool = toolsRef.current?.querySelector<HTMLElement>('[aria-label="Filter"]')
+      if (tool) placeFocus(tool)
+    }
+  }
+
   const movies = library?.CollectionType === "movies"
   // A library of collections: the one kind whose hero is drawn at random from the library itself
   // rather than from the page of results the grid holds.
   const collections = library?.CollectionType === "boxsets"
-  const { hovered, hover, holdPin } = useStage()
+  const { hover, holdPin } = useStage()
   const settled = appliedKey === listKey
 
   useEffect(() => {
@@ -580,7 +588,7 @@ export function LibraryPage() {
       .randomLibraryMovies(userId, id, MOVIE_HERO_POOL, { genreId, studioId })
       .then((result) => {
         if (cancel) return
-        setMovieDeck(movieHeroDeck(result.Items || []))
+        setMovieDeck(movieHeroDeck(result.Items || [], FEATURED_LIMIT))
       })
       .catch(() => {
         // An empty library, or a request that failed, keeps the existing fallback:
@@ -608,12 +616,12 @@ export function LibraryPage() {
     api
       .randomLibraryCollections(userId, id, COLLECTION_HERO_POOL, { genreId, studioId })
       .then((result) => {
-        if (!cancel) setCollectionDeck(collectionHeroDeck(result.Items || [], lastCollection.current))
+        if (!cancel) setCollectionDeck(collectionHeroDeck(result.Items || [], lastCollection.current, FEATURED_LIMIT))
       })
       .catch(() => {
         // A server that will not answer the random question is not a page without a hero: the
         // collections the grid already holds are shuffled here instead, once for this visit.
-        if (!cancel) setCollectionDeck(collectionHeroDeck(heldItems.current, lastCollection.current))
+        if (!cancel) setCollectionDeck(collectionHeroDeck(heldItems.current, lastCollection.current, FEATURED_LIMIT))
       })
     return () => {
       cancel = true
@@ -623,118 +631,48 @@ export function LibraryPage() {
   const heroPool = useMemo(() => {
     if (!movies) return []
     if (movieDeck?.length) return movieDeck
-    if (movieDeck) return movieHeroDeck(items)
+    if (movieDeck) return movieHeroDeck(items, FEATURED_LIMIT)
     return []
   }, [items, movieDeck, movies])
-  const heroAt = heroPool.findIndex((entry) => entry.Id === heroId)
-  const heroSpot = heroAt >= 0 ? heroAt : 0
-  const heroItem = heroPool[heroSpot] || null
-  const heroNext = heroPool.length ? heroPool[(heroSpot + 1) % heroPool.length] : null
-  const cardMovie = hovered?.Type === "Movie" ? hovered : null
-  const featured = cardMovie || heroItem
-  const heroEngaged = heroHold || trailerHold
-  // The hero stands still while the viewer is using it and starts again after the shared quiet
-  // window, so a focus ring parked on the hero's own Play control - which is where a library's page
-  // opens - cannot stop it for the evening.
-  const heroRested = useHeroQuiet(heroEngaged)
+  // The film the carousel is showing: the deck's own first title until the viewer moves it. The
+  // stage, the band and the copy all read this one item, so the page cannot show one film's copy
+  // over another film's artwork. The deck itself is still the library's own shuffled sample - the
+  // carousel only decides which of those films is on screen.
+  const [movieSlide, setMovieSlide] = useState<Item | null>(null)
+  const heroItem = movieSlide && heroPool.some((entry) => entry.Id === movieSlide.Id) ? movieSlide : heroPool[0] || null
   const firstMovie = movies && letter && settled ? items[0] || null : null
   if (movies && firstMovie) shownMovie.current = firstMovie
-  else if (movies && !letter && settled && featured) shownMovie.current = featured
-  const movieMiss = Boolean(movies && letter && settled && items.length === 0)
-  const movieHero = !movies ? null : movieMiss ? null : letter || !settled ? shownMovie.current : featured
+  else if (movies && !letter && settled && heroItem) shownMovie.current = heroItem
 
-  // A rebuilt deck that no longer holds the movie on screen starts from its first
-  // slide instead of keeping a title the library has stopped offering.
-  useEffect(() => {
-    if (!movies || letter || !settled || heroPool.length === 0) return
-    if (heroPool.some((entry) => entry.Id === heroId)) return
-    setHeroId(heroPool[0].Id)
-  }, [heroId, heroPool, letter, movies, settled])
-
-  // The hero stands still on the title a viewer is on, while a poster holds focus,
-  // in a hidden app and under `prefers-reduced-motion`.
-  const heroMoves = useArtMotion()
-  const heroCycling = Boolean(movies && !letter && settled && heroPool.length > 1 && !cardMovie && heroMoves && heroRested)
-
-  // Keep the next movie's backdrop - or the poster it falls back to - decoded while
-  // this hero is on screen, so a rotation never starts against artwork still loading.
-  useEffect(() => {
-    if (heroPool.length < 2 || !heroNext) return
-    warmImage(movieHeroArt(heroNext))
-    if (prefs.preferLogos) warmImage(logoSrc(heroNext))
-  }, [heroNext, heroPool, prefs.preferLogos])
-
-  // Rotation: hold the movie on screen until the incoming artwork has decoded, then
-  // step to the next slide of the shuffled deck, so the copy, the metadata and the
-  // backdrop always change together. Artwork that never loads is skipped rather
-  // than frozen on. Every timer and pending decode is dropped on unmount.
-  useEffect(() => {
-    if (!heroCycling || !heroNext) return
-    const url = movieHeroArt(heroNext)
-    let cancelled = false
-    const timer = window.setTimeout(() => {
-      if (!url) {
-        setHeroId(heroNext.Id)
-        return
-      }
-      void loadImage(url).then(() => {
-        if (!cancelled) setHeroId(heroNext.Id)
-      })
-    }, MOVIE_HERO_DWELL)
-    return () => {
-      cancelled = true
-      window.clearTimeout(timer)
-    }
-    // Keyed on which slide is coming rather than on the object, so a page that rebuilds an equal
-    // deck cannot restart the beat.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [heroCycling, heroNext?.Id])
-
-  const addedMode = Boolean(shows && sort === "EpisodeAdded")
-  // A TV library's hero turns through the series the server reports as most recently added, and
-  // then the rest of the library, at the same beat and with the same crossfade as every other
-  // hero. It is not a rotating sample: what is new comes first, and a library with nothing new
-  // still has a hero rather than an empty one.
-  const showPool = useMemo(
+  // A TV library's hero is five distinct shows, the ones whose newest episode landed most recently
+  // first. A show's recency is when its episodes were added - that is what `orderedShows` is ranked
+  // by, the series' own `DateLastMediaAdded` - and the rest of the library follows it, so a library with
+  // nothing new still has a hero rather than an empty one. A show appears once however many of its
+  // episodes came in together, and the hero never features an episode or an episode's artwork: it is
+  // the series, with the series' own poster and backdrop, in every sort of the grid below.
+  const showDeck = useMemo(
     () =>
-      shows && !addedMode
-        ? showHeroDeck(
-            recent.map((entry) => entry.series).filter((entry): entry is Item => Boolean(entry)),
-            items,
-          )
+      shows
+        ? showHeroDeck(orderedShows, items, FEATURED_LIMIT)
         : [],
-    [addedMode, items, recent, shows],
+    [items, orderedShows, shows],
   )
-  // The same library sorted by recently added episodes features those episodes instead: a deck of
-  // the newest of them, which is what the grid is showing in this order, deduplicated by id.
-  const addedPool = useMemo(
-    () => (addedMode && !letter && settled ? deckFrom(items, HERO_DECK_LIMIT) : []),
-    [addedMode, items, letter, settled],
-  )
-  const rotatingShow = useHeroRotation(showPool, heroEngaged)
-  const rotatingAdded = useHeroRotation(addedPool, heroEngaged)
-  // The episode the featured series was added with: its number and name, and the episode the Play
-  // button should start. A series that came from the library rather than the recent list has no
-  // such episode, and the hero simply offers the series itself.
-  const showEntry = shows && !addedMode && rotatingShow ? recent.find((entry) => entry.seriesId === rotatingShow.Id) || null : null
-  const showSeries = showEntry?.series || null
-  const showPlay = showEntry ? heroPlayTarget(showEntry.episode, upcoming) : null
-  const showDetail = showEntry ? [episodeCode(showEntry.episode), showEntry.episode.Name].filter(Boolean).join(" · ") : ""
+  const [showSlide, setShowSlide] = useState<Item | null>(null)
+  const showHeroItem =
+    shows && !letter && settled
+      ? showSlide && showDeck.some((entry) => entry.Id === showSlide.Id)
+        ? showSlide
+        : showDeck[0] || null
+      : null
   const firstShow = shows && letter && settled ? items[0] || null : null
   if (shows && firstShow) shownShow.current = firstShow
-  else if (shows && !letter && settled && (rotatingShow || addedMode)) shownShow.current = rotatingShow || items[0] || shownShow.current
-  const showMiss = Boolean(shows && letter && settled && items.length === 0)
-  const addedHero = addedMode && !letter && settled ? rotatingAdded : null
-  const showHeroItem = !shows ? null : showMiss ? null : addedHero ? addedHero : letter || !settled ? shownShow.current : rotatingShow
-  const showRotating = Boolean(shows && !letter && settled && (addedHero || showPlay))
-  const addedPlay = addedHero ? addedInfo[addedHero.Id] : null
-  const heroDetail = (showHeroItem && addedInfo[showHeroItem.Id]?.note) || (!letter && showDetail ? showDetail : undefined)
+  else if (shows && !letter && settled && showHeroItem) shownShow.current = showHeroItem
 
   useEffect(() => {
-    const holding = Boolean((shows && !letter && (showSeries || addedHero)) || ((movies || shows) && letter))
+    const holding = Boolean((shows && !letter && showHeroItem) || (movies && !letter && heroItem) || ((movies || shows) && letter))
     holdPin(holding)
     return () => holdPin(false)
-  }, [addedHero, holdPin, letter, movies, showSeries, shows])
+  }, [heroItem, holdPin, letter, movies, showHeroItem, shows])
 
   /* A Collections page turns through the collections themselves, and it draws them from the
      library at large rather than from the grid: the grid is sorted the way the viewer asked, so
@@ -744,13 +682,21 @@ export function LibraryPage() {
      fallback for a server that will not answer, and neither the grid's order nor its paging is
      touched. `lastCollection` is what the hero was showing when the viewer last left, so coming
      back does not open on the same collection twice in a row. */
-  const collectionPool = useMemo(() => (collections ? collectionDeck || [] : []), [collectionDeck, collections])
-  const rotatingCollection = useHeroRotation(collectionPool, heroEngaged)
-  if (collections && rotatingCollection) lastCollection.current = rotatingCollection.Id
+  const collectionPool = useMemo(
+    () => (collections ? (collectionDeck || []).slice(0, FEATURED_LIMIT) : []),
+    [collectionDeck, collections],
+  )
+  // The collection on screen: the deck's own first collection until the viewer moves the carousel.
+  const [collectionSlide, setCollectionSlide] = useState<Item | null>(null)
+  const collectionHeroItem =
+    collectionSlide && collectionPool.some((entry) => entry.Id === collectionSlide.Id)
+      ? collectionSlide
+      : collectionPool[0] || null
+  if (collections && collectionHeroItem) lastCollection.current = collectionHeroItem.Id
   const addedCollections = useMemo(() => (collections ? recentlyAddedCollections(items) : []), [collections, items])
   const collectionArt = useCollectionBackdrop(
     userId,
-    Boolean(collections && settled && !rotatingCollection),
+    Boolean(collections && settled && !collectionHeroItem),
     collections && settled ? items.filter((item) => item.Type === "BoxSet").slice(0, PAGE) : [],
   )
   /* The artwork the stage paints is the title on screen and nothing else. The library's own image is
@@ -768,18 +714,22 @@ export function LibraryPage() {
       ? letter
         ? shownShow.current
         : !settled
-          ? shownShow.current || showSeries || spotlight
-          : addedHero || showSeries || spotlight
-      : rotatingCollection || collectionArt || spotlight
-  // Every hero in the app - Home's, a library's, a collection's, a favorite's - is the one shared
-  // `Hero` with the one look: a single controlled backdrop crossfade per turn.
-  useHeroStage(Boolean(movies || shows || collections))
+          ? shownShow.current || showHeroItem || spotlight
+          : showHeroItem || spotlight
+      : collectionHeroItem || collectionArt || spotlight
+  // The title the page features: the same item whose artwork the stage paints, so the copy, the
+  // facts, the actions and the picture behind them are always one title. A live library features
+  // no title - its channels are the page - and a letter hides the hero while it narrows the grid.
+  const live = library?.CollectionType === "livetv"
+  const heroTitle = !live && !letter ? (movies ? heroItem : shows ? showHeroItem : collections ? collectionHeroItem : null) : null
+  // Every cinematic page - Home, TV Shows, Movies, Collections, Favorites - is the one shared
+  // carousel over the one stage look: a single controlled backdrop crossfade per turn.
+  useCinemaStage(Boolean(movies || shows || collections))
   // A hero title without a backdrop of its own borrows the stage's poster fallback, exactly as an
   // A-Z selection already does - its own poster, never another title's picture.
   const heroPosterArt = Boolean((movies || shows || collections) && !letter && pinned && !ownBackdropSrc(pinned))
-  usePinnedArt(pinned, Boolean(letter && (movies || shows)) || heroPosterArt, Boolean(collectionArt && !rotatingCollection))
+  usePinnedArt(pinned, Boolean(letter && (movies || shows)) || heroPosterArt, Boolean(collectionArt && !collectionHeroItem))
 
-  const live = library?.CollectionType === "livetv"
   const hasMore = settled && status !== "error" && status !== "loading" && (addedMore || items.length < total) && !live
 
   useEffect(() => {
@@ -817,60 +767,43 @@ export function LibraryPage() {
   // What the library was narrowed to, as the page that opened it named it. A genre that arrived
   // without a name is named from the list the toolbar already drew, and one that is in neither is
   // left unnamed rather than guessed at.
-  const narrowedTo = [genreName || genres.find((genre) => genre.Id === genreId)?.Name || "", studioName].filter(Boolean)
+  // What narrowed the list, in the words of the control that did it: the kind of title first,
+  // then the genre or studio the page was opened on. A viewer reading "nothing matches" can then
+  // see which of the toolbar's settings emptied the page.
+  const filterName = filter ? LIBRARY_FILTERS.find((option) => option.id === filter)?.label || "" : ""
+  const narrowedTo = [filterName, genreName || genres.find((genre) => genre.Id === genreId)?.Name || "", studioName].filter(Boolean)
   // A letter is only worth stating once the list it narrowed has been read: until then the count
   // beside it would be the count from before the letter was applied.
   const countLine = resultsLine({ letter, filters: narrowedTo, count: letter && !(settled && total) ? "" : count })
   const viewOn = prefs.libraryStyle !== "poster" || prefs.posterSize !== "medium"
   const sortOn = sort !== "SortName" || order !== "Ascending"
   const filterOn = Boolean(filter || genreId || studioId)
+  // Anything narrowing the list, however it was narrowed: the line that says nothing matched and
+  // the way out of it are offered for all of these together.
+  const narrowed = Boolean(filter || genreId || studioId || letter)
+
+  // A library opens on a featured title, the way Home and Favorites do, and the page's own name,
+  // count and tools follow it above the grid. The band's shade is left to the pages that have no
+  // title to feature - a live library, and a library narrowed to a letter - so it never paints a
+  // second crop of the same artwork over the hero's.
+  const bandArt = pinned ? ownBackdropSrc(pinned) : null
 
   return (
-    <div className="library-page">
+    <div
+      className={!heroTitle && bandArt ? "library-page has-band" : "library-page"}
+    >
       <div className="library-body">
-      {movies && movieHero && (
+      {heroTitle && (
         <div className="library-hero">
-          <Hero
-            item={movieHero}
-            focused={Boolean(cardMovie)}
-            onHold={setHeroHold}
-            onTrailer={setTrailerHold}
-          />
-        </div>
-      )}
-      {shows && showHeroItem && (
-        <div className="library-hero">
-          <Hero
-            item={showHeroItem}
-            detail={heroDetail}
-            playHref={
-              addedPlay
-                ? `/play/${addedPlay.episodeId}?resume=${addedPlay.resume ? 1 : 0}`
-                : showRotating && showPlay
-                  ? `/play/${showPlay.item.Id}?resume=${showPlay.resume ? 1 : 0}`
-                  : undefined
-            }
-            playLabel={
-              addedPlay ? (addedPlay.resume ? "Resume" : "Play") : showRotating && showPlay ? (showPlay.resume ? "Resume" : "Play") : undefined
-            }
-            onHold={setHeroHold}
-            onTrailer={setTrailerHold}
-          />
-        </div>
-      )}
-      {/* A collection is featured the way a title is: its own artwork, its name, how many titles it
-          holds, and one action that opens it. */}
-      {collections && rotatingCollection && (
-        <div className="library-hero">
-          <Hero
-            item={rotatingCollection}
-            eyebrow="Collection"
-            detail={collectionSizeLabel(rotatingCollection.ChildCount)}
-            playHref={`/item/${rotatingCollection.Id}`}
-            playLabel="View collection"
-            onHold={setHeroHold}
-            onTrailer={setTrailerHold}
-          />
+          {movies && heroPool.length > 0 && (
+            <HeroCarousel items={heroPool} variant="cinema" onActive={setMovieSlide} onTrailer={setTrailerHold} label="Featured films" />
+          )}
+          {shows && showDeck.length > 0 && (
+            <HeroCarousel items={showDeck} variant="cinema" onActive={setShowSlide} onTrailer={setTrailerHold} label="Featured shows" />
+          )}
+          {collections && collectionPool.length > 0 && (
+            <HeroCarousel items={collectionPool} variant="cinema" onActive={setCollectionSlide} onTrailer={setTrailerHold} label="Featured collections" />
+          )}
         </div>
       )}
       <header className="page-head library-head">
@@ -945,6 +878,11 @@ export function LibraryPage() {
               {studioId && (
                 <button type="button" aria-pressed={true} onClick={clearStudio}>
                   {studioName || "Studio"} · Clear
+                </button>
+              )}
+              {filterOn && (
+                <button type="button" onClick={() => clearFilters()}>
+                  Clear filters
                 </button>
               )}
               {genres.length > 0 && <p className="tool-label">Genre</p>}
@@ -1030,7 +968,14 @@ export function LibraryPage() {
       )}
       {items.length === 0 ? (
         <div className="problem">
-          <p>{emptyResultsLine({ library: library?.Name || "", filters: narrowedTo, narrowed: Boolean(filter || genreId || studioId || letter) })}</p>
+          <p>{emptyResultsLine({ library: library?.Name || "", filters: narrowedTo, narrowed: narrowed })}</p>
+          {/* A filter that found nothing says so and then offers the way out, so the viewer does
+              not have to work out which of the toolbar's settings emptied the page. */}
+          {narrowed && (
+            <button className="btn btn-quiet" type="button" onClick={() => clearFilters(true)}>
+              Clear filters
+            </button>
+          )}
         </div>
       ) : (
         <>
@@ -1189,6 +1134,7 @@ function ToolMenu({
         onClick={onToggle}
       >
         {icon}
+        <span className="tool-caption" aria-hidden="true">{label}</span>
       </button>
       {open &&
         createPortal(

@@ -1,3 +1,4 @@
+import { formatMetaDate } from "./meta"
 import type { Item, Person } from "./types"
 
 /**
@@ -94,6 +95,113 @@ export function distinctById(items: Item[]): Item[] {
  * it again in the client would make the same page read differently from visit to visit. An item
  * that is neither a film nor a series is not part of a filmography and is not drawn.
  */
+/**
+ * A person as the provider files them, and as the server serves them.
+ *
+ * The credits here are the provider's own record of a career. They are not the library: nothing in
+ * this shape means "you can watch this", and only the ids beside them can say whether a title the
+ * viewer owns is the same work.
+ */
+export interface PersonCredit {
+  kind: "movie" | "tv"
+  tmdbId: string
+  title: string
+  year?: number
+  /** The part they played, or what they did, when the provider states it. */
+  role?: string
+  poster?: string
+  popularity: number
+}
+
+export interface PersonProfile {
+  id: string
+  name: string
+  biography?: string
+  birthday?: string
+  deathday?: string
+  placeOfBirth?: string
+  /** Acting, Directing, Writing: the provider's own wording. */
+  department?: string
+  profile?: string
+  credits: PersonCredit[]
+  knownFor: PersonCredit[]
+}
+
+/**
+ * One of this person's titles that the library actually holds.
+ *
+ * The server builds these by matching the person's credits against the matches it remembers for
+ * its own items, so an entry here is the same work by the provider's id - never by a name that
+ * happens to look alike - and the item is the library's own record of it.
+ */
+export interface PersonLibraryEntry {
+  item: Item
+  role: string
+  kind: "movie" | "tv"
+  tmdbId: string
+}
+
+/** What the provider calls a work, in the words a row's caption uses. */
+export function creditKind(credit: Pick<PersonCredit, "kind">) {
+  return credit.kind === "tv" ? "TV" : "Film"
+}
+
+/**
+ * The key a credit and a library entry share, so a known-for card can open the copy the viewer
+ * owns. Both sides come from the provider's own kind and id; a title is never matched by name.
+ */
+export function creditKey(credit: Pick<PersonCredit, "kind" | "tmdbId">) {
+  return `${credit.kind}:${credit.tmdbId}`
+}
+
+/** The library's own copies, keyed the way a credit is. */
+export function localByCredit(library: PersonLibraryEntry[]) {
+  const map = new Map<string, PersonLibraryEntry>()
+  for (const entry of library) map.set(`${entry.kind}:${entry.tmdbId}`, entry)
+  return map
+}
+
+/**
+ * A provider date as it is written, or just its year when that is all the provider states - a
+ * birth year is still a fact, and dropping it would say less than the provider did.
+ */
+function dayOrYear(value?: string) {
+  const date = formatMetaDate(value)
+  if (date) return date
+  return /^\d{4}$/.test((value || "").trim()) ? value!.trim() : ""
+}
+
+/** Parse a provider date (`1999-03-31`) without letting a bad value become "today". */
+function parseDate(value?: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value || "")
+  if (!match) return null
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+/**
+ * A person's life as one line: when they were born, whether they have died, and their age - the
+ * age at their death when the provider states one, and their age now otherwise. A birthday the
+ * provider gives only as a year still reads as a birth year rather than as nothing.
+ */
+export function personLifespan(birthday?: string, deathday?: string) {
+  const born = dayOrYear(birthday)
+  const died = dayOrYear(deathday)
+  if (!born) return died ? `Died ${died}` : ""
+  const birth = parseDate(birthday)
+  const death = parseDate(deathday)
+  const end = death || new Date()
+  const facts = [`Born ${born}`]
+  if (died) facts.push(`Died ${died}`)
+  if (birth) {
+    let age = end.getFullYear() - birth.getFullYear()
+    const before = end.getMonth() < birth.getMonth() || (end.getMonth() === birth.getMonth() && end.getDate() < birth.getDate())
+    if (before) age -= 1
+    if (age >= 0) facts.push(`Age ${age}`)
+  }
+  return facts.join("  ·  ")
+}
+
 export function filmographyRows(items: Item[]): { title: string; items: Item[] }[] {
   const unique = distinctById(items)
   const movies = unique.filter((item) => item.Type === "Movie")

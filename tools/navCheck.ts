@@ -22,6 +22,7 @@ import {
   noteRoute,
   noteBackKeydown,
   openAtTop as openAtTopScreen,
+  ownArrows,
   ownBack,
   placeFocus as placeFocusOn,
   resetFocusState,
@@ -2318,6 +2319,243 @@ function settingsCards(main: El) {
 }
 
 /**
+ * The redesigned Home & layout page as the remote meets it: a tab bar over the sections, the
+ * settings rows under it, and the compact rows - one Home row or one top-bar destination - each a
+ * single line of a shape, a size, the move buttons and a switch.
+ *
+ * What is checked is the page's shape rather than its markup. Up and Down move a line at a time and
+ * keep the column, Left and Right walk the controls drawn on the line without leaving it, and Up
+ * from the page arrives on the tab that is in force rather than on the tab nearest the control the
+ * viewer left. The switch at the end of the line is the one that used to take the sideways press for
+ * itself: it turned its own row off instead of handing the remote back.
+ */
+function testCompactLayoutWalk() {
+  clearSeats()
+  resetFocusState()
+  const main = shell().main
+
+  /** A control's own name, so a failure says which control the remote actually landed on. */
+  const named = (node: El | null) => (node ? node.getAttribute("data-name") || label(node) : "nothing")
+
+  const head = new El("header", "settings-head")
+  head.place(40, 100, 1280, 50)
+  const back = new El("button", "settings-back").attr("data-name", "back")
+  back.text = "Settings"
+  back.place(50, 100, 120, 44)
+  head.add(back)
+  main.add(head)
+
+  const tabBar = new El("nav", "settings-tabs").attr("role", "tablist")
+  tabBar.place(110, 100, 900, 44)
+  const addTab = (name: string, text: string, left: number, width: number, selected = false) => {
+    const button = new El("button", "settings-tab").attr("data-name", name).attr("role", "tab")
+    button.text = text
+    button.attr("aria-selected", selected ? "true" : "false")
+    button.place(114, left, width, 40)
+    tabBar.add(button)
+    return button
+  }
+  const homeTab = addTab("tab:home", "Home Experience", 100, 180)
+  const lookTab = addTab("tab:appearance", "Appearance", 300, 150, true)
+  const navTab = addTab("tab:navigation", "Navigation", 470, 150)
+  main.add(tabBar)
+
+  // The first setting's control sits at the right of the page, so the tab nearest it is the last
+  // one: a page whose Up answered by column would open on Navigation instead of the section the
+  // viewer is reading.
+  const featured = new El("div", "settings-row").attr("data-name", "featured-row")
+  featured.place(170, 100, 1200, 70)
+  const featuredFace = new El("label", "switch")
+  const featuredSwitch = new El("input", "").attr("type", "checkbox").attr("data-name", "featured")
+  featuredSwitch.place(190, 690, 44, 30)
+  featuredFace.add(featuredSwitch)
+  featured.add(featuredFace)
+  main.add(featured)
+
+  const hero = new El("div", "settings-row").attr("data-name", "hero-row")
+  hero.place(250, 100, 1200, 70)
+  const beats = [10, 15, 20, 30].map((seconds, index) => {
+    const button = new El("button", "btn tiny").attr("data-name", `beat:${seconds}`)
+    button.text = `${seconds} s`
+    button.place(264, 600 + index * 90, 80, 44)
+    hero.add(button)
+    return button
+  })
+  main.add(hero)
+
+  // The row directly over the compact list, with its two options on the right of the page as Home
+  // opening draws them: Down from here has a column to keep, and the first control it could land
+  // on is the wrong answer.
+  const opening = new El("div", "settings-row").attr("data-name", "opening-row")
+  opening.place(310, 100, 1200, 70)
+  const cinema = new El("button", "btn tiny").attr("data-name", "opening:cinema")
+  cinema.text = "Cinema"
+  cinema.place(324, 1100, 90, 44)
+  const compact = new El("button", "btn tiny").attr("data-name", "opening:compact")
+  compact.text = "Compact"
+  compact.place(324, 1200, 100, 44)
+  opening.add(cinema, compact)
+  main.add(opening)
+
+  /**
+   * One compact row as "Size each row" draws it: shape, size, the move buttons and the switch are
+   * eight controls on one line. They are placed one by one so a check can speak about a column.
+   */
+  function compactRow(id: string, top: number) {
+    const row = new El("div", "row-item").attr("data-name", `row:${id}`)
+    row.place(top, 100, 1200, 50)
+    const control = (name: string, text: string, left: number, width: number) => {
+      const button = new El("button", "btn tiny").attr("data-name", `${id}:${name}`)
+      button.text = text
+      button.place(top + 4, left, width, 44)
+      row.add(button)
+      return button
+    }
+    const poster = control("poster", "Poster", 600, 80)
+    const landscape = control("landscape", "Landscape", 690, 100)
+    const small = control("small", "Small", 800, 80)
+    const medium = control("medium", "Medium", 890, 80)
+    const large = control("large", "Large", 980, 80)
+    const up = control("up", "↑", 1070, 44)
+    const down = control("down", "↓", 1130, 44)
+    const face = new El("label", "switch")
+    const toggle = new El("input", "").attr("type", "checkbox").attr("data-name", `${id}:switch`)
+    toggle.place(top + 10, 1180, 44, 30)
+    face.add(toggle)
+    row.add(face)
+    main.add(row)
+    return { row, face, poster, toggle, controls: [poster, landscape, small, medium, large, up, down, toggle] }
+  }
+  const episodes = compactRow("episodes", 380)
+  const movies = compactRow("movies", 440)
+  const nextUp = compactRow("next", 500)
+
+  const actions = new El("div", "actions")
+  actions.place(570, 100, 400, 70)
+  const sizes = new El("button", "btn tiny").attr("data-name", "size-each-row")
+  sizes.text = "Size each row"
+  sizes.place(584, 100, 160, 44)
+  actions.add(sizes)
+  main.add(actions)
+
+  // ------------------------------------------------------------------ the tab bar
+  // The section in force is the second tab and the control left is beside the last one, so a page
+  // whose Up answered by column would open Navigation and one that answered by ordinal would open
+  // Home Experience. Neither is the section the viewer is reading.
+  placeFocus(featuredSwitch)
+  moveFocus("ArrowUp")
+  check(
+    "Up from the page lands on the tab that is in force, not the one nearest the control left",
+    active === lookTab,
+    named(active),
+  )
+  moveFocus("ArrowRight")
+  check("Left and Right walk the tabs beside it", active === navTab, named(active))
+  moveFocus("ArrowRight")
+  check("where the last tab spends the press rather than wrapping to the first", active === navTab, named(active))
+  moveFocus("ArrowLeft")
+  check("and Left comes back along the same row", active === lookTab, named(active))
+  moveFocus("ArrowLeft")
+  check("to the first section", active === homeTab, named(active))
+  moveFocus("ArrowLeft")
+  check("and the first tab spends the press too", active === homeTab, named(active))
+
+  // ------------------------------------------------------- settings rows and compact rows
+  moveFocus("ArrowDown")
+  check("Down from the tab bar enters the page's first setting", active === featuredSwitch, named(active))
+  moveFocus("ArrowDown")
+  check("and the next Down reaches the row under it, at the column it was left in", active === beats[1], named(active))
+  moveFocus("ArrowDown")
+  check("and the row under that is the one over the compact list", opening.contains(active), named(active))
+
+  placeFocus(compact)
+  moveFocus("ArrowDown")
+  check(
+    "a compact row is entered at the column the viewer came from, not at its first control",
+    active === episodes.toggle,
+    named(active),
+  )
+
+  placeFocus(episodes.poster)
+  moveFocus("ArrowDown")
+  check("a compact row keeps the column it was left in", active === movies.poster, named(active))
+  moveFocus("ArrowDown")
+  check("and the next Down is the row after it", active === nextUp.poster, named(active))
+  moveFocus("ArrowDown")
+  check("down off the last row is the button beneath the list", active === sizes, named(active))
+  moveFocus("ArrowUp")
+  check("and Up returns to the row it left", nextUp.row.contains(active), named(active))
+  moveFocus("ArrowUp")
+  moveFocus("ArrowUp")
+  check("Up walks the compact rows back the same way", active === episodes.poster, named(active))
+  moveFocus("ArrowUp")
+  check("and out of the list to the settings row above it", opening.contains(active), named(active))
+
+  // ------------------------------------------------------------- one line, end to end
+  placeFocus(episodes.poster)
+  const rightWalk: string[] = []
+  for (let step = 1; step < episodes.controls.length; step += 1) {
+    moveFocus("ArrowRight")
+    rightWalk.push(`${named(active)}${active === episodes.controls[step] ? "" : " !"}`)
+  }
+  check(
+    "Left and Right walk a compact row's eight controls in the order they are drawn",
+    rightWalk.every((entry) => !entry.endsWith("!")),
+    rightWalk.join(" → "),
+  )
+  const leftWalk: string[] = []
+  for (let step = episodes.controls.length - 2; step >= 0; step -= 1) {
+    moveFocus("ArrowLeft")
+    leftWalk.push(`${named(active)}${active === episodes.controls[step] ? "" : " !"}`)
+  }
+  check(
+    "and Left walks them all the way back to the shape it started on",
+    leftWalk.every((entry) => !entry.endsWith("!")),
+    leftWalk.join(" → "),
+  )
+  moveFocus("ArrowLeft")
+  check("the first control of a line spends the press where the viewer is", active === episodes.poster, named(active))
+
+  // A switch registers its own Left/Right - Left is off, Right is on. On a compact row that would
+  // take the press away from the line: the viewer could walk right onto it and never walk back.
+  let rowToggles = 0
+  const releaseRow = ownArrows(episodes.face, () => {
+    rowToggles += 1
+    return true
+  })
+  placeFocus(episodes.toggle)
+  moveFocus("ArrowLeft")
+  check(
+    "a switch on a compact row hands Left to the walk instead of turning its own row off",
+    active === episodes.controls[6] && rowToggles === 0,
+    `${named(active)}, ${rowToggles} toggle(s)`,
+  )
+  moveFocus("ArrowRight")
+  moveFocus("ArrowRight")
+  check(
+    "and at the end of the line the press is spent there rather than leaving the row",
+    active === episodes.toggle && rowToggles === 0,
+    `${named(active)}, ${rowToggles} toggle(s)`,
+  )
+  releaseRow()
+
+  // A switch alone on its settings row keeps the shortcut: there is nothing beside it to walk to.
+  let lone = 0
+  const releaseLone = ownArrows(featuredFace, () => {
+    lone += 1
+    return true
+  })
+  placeFocus(featuredSwitch)
+  moveFocus("ArrowRight")
+  check(
+    "while a switch alone on its row still answers Left and Right itself",
+    active === featuredSwitch && lone === 1,
+    `${named(active)}, ${lone} toggle(s)`,
+  )
+  releaseLone()
+}
+
+/**
  * Back from a section returns to the Settings list with the remote on the category that opened
  * it. The old handler was `navigate(-1)`, which left Settings entirely for a section opened from a
  * deep link or after a reload; the section now owns the press and names its parent route.
@@ -3151,28 +3389,32 @@ function testFocusDeclarations() {
     "RemoteNav.tsx",
   )
 
-  // A rating's star is one colour on every screen that draws a rating: the app's own gold, taken
-  // from the one token. The glyph is wrapped by `MetaText`, so the text colour around it cannot
-  // reach it - a card's subtitle, a hero's facts line and a title's own page all draw it the same
-  // way - and nothing else is tinted with that gold: a favorite heart, a button's state and a focus
-  // ring keep the colours they had. There is no outlined star to keep distinct: the app draws one
-  // filled star beside the rating, and the rating's own value is the text beside it.
+  // A rating's star is one colour on every screen that draws a rating: MIRU's approved orange,
+  // taken from the one token. The glyph is wrapped by `MetaText`, so the text colour around it
+  // cannot reach it - a card's subtitle, a hero's facts line and a title's own page all draw it
+  // the same way - and nothing else is tinted with that orange: a favorite heart, a button's state
+  // and a focus ring keep the colours they had. There is no outlined star to keep distinct: the app
+  // draws one filled star beside the rating, and the rating's own value is the text beside it.
   const meta = readFileSync("src/components/Meta.tsx", "utf8")
   const cards = readFileSync("src/components/Cards.tsx", "utf8")
-  const hero = readFileSync("src/components/Hero.tsx", "utf8")
+  const hero = readFileSync("src/components/HeroCopy.tsx", "utf8")
   const itemPage = readFileSync("src/pages/Item.tsx", "utf8")
-  check("the star is drawn from one token, and that token is gold", css.includes("--star: #ffd54a;"), "styles.css")
+  check("the star is drawn from one token, and that token is MIRU orange", css.includes("--star: var(--brand-orange);"), "styles.css")
   check("and the star's class is that token and nothing else", /\.star\s*\{\s*color:\s*var\(--star\);\s*\}/.test(css), "styles.css")
   check(
     "nothing but a star is drawn in the star colour",
     (css.match(/var\(--star\)/g) || []).length === 1,
     `${(css.match(/var\(--star\)/g) || []).length} uses`,
   )
+  /* A title's head draws `HeroFacts`, which passes each chosen fact through `MetaText`; the focused
+     episode in a season's banner still draws the shared `MetaLine`. Both go through the one star
+     renderer, which is what this asks. */
   check(
     "every rating goes through the one star renderer",
     cards.includes("MetaText text={subtitle}") &&
       hero.includes("<MetaLine item={item}") &&
-      (itemPage.match(/<MetaLine item=\{/g) || []).length >= 2 &&
+      (itemPage.match(/<HeroFacts item=\{/g) || []).length >= 2 &&
+      itemPage.includes("<MetaText text={entry.text} />") &&
       itemPage.includes("MetaText text={facts}") &&
       meta.includes("export function MetaLine(") &&
       meta.includes("<MetaText text={text} />"),
@@ -3726,6 +3968,7 @@ testLibraryToolbarShapes()
 testFavoritesWalk()
 testPlayerPopup()
 testSettingsNavigation()
+testCompactLayoutWalk()
 testSettingsBack()
 testEpisodeRowScroll()
 testEpisodeRowPlays()

@@ -3,7 +3,7 @@ import Hls from "hls.js"
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react"
 import { useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { Loading } from "../components/Status"
-import { AudioIcon, CaptionsIcon, ChaptersIcon, ForwardIcon, FullscreenIcon, PauseIcon, PlayIcon, RewindIcon, VolumeIcon } from "../components/Icons"
+import { AudioIcon, CaptionsIcon, ChaptersIcon, ChevronIcon, ForwardIcon, FullscreenIcon, PauseIcon, PlayIcon, RewindIcon, VolumeIcon } from "../components/Icons"
 import * as api from "../lib/api"
 import type { PlaybackPlan } from "../lib/api"
 import { episodeCode, formatClock, secondsToTicks, ticksToSeconds } from "../lib/format"
@@ -293,7 +293,16 @@ export function PlayerPage() {
       const failureHint = liveChannel
         ? "Playback failed. The server could not open this channel — check Live TV and ffmpeg on the server."
         : "Playback failed. The server could not play this file."
-      setError(message ? `Playback failed: ${message}` : failureHint)
+      const mediaError = video.error
+      const mediaReason = mediaError
+        ? ({
+            1: "Playback was interrupted.",
+            2: "The stream could not be loaded from the server.",
+            3: "The browser could not decode this video or audio track.",
+            4: "The stream format is not supported by this player.",
+          } as Record<number, string>)[mediaError.code]
+        : ""
+      setError(message ? `Playback failed: ${message}` : [failureHint, mediaReason].filter(Boolean).join(" "))
       setLoading(false)
     }
 
@@ -431,7 +440,10 @@ export function PlayerPage() {
             )
             return
           }
-          setError("The transcoded stream stopped. Try playback again.")
+          const responseCode = data.response?.code || 0
+          const serverMessage = responseCode >= 400 ? data.response?.text?.trim() : ""
+          const reason = serverMessage || data.details
+          setError(reason ? `The transcoded stream failed: ${reason}` : "The transcoded stream stopped. Try playback again.")
           setLoading(false)
         })
         hls.on(Hls.Events.FRAG_BUFFERED, () => {
@@ -762,9 +774,15 @@ export function PlayerPage() {
     wake()
     setEnded(false)
     const next = Math.max(0, seconds)
+    // A transcoded stream is opened at the point playback resumes from, so the element's own
+    // timeline begins there rather than at zero: a position in the title's seconds has to be read
+    // against that offset before it is handed to the player. Without it, a seek in a resumed
+    // stream landed the offset too far along, and the position reported afterwards was wrong for
+    // the same reason - a title picked up at 40:00 moved almost 40 minutes further per press of
+    // Forward. The native plugin's seek is told the same thing, which it was already.
+    const base = plan?.mode === "hls" ? ticksToSeconds(plan.offsetTicks) : 0
     if (nativeEngine()) {
       if (!canSeek()) return false
-      const base = plan?.mode === "hls" ? ticksToSeconds(plan.offsetTicks) : 0
       positionRef.current = next
       setPosition(next)
       ignoreNativeFailure(nativePlayer.seek({ seconds: Math.max(0, next - base) }))
@@ -772,8 +790,9 @@ export function PlayerPage() {
     }
     if (!video) return false
     if (Number.isFinite(video.duration) && video.duration > 0) {
-      video.currentTime = Math.min(next, video.duration)
-      setPosition(video.currentTime)
+      const local = Math.max(0, Math.min(next - base, video.duration))
+      video.currentTime = local
+      setPosition(base + local)
       return true
     }
     const ticks = secondsToTicks(next)
@@ -1145,9 +1164,37 @@ export function PlayerPage() {
   const liveTv = liveRoute || isLiveTvChannel(item)
   const showBufferSpinner = loading || (!liveTv && buffering && !paused && !error)
   const volumeLevel = muted ? 0 : volume
+  // What the chrome names while it is up: the kind of thing playing in small caps, then its name,
+  // then the one line that says which one it is - the episode's code and title, or a film's year
+  // and certificate. Every part of it is the item's own data, so nothing is stated that the server
+  // did not say.
+  const kindLabel = prelude
+    ? "Trailer"
+    : item?.Type === "Episode"
+      ? episodeCode(item) || "Episode"
+      : item?.Type === "Audio"
+        ? "Music"
+        : liveTv
+          ? "Live TV"
+          : "Movie"
+  const heading = prelude
+    ? item?.Name || "Trailer"
+    : item?.Type === "Episode"
+      ? item.SeriesName || item.Name || ""
+      : item?.Name || ""
+  const subline =
+    prelude || !item
+      ? ""
+      : item.Type === "Episode"
+        ? item.Name || ""
+        : [item.ProductionYear ? String(item.ProductionYear) : "", item.OfficialRating || ""]
+            .filter(Boolean)
+            .join("  ·  ")
   return (
     <div
-      className={`player cue-${prefs.subtitleSize}`}
+      // `idle` is the picture with nothing over it: the pointer goes with the controls, so a
+      // television with a mouse attached does not keep an arrow parked in the corner of a film.
+      className={`player cue-${prefs.subtitleSize}${showChrome ? "" : " idle"}`}
       ref={rootRef}
       tabIndex={0}
       onKeyDownCapture={onKey}
@@ -1236,14 +1283,20 @@ export function PlayerPage() {
         inert={!showChrome}
       >
         <div className="chrome-top">
-          <div>
-            <h1>{prelude ? "Trailer" : item?.Type === "Episode" ? item.SeriesName : item?.Name}</h1>
-            {item?.Type === "Episode" && (
-              <p>
-                {episodeCode(item) ? `${episodeCode(item)}  ·  ` : ""}
-                {item.Name}
-              </p>
-            )}
+          {/* Leaving is a control, not a hidden gesture: the remote's Back still works from
+              anywhere, and this is the same exit for a pointer. */}
+          <button
+            className="player-back"
+            type="button"
+            onClick={leave}
+            aria-label="Back"
+          >
+            <ChevronIcon size={22} direction="left" />
+          </button>
+          <div className="chrome-title">
+            <p className="player-eyebrow">{kindLabel}</p>
+            <h1>{heading}</h1>
+            {subline && <p className="player-subtitle">{subline}</p>}
           </div>
           {modeLabel && <span className="mode-pill">{modeLabel}</span>}
         </div>
@@ -1265,7 +1318,9 @@ export function PlayerPage() {
                 value={Math.min(shown, duration || 0)}
                 aria-label="Seek"
                 disabled={!duration}
-                style={{ background: `linear-gradient(to right, #2ec6ff 0%, #e14dff ${pct}%, rgba(255,255,255,0.28) ${pct}%)` }}
+                style={{
+                  background: `linear-gradient(to right, var(--accent) 0%, var(--accent) ${pct}%, rgba(246,242,233,0.22) ${pct}%)`,
+                }}
                 onChange={(event) => setScrub(Number(event.target.value))}
                 onPointerMove={(event) => {
                   if (!duration) return

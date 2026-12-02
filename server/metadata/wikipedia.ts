@@ -897,7 +897,7 @@ export function createWikipediaProvider(options: MetadataProviderOptions): Metad
     async images(): Promise<MetadataArtwork> {
       // No article image is ever treated as a poster: Wikipedia image licensing is per-file and
       // frequently non-free, so artwork stays outside this provider.
-      return { posters: [], backdrops: [] }
+      return { posters: [], backdrops: [], logos: [] }
     },
 
     originalArtworkUrl() {

@@ -203,13 +203,50 @@ export function airedLabel(item: Item) {
   return aired ? formatDay(aired) : ""
 }
 
-function seriesSpan(item: Item) {
-  const start = item.ProductionYear
-  if (!start) return ""
-  const end = calendarDate(item.EndDate)?.getFullYear()
-  if (item.Status === "Continuing") return `${start}–`
-  if (end && end > start) return `${start}–${end}`
-  return String(start)
+/**
+ * The year a title is from.
+ *
+ * The year the server files the title under, or - when an item has none of its own, which is how a
+ * matched show arrives - the year it premiered. One year, not a span: the span is a fact about a
+ * show's run, and a head reads the year it began.
+ */
+function titleYear(item: Item) {
+  if (item.ProductionYear) return String(item.ProductionYear)
+  const match = /^(\d{4})/.exec(item.PremiereDate || "")
+  return match ? match[1] : ""
+}
+
+/**
+ * The facts a title's own head states, in the order a viewer deciding whether to watch reads them.
+ *
+ * The year, how long it runs (a film and an episode; a show has no runtime of its own) and what it
+ * is certified, then the title's genres - drawn by the page itself, because a genre is a door - and
+ * finally the score. A show's run of networks, its production companies and whether it is still on
+ * the air are facts about the business of television rather than about watching something: they
+ * belong with the rest of the record, not in the line a viewer reads to decide, and a field the
+ * server did not send is left out rather than hinted at.
+ */
+export interface HeroMeta {
+  /** The year, the runtime and the certificate, in the order they are read. */
+  leading: string[]
+  /** The community score with its star, or nothing when the viewer has asked not to see it. */
+  rating: string
+}
+
+export function heroMeta(item: Item, ratings: RatingsDisplay = "both"): HeroMeta {
+  const leading: string[] = []
+  if (item.Type === "Episode") {
+    const aired = airedLabel(item)
+    const year = aired || titleYear(item)
+    if (year) leading.push(year)
+  } else {
+    const year = titleYear(item)
+    if (year) leading.push(year)
+  }
+  const runtime = item.Type === "Series" ? "" : formatRuntime(item.RunTimeTicks)
+  if (runtime) leading.push(runtime)
+  if (item.OfficialRating) leading.push(item.OfficialRating)
+  return { leading, rating: ratingValue(item, ratings) }
 }
 
 /**
@@ -271,22 +308,24 @@ export function networkNames(item: Item): string[] {
  * on, then how long it runs, then how much is left when the viewer is part way through, then what it
  * is rated, then the scores the server reports and finally when it would finish. A field the server
  * did not send is left out rather than filled with a placeholder, and nothing is stated twice: a
- * series says how its run of years goes and how many seasons, never a runtime, and a collection says
- * its year and its scores but never when it would end.
+ * series has no runtime, and a collection says its year and its scores but never when it would end.
  *
  * A show's network belongs here rather than in a row of its own under the genres: it is a fact about
- * the show - the channel it was broadcast on - and it reads with the year, the status and the rating
- * as one line, `2008–2014 · HBO · Ended · TV-MA · 7.6 ★`. The page therefore draws no separate
- * network row (see `FactLinks` in `pages/Item.tsx`), and every network the server reports is stated,
- * in the order it reported them, so removing that row cannot silently drop the second of two.
+ * the show - the channel it was broadcast on - and it reads with the year, the certificate and the
+ * rating as one line, `2008 · HBO · TV-MA · 7.6 ★`. The line states one network, or two at most: the
+ * library's own field can hold the companies a co-production lists, and a line that names all of
+ * them is a credits roll rather than a line, so the line keeps to the two that lead it. A show's
+ * production status and its run of years are record facts rather than deciding facts, and a
+ * title's own head states the shorter line `heroMeta` chooses.
  */
 export function metaFields(item: Item, ratings: RatingsDisplay = "both", now = Date.now()): string[] {
   const bits: string[] = []
   if (item.Type === "Series") {
-    const span = seriesSpan(item)
-    if (span) bits.push(span)
-    for (const network of networkNames(item)) bits.push(network)
-    if (item.Status === "Continuing" || item.Status === "Ended") bits.push(item.Status)
+    const year = titleYear(item)
+    if (year) bits.push(year)
+    // One network, or two at most: a line that names every company behind a show is a credits roll,
+    // and the rest of them are in the title's Details. See `heroMeta` for the head itself.
+    for (const network of networkNames(item).slice(0, 2)) bits.push(network)
   } else if (item.Type === "Episode") {
     const aired = airedLabel(item)
     if (aired) bits.push(aired)
@@ -320,6 +359,18 @@ export function ratingValue(item: Item, ratings: RatingsDisplay = "both") {
 
 export function metaLine(item: Item, ratings: RatingsDisplay = "both", now = Date.now()) {
   return metaFields(item, ratings, now).join("  ·  ")
+}
+
+/**
+ * What a discovery card says under its title: the score it was chosen for, and what kind of film it
+ * is - `8.2 ★  ·  Action`.
+ *
+ * A card on a shelf exists because of those two facts, so they are stated on it rather than left to
+ * a page the viewer has to open. A score or a genre the server did not give is left out rather than
+ * filled with a placeholder, and a viewer who has asked not to see ratings sees the genre alone.
+ */
+export function worthDetail(item: Item, ratings: RatingsDisplay = "both") {
+  return [ratingValue(item, ratings), item.Genres?.[0] || ""].filter(Boolean).join("  ·  ")
 }
 
 export function progressPct(item: Item) {
@@ -440,38 +491,6 @@ export function resumeCardDetail(item: Item, ratings: RatingsDisplay = "both") {
   return [year, criticLabel(item, false, ratings), left].filter(Boolean).join("  ·  ")
 }
 
-/**
- * One Next Up episode per series, in the order Jellyfin returned them.
- *
- * What separates this row from Next up is what it leaves out: an episode already in progress is
- * in Continue watching, and an episode the Next up row is offering is not offered again here, so
- * the same episode cannot appear in two rows of the same screen. What is left is the next episode
- * of the series the viewer is not already part-way through.
- */
-export function comingUpEpisodes(nextUp: Item[], watching: Item[], following: Item[] = []) {
-  const watchingIds = new Set(watching.map((item) => item.Id))
-  const listed = new Set(following.map((item) => item.Id))
-  const seen = new Set<string>()
-  const list: Item[] = []
-  for (const item of nextUp) {
-    if ((item.Type && item.Type !== "Episode") || !item.SeriesId) continue
-    if (item.UserData?.Played || isInProgress(item) || watchingIds.has(item.Id) || listed.has(item.Id)) continue
-    if (seen.has(item.SeriesId)) continue
-    seen.add(item.SeriesId)
-    list.push(item)
-  }
-  return list
-}
-
-export function upNextCardTitle(item: Item) {
-  return item.SeriesName || item.Name || "Untitled"
-}
-
-export function upNextCardDetail(item: Item) {
-  const name = item.SeriesName ? item.Name || "" : ""
-  return [seasonEpisode(item), name].filter(Boolean).join("  ·  ")
-}
-
 export function qualityLabel(height?: number, width?: number) {
   const tall = height || 0
   const wide = Math.max(tall, width || 0)
@@ -574,13 +593,16 @@ export function canMarkWatched(item: Item) {
 /**
  * Whether a title's own page offers the Favorite action.
  *
- * Favorite marks a title the viewer keeps, so it belongs to the two pages that are a title in
- * their own right: a film, and a series. A season and an episode are parts of a series rather
- * than titles the viewer collects, and the pages around them - a person, a collection, a
- * channel - are not titles at all, so none of them carry the button. The rule lives here, beside
- * the other decisions a page makes about what it offers, rather than in the markup, where the
- * next detail page to be written would pick the button up by accident.
+ * Favorite marks a title the viewer keeps, so it belongs to the pages that are a title in their own
+ * right: a film, a series, and a collection. A season and an episode are parts of a series rather
+ * than titles the viewer collects, and the pages around them - a person, a channel - are not titles
+ * at all, so none of them carry the button. A collection is one of the things the shelf holds in
+ * its own right - the Favorites page has a category of them, and the server answers a favorite
+ * written on a collection - so a page of films that stands as its own title offers it. The mark is
+ * that collection's and nobody else's: the films it holds are not hearted with it. The rule lives
+ * here, beside the other decisions a page makes about what it offers, rather than in the markup,
+ * where the next detail page to be written would pick the button up by accident.
  */
 export function canFavorite(item: Item) {
-  return item.Type === "Movie" || item.Type === "Series"
+  return item.Type === "Movie" || item.Type === "Series" || item.Type === "BoxSet"
 }

@@ -69,6 +69,43 @@ function rememberSearch(term: string) {
   return next
 }
 
+/**
+ * Answers already received, so the same words are not asked for twice.
+ *
+ * The page is left and returned to constantly - a result opens a title, Back comes home - and
+ * every return used to put the question to the server again, with a blank screen while it was
+ * answered. Results are a few dozen items and a library's metadata changes slowly, so an answer is
+ * kept for a short while and dropped after that: a query typed again is drawn instantly, and an
+ * edit made in the metadata manager is still seen by a later search.
+ */
+const ANSWER_TTL = 5 * 60 * 1000
+const ANSWER_MAX = 24
+const answers = new Map<string, { at: number; items: Item[] }>()
+
+function rememberedAnswer(userId: string, term: string) {
+  // The viewer is part of the key: a result carries their own watched and progress marks, and a
+  // profile on the same device must never be shown another one's.
+  const key = `${userId}:${term.toLowerCase()}`
+  const known = answers.get(key)
+  if (!known) return null
+  if (Date.now() - known.at > ANSWER_TTL) {
+    answers.delete(key)
+    return null
+  }
+  return known.items
+}
+
+function rememberAnswer(userId: string, term: string, items: Item[]) {
+  const key = `${userId}:${term.toLowerCase()}`
+  answers.delete(key)
+  answers.set(key, { at: Date.now(), items })
+  while (answers.size > ANSWER_MAX) {
+    const oldest = answers.keys().next().value
+    if (oldest === undefined) break
+    answers.delete(oldest)
+  }
+}
+
 export function SearchPage() {
   const { userId, libraries } = useSession()
   const { prefs } = usePrefs()
@@ -76,6 +113,8 @@ export function SearchPage() {
   const initial = params.get("q") || ""
   const [text, setText] = useState(initial)
   const [items, setItems] = useState<Item[]>([])
+  /** The query these items answered, so a term is only remembered once its own results are shown. */
+  const [shownFor, setShownFor] = useState("")
   const [highlights, setHighlights] = useState<Item[]>([])
   const [status, setStatus] = useState<"idle" | "loading" | "ready" | "error">("idle")
   const [error, setError] = useState("")
@@ -114,6 +153,10 @@ export function SearchPage() {
   // the guard that keeps one press from starting a second session behind the first.
   const [listening, setListening] = useState(false)
   const [voiceNote, setVoiceNote] = useState("")
+  // The on-screen keyboard is a remote's tool, not the page's furniture: with a keyboard in front
+  // of the viewer it was the loudest thing on the screen and pushed the library picks out of it.
+  // It is opened by its own button and closed again, and the field takes typed text either way.
+  const [keyboard, setKeyboard] = useState(false)
   const asking = useRef(false)
   useLayoutEffect(() => {
     const node = picksRef.current
@@ -151,8 +194,19 @@ export function SearchPage() {
   useEffect(() => {
     if (!term) {
       setItems([])
+      setShownFor("")
       setStatus("idle")
       if (params.get("q")) setParams({}, { replace: true })
+      return
+    }
+    // A query this page already answered - the one the viewer came Back to, or the same words
+    // typed again - is drawn at once from that answer instead of being put to the server again.
+    const known = rememberedAnswer(userId, term)
+    if (known) {
+      setItems(known)
+      setShownFor(term)
+      setStatus("ready")
+      if (params.get("q") !== term) setParams({ q: term }, { replace: true })
       return
     }
     let cancel = false
@@ -163,7 +217,10 @@ export function SearchPage() {
         .search(userId, term)
         .then((result) => {
           if (cancel) return
-          setItems(result.Items || [])
+          const found = result.Items || []
+          rememberAnswer(userId, term, found)
+          setItems(found)
+          setShownFor(term)
           setStatus("ready")
         })
         .catch((caught: unknown) => {
@@ -178,10 +235,12 @@ export function SearchPage() {
     }
   }, [params, setParams, term, userId])
 
+  // A term is kept in Recent only once it has answered: the results on screen must be this query's
+  // own, or a query typed while the last one is still drawn would be filed without ever being asked.
   useEffect(() => {
-    if (status !== "ready" || !term || items.length === 0) return
+    if (status !== "ready" || !term || shownFor !== term || items.length === 0) return
     setRecent(rememberSearch(term))
-  }, [items.length, status, term])
+  }, [items.length, shownFor, status, term])
 
   /**
    * Voice search: the television's own recognizer, opened for one search and nothing else.
@@ -211,7 +270,7 @@ export function SearchPage() {
   }
 
   return (
-    <div className="search-screen">
+    <div className={keyboard ? "search-screen keyboard-open" : "search-screen"}>
       <SearchAtmosphere urls={backdrops} quiet={Boolean(term)} />
       <div className="search-body">
         <div className="search-center">
@@ -242,6 +301,15 @@ export function SearchPage() {
                 aria-label="Search"
               />
             </label>
+            <button
+              className="btn tiny search-keys-toggle"
+              type="button"
+              aria-pressed={keyboard}
+              aria-controls="search-keypad"
+              onClick={() => setKeyboard((open) => !open)}
+            >
+              {keyboard ? "Hide keys" : "Keys"}
+            </button>
           </div>
           {voiceNote && (
             <p className="search-voice-note" role="status">
@@ -324,7 +392,9 @@ export function SearchPage() {
         {!term && shownPicks.length > 0 && (
           <section className="search-group">
             <h2>From your library</h2>
-            <div className="search-picks" ref={picksRef} style={{ "--pick-cols": shownPicks.length } as CSSProperties}>
+            {/* The suggestions read the same poster size as every other surface: without the size
+                class they fell back to Medium whatever the viewer had chosen. */}
+            <div className={`search-picks size-${prefs.posterSize}`} ref={picksRef} style={{ "--pick-cols": shownPicks.length } as CSSProperties}>
               {shownPicks.map((item) => (
                 <PosterCard key={item.Id} item={item} layout="poster" size={prefs.posterSize} href={itemCardHref(item)} art={false} />
               ))}
@@ -336,6 +406,7 @@ export function SearchPage() {
         {status === "ready" && term && items.length === 0 && (
           <div className="problem">
             <p>Nothing matched “{term}”.</p>
+            <p className="hint">Try fewer words, a different spelling, or browse your library.</p>
           </div>
         )}
         {status === "ready" &&

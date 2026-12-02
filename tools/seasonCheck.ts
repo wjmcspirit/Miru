@@ -389,15 +389,15 @@ check(
   "the banner is the app's own hero composition, so its title, facts and synopsis are the sizes they are everywhere else",
   page.includes('<div className="hero-copy">') &&
     page.includes('<div className="hero-title">') &&
-    page.includes("<MetaLine item={subject} />") &&
+    page.includes("<HeroFacts item={subject} />") &&
     page.includes("<Synopsis text={description}"),
   "Item.tsx",
 )
 check(
-  "the banner names the show - its logo, its facts and its genre links - and describes the episode the page hands in",
+  "the banner names the show - its logo, its chosen facts and the genres in them - and describes the episode the page hands in",
   page.includes("const subject = series || season || item") &&
     page.includes("const described = episode || (season ? null : subject)") &&
-    page.includes("<MetaLine item={subject} />") &&
+    page.includes("<HeroFacts item={subject} />") &&
     sourceOf("BrowseHero", "EpisodeWatched").includes("<Synopsis text={description}"),
   "Item.tsx",
 )
@@ -491,7 +491,7 @@ check(
 check(
   "the episode the remote is on is described in the banner, under the show's logo, with its own title, its number, its facts and its synopsis",
   page.includes("episode={spot}") &&
-    page.includes("upNext={spot.Id === anchorId}") &&
+    page.includes("upNext={spot.Id === nextId}") &&
     page.includes('<div className="hero-episode-info">') &&
     page.includes('<p className="hero-episode">') &&
     page.includes("<MetaLine item={episode} lead={episodeCode(episode)} />") &&
@@ -565,7 +565,10 @@ check(
 check(
   "and the banner is drawn before the season's episodes - or its seasons - have arrived",
   (page.match(/<BrowseHero item=\{item\} series=\{series\} season=\{season\} progress=\{progress\} poster=\{poster\} \/>/g) || []).length >= 2 &&
-    page.includes("<BrowseHero item={series} series={series} season={null} progress={null} />"),
+    // The show's own banner is the page's head and is drawn by the page itself, with the show and
+    // with no season chosen. It now carries the show's poster as well, so the match allows the
+    // props' own formatting rather than one written-out line of JSX.
+    /<BrowseHero[\s\S]{0,400}?item=\{series\}[\s\S]{0,400}?season=\{null\}[\s\S]{0,400}?\/>/.test(page),
   "Item.tsx",
 )
 /* The backdrop behind the banner is the series' own, pinned by the page from the item it is about:
@@ -667,7 +670,7 @@ check(
 )
 check(
   "the season posters keep the app's progress bar and mark the season the viewer is in",
-  /\.season-card \.season-bar\s*\{/.test(css) && /\.season-card\.on \.card-art::after\s*\{[^}]*background:\s*var\(--violet\)/.test(css),
+  /\.season-card \.season-bar\s*\{/.test(css) && /\.season-card\.on \.card-art::after\s*\{[^}]*background:\s*var\(--accent\)/.test(css),
   "styles.css",
 )
 check(
@@ -693,19 +696,24 @@ check(
   /\.season-tab\.on\s*\{\s*color:\s*#f4f7ff;\s*\}/.test(css) &&
     !/\.season-tab\.on\s*\{[^}]*background/.test(css) &&
     !/\.season-tab\.on\s*\{[^}]*border-color/.test(css) &&
-    /\.season-tab\.on::after\s*\{[^}]*background:\s*var\(--violet\)/.test(css),
+    /\.season-tab\.on::after\s*\{[^}]*background:\s*var\(--accent\)/.test(css),
   "styles.css",
 )
 check(
   "and the remote's own position is one restrained violet ring, drawn by focus alone",
-  /\.season-tab:focus,[\s\S]{0,160}?outline:\s*2px solid var\(--violet\)/.test(css) &&
+  /\.season-tab:focus,[\s\S]{0,160}?outline:\s*2px solid var\(--focus\)/.test(css) &&
     !/\.season-tab:focus,[\s\S]{0,160}?box-shadow/.test(css) &&
     !/\.season-tab\.on[^{]*\{[^}]*outline/.test(css),
   "styles.css",
 )
+/* The palette's interactive accent is MIRU blue, so the browsed season is marked in it and nothing
+   draws a second colour of its own. This assertion used to name the violet the tabs were drawn in
+   before the palette was consolidated; it now names the approved blue they are drawn in. */
 check(
-  "and neither is drawn in the magenta accent: the app's violet is the one named for it",
-  /--violet:\s*#5b78ff/.test(css) && !/\.season-tab[^{]*\{[^}]*var\(--accent-2\)/.test(css),
+  "and the browsed season is marked in the app's blue accent, not a second colour of its own",
+  /--accent:\s*var\(--brand-blue\)/.test(css) &&
+    !/\.season-tab[^{]*\{[^}]*var\(--accent-2\)/.test(css) &&
+    /\.season-tab\.on::after\s*\{[^}]*background:\s*var\(--accent\)/.test(css),
   "styles.css",
 )
 check(
@@ -748,8 +756,8 @@ check(
   "styles.css",
 )
 check(
-  "an episode's own focus ring is the app's violet too, on the row the remote walks",
-  /\.episode:focus \.episode-art,[\s\S]{0,140}?outline:\s*3px solid var\(--violet\)/.test(css),
+  "an episode's own focus ring is the app's white ring too, on the row the remote walks",
+  /\.episode:focus \.episode-art,[\s\S]{0,140}?outline:\s*2px solid var\(--focus\)/.test(css),
   "styles.css",
 )
 check(
@@ -782,9 +790,11 @@ check(
    Three things the show's page says about the show. The network it aired on is a fact about the show
    - the channel, not a door - so it is stated in the metadata line under the title with the run of
    years, the status and the rating (`metaFields`), and the page draws no separate row for it; a
-   film's studio is untouched, because a film's studio is a door to browse the library by. The seasons
-   are posters, so they are drawn at the app's one poster size - the same three widths every other
-   strip and grid uses, with Medium the size the app opens on - rather than at a size of their own.
+   film's studio is untouched, because a film's studio is a door to browse the library by.    The seasons
+   are posters drawn at a size of their own, two thirds of the show's own poster, so the show on
+   the page reads as the main artwork and the seasons under it as parts of it: the row keeps the
+   app's `size-*` class for the shared strip and padding rules, but the card width it states is the
+   page's own hierarchy rather than the viewer's global Poster size.
    And the show's description is read in full where it stands, exactly as the season's page reads the
    episode the remote is on: there is no truncated preview and no control under it that opens the
    rest, in an overlay or anywhere else - there is no rest to open.
@@ -794,9 +804,13 @@ check(
 const format = readFileSync("src/lib/format.ts", "utf8")
 const banner = sourceOf("BrowseHero", "EpisodeWatched")
 
+/* The line states at most two of the companies behind a show, and never its production status: a
+   viewer deciding what to watch does not need a credits roll, and the rest of it - every company,
+   the status, the original date - is in the Details drawer. */
 check(
-  "a show states the network it aired on in its metadata line, between its run of years and what it is",
-  format.includes("for (const network of networkNames(item)) bits.push(network)") &&
+  "a show's line states at most two networks and never its production status",
+  format.includes("for (const network of networkNames(item).slice(0, 2)) bits.push(network)") &&
+    !format.includes("bits.push(item.Status)") &&
     /export function networkNames\(item: Item\): string\[\] \{\s*if \(item\.Type !== "Series"\) return \[\]\s*return studioLinks\(item\)\.map\(\(studio\) => studio\.name\)\s*\}/.test(
       format,
     ),
@@ -827,7 +841,7 @@ check(
     css,
   ) &&
     /\.meta-links\.genre-pills a\s*\{[^}]*min-height:\s*32px[^}]*font-size:\s*14px/.test(css) &&
-    /\.meta-links\.studio-pills a:focus,[\s\S]{0,200}?outline:\s*3px solid #8ee6ff/.test(css) &&
+    /\.meta-links\.studio-pills a:focus,[\s\S]{0,200}?outline:\s*2px solid var\(--focus\)/.test(css) &&
     !/\.meta-links\.studio-pills[^{]*\{[^}]*var\(--accent\)/.test(css),
   "styles.css",
 )
@@ -850,8 +864,8 @@ check(
    primary action's own, which is where a viewer expects the app's colour to be loudest. The studios
    take the app's muted colour and no gradient either. */
 check(
-  "a genre chip keeps the dark translucent fill and the cyan outline, and is never the gradient",
-  /\.meta-links\.genre-pills a\s*\{[^}]*border:\s*1px solid rgba\(62, 200, 255, 0\.45\)[^}]*background:\s*rgba\(0, 0, 0, 0\.34\)/.test(
+  "a genre chip keeps the dark translucent fill and the brand-blue outline, and is never the gradient",
+  /\.meta-links\.genre-pills a\s*\{[^}]*border:\s*1px solid rgba\(var\(--brand-blue-rgb\), 0\.42\)[^}]*background:\s*rgba\(0, 0, 0, 0\.34\)/.test(
     css,
   ) &&
     !/\.meta-links\.genre-pills[^{]*\{[^}]*gradient/.test(css) &&
@@ -874,15 +888,18 @@ check(
 )
 
 check(
-  "the seasons are drawn as a strip at the app's one poster size",
-  seriesScreen.includes("className={`scroller season-scroller size-${prefs.posterSize}`}") && seriesScreen.includes("const { prefs } = usePrefs()"),
-  "Item.tsx",
+  "the seasons are drawn as a strip of the app's own cards, at a size of their own under the show's poster",
+  seriesScreen.includes("className={`scroller season-scroller size-${prefs.posterSize}`}") &&
+    seriesScreen.includes("const { prefs } = usePrefs()") &&
+    /\.season-block \.season-scroller\s*\{[^}]*--poster-w:\s*clamp\(/.test(css),
+  "Item.tsx and styles.css",
 )
 check(
   "and a season's artwork is asked for at the size its card is drawn at",
-  seasonCard.includes('const width = artWidth("poster", prefs.posterSize)') &&
+  seasonCard.includes("const width = SEASON_ART_WIDTH") &&
     seasonCard.includes("seasonArtSrc(season, series, width)") &&
-    seasonCard.includes("primarySrc(series, width)"),
+    seasonCard.includes("primarySrc(series, width)") &&
+    !seasonCard.includes('artWidth("poster", prefs.posterSize)'),
   "Item.tsx",
 )
 check(
@@ -895,11 +912,10 @@ check(
   "Item.tsx and images.ts",
 )
 check(
-  "the season posters take the app's own three widths rather than a size of their own",
-  css.includes(".row.size-small .card, .season-scroller.size-small .card { width: 132px; }") &&
-    css.includes(".row.size-medium .card, .season-scroller.size-medium .card { width: 168px; }") &&
-    css.includes(".row.size-large .card, .season-scroller.size-large .card { width: 220px; }") &&
-    !/\.season-card\s*\{[^}]*width:/.test(css),
+  "the season posters take a size of their own - two thirds of the show's poster - rather than the global poster size",
+  /\.season-block \.season-scroller\s*\{[^}]*--poster-w:\s*clamp\(150px,\s*11\.5vw,\s*200px\)/.test(css) &&
+    /\.season-block \.season-scroller \.card,\s*\.season-block \.season-scroller \.card\.wide\s*\{\s*width:\s*var\(--poster-w\);\s*\}/.test(css) &&
+    /\.series-poster\s*\{[^}]*width:\s*clamp\(240px,\s*17\.4vw,\s*300px\)/.test(css),
   "styles.css",
 )
 same("and Medium is what the app opens on, for the artwork as for the row", artWidth("poster"), artWidth("poster", "medium"))
@@ -923,7 +939,7 @@ check(
 )
 check(
   "and the seasons strip takes a tighter top padding than the shared strip, so the posters clear the fold under the banner",
-  /\.season-block \.season-scroller\s*\{[^}]*align-items:\s*start[^}]*padding-top:\s*16px/.test(css),
+  /\.season-block \.season-scroller\s*\{[^}]*align-items:\s*start[^}]*padding:\s*8px var\(--strip-pad\) 24px/.test(css),
   "styles.css",
 )
 
@@ -933,16 +949,36 @@ check(
   "styles.css",
 )
 check(
-  "the show's own synopsis on the show's page uses the shared Synopsis preview",
-  banner.includes("<Synopsis text={description}"),
-  "Item.tsx",
+  "the show's own synopsis is read in full on the show's page, so no sentence ends in an ellipsis",
+  banner.includes("<Synopsis text={description}") &&
+    /\.series-head \.browse-hero \.overview\s*\{[^}]*-webkit-line-clamp:\s*none[^}]*overflow:\s*visible/.test(css),
+  "Item.tsx and styles.css",
 )
 check(
-  "and the full text opens in the shared overlay rather than inline or through a separate read-more link",
+  "and the shared preview and its overlay are still what every other page draws",
   readFileSync("src/components/Synopsis.tsx", "utf8").includes("description-pop") &&
     !banner.includes("more-link") &&
     !css.includes(".hero-more"),
   "Synopsis.tsx",
+)
+
+/* The season page stands on the show's backdrop. A season holds no wide artwork of its own, so the
+   page that pinned the season was pinned to nothing and opened on a bare black screen: the artwork
+   is the show's, and the page hands the rail to it the way the cinematic screens do. */
+check(
+  "a season's page stands on the show's own backdrop, not on the season's absent one",
+  page.includes("usePinnedArt(series || (seasons ? browsed : null), true)") &&
+    /usePinnedArt\(personPage \|\| status !== "ready" \|\| item\?\.Type === "Season" \? null : stageItem/.test(page),
+  "Item.tsx",
+)
+check(
+  "and the picture is the top of the page: the rail leaves the flow there as it does on the five cinematic screens",
+  page.includes('item?.Type === "Season" ? "season-page" : ""') &&
+    page.includes('useStageFullBleed(item?.Type === "Season")') &&
+    // A show's own page keeps the rail in its row - only one of the two is handed the rail.
+    !/useStageFullBleed\([^)]*Series/.test(page) &&
+    /\.shell\.full-bleed > \.main > \.season-page \{[\s\S]{0,400}?padding-top: calc\(var\(--rail-h, 72px\) \+ 32px\);/.test(css),
+  "Item.tsx and styles.css",
 )
 
 console.log(failures === 0 ? "\nAll season checks passed." : `\n${failures} check(s) failed.`)

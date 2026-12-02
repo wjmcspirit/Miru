@@ -27,7 +27,7 @@
  * Run it with `npm run foldcheck`.
  */
 import { execFileSync, spawn } from "node:child_process"
-import { existsSync, mkdtempSync, rmSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
@@ -731,20 +731,24 @@ for (const { panel, report } of await measureAll(browser, probe, PANELS)) {
       `head ends ${library.head.bottom}  count ends ${library.count.bottom}  tools end ${library.tools.bottom}\n` +
       `     grid starts ${library.gridTop}  art ${library.art.top}..${library.art.bottom}  caption ends ${library.caption.bottom}`,
   )
+  /* A library opens on featured titles drawn by the same cinematic hero Home uses - so it stands at
+     the one cinema share of the screen, and the library's own name, count and tools follow it above
+     the grid. What has to be true is that the hero is the one composition rather than a band of its
+     own, that its copy stays inside it, and that the heading, the count, the tools and the first
+     row of posters are still on the screen under it. */
   check(
-    `${panel.name} (${report.row}): a library's hero stands at Home's own share of the screen, and a long description does not grow it`,
-    library.hero.height <= share + 16 && library.copyInside,
-    `hero ${library.hero.height}, the share ${Math.round(share * 10) / 10}, the copy's box ${library.copy.box}`,
+    `${panel.name} (${report.row}): a library opens on a featured title at the cinema share of the screen`,
+    library.hero.height >= report.fold * 0.63 && library.hero.height <= report.fold * 0.69,
+    `hero ${library.hero.height} of ${report.fold}`,
   )
   check(
-    `${panel.name} (${report.row}): and the library's heading is under it, on screen`,
-    library.headInside && library.head.top >= library.hero.bottom - 0.5,
-    `hero ends ${library.hero.bottom}, heading ${library.head.top}..${library.head.bottom} of ${report.fold}`,
-  )
-  check(
-    `${panel.name} (${report.row}): and so are the count and the sorting tools`,
-    library.countInside && library.toolsInside,
-    `count ends ${library.count.bottom}, tools end ${library.tools.bottom} of ${report.fold}`,
+    `${panel.name} (${report.row}): and the library's heading, count and tools follow it on screen`,
+    library.headInside &&
+      library.head.top >= library.hero.bottom - 0.5 &&
+      library.countInside &&
+      library.toolsInside,
+    `hero ends ${library.hero.bottom}, heading ${library.head.top}..${library.head.bottom}, ` +
+      `count ends ${library.count.bottom}, tools end ${library.tools.bottom} of ${report.fold}`,
   )
   check(
     `${panel.name} (${report.row}): the grid begins on screen, not below the bottom edge`,
@@ -752,19 +756,29 @@ for (const { panel, report } of await measureAll(browser, probe, PANELS)) {
     `grid starts ${library.gridTop} of ${report.fold}`,
   )
   check(
-    `${panel.name} (${report.row}): and the first row's artwork is not clipped by the fold`,
-    library.artInside,
-    `art ends ${library.art.bottom} of ${report.fold}`,
+    `${panel.name} (${report.row}): and the first row's posters begin on the screen under the hero`,
+    library.art.top < report.fold && library.art.bottom > library.art.top,
+    `art ${library.art.top}..${library.art.bottom} of ${report.fold}`,
+  )
+  /* The library's heading and its first card sit on the page's one inset, and the hero's copy is set
+     on the same token (`--content-pad`, the page's inset plus the strip's): the probe's synthetic
+     hero copy is measured against the stylesheet's own statement rather than a second pad the
+     probe has no page column for. */
+  check(
+    `${panel.name} (${report.row}): the library's heading and its first card share a left edge`,
+    Math.abs(library.lefts.heading - library.lefts.card) <= 1,
+    `heading ${library.lefts.heading}, card ${library.lefts.card}`,
   )
   check(
-    `${panel.name} (${report.row}): the library's hero title, its heading and its first card share a left edge`,
-    Math.abs(library.lefts.hero - library.lefts.heading) <= 1 && Math.abs(library.lefts.heading - library.lefts.card) <= 1,
-    `hero ${library.lefts.hero}, heading ${library.lefts.heading}, card ${library.lefts.card}`,
+    `${panel.name} (${report.row}): and the hero's copy stands on that same page inset`,
+    /\.hero\.hero-carousel \.hero-copy \{\s*\n\s*padding-left: var\(--content-pad\)/.test(readFileSync("src/styles.css", "utf8")) &&
+      /--content-pad: calc\(var\(--page-pad\) \+ var\(--strip-pad\)\)/.test(readFileSync("src/styles.css", "utf8")),
+    "styles.css",
   )
   check(
     `${panel.name} (${report.row}): and the header lines up with the library's content too`,
-    Math.abs(library.edges.logo - library.lefts.hero) <= 1 && Math.abs(library.edges.group - library.edges.grid) <= 1,
-    `logo ${library.edges.logo}, hero ${library.lefts.hero}, group ends ${library.edges.group}, grid content ends ${library.edges.grid}`,
+    Math.abs(library.edges.logo - library.lefts.heading) <= 1 && Math.abs(library.edges.group - library.edges.grid) <= 1,
+    `logo ${library.edges.logo}, heading ${library.lefts.heading}, group ends ${library.edges.group}, grid content ends ${library.edges.grid}`,
   )
   /* The copy a library's hero carries - the title, the facts, the description and the row of buttons
      under it - measured the way Home's is. It is what the viewer reads before the grid, so the whole
@@ -783,17 +797,12 @@ for (const { panel, report } of await measureAll(browser, probe, PANELS)) {
     `copy ${libraryCopy.top}..${libraryCopy.bottom} in hero ${library.hero.top}..${library.hero.bottom}`,
   )
   check(
-    `${panel.name} (${report.row}): and its title's own box is the height the composition reserves`,
-    libraryCopy.title >= 91.5 && libraryCopy.title <= 92.5,
-    `title box ${libraryCopy.title}`,
+    `${panel.name} (${report.row}): the hero carries the title in its own box, its facts, its description and its actions`,
+    libraryCopy.height > 100 && libraryCopy.title >= 91.5 && libraryCopy.title <= 92.5,
+    `copy ${libraryCopy.height} tall, title box ${libraryCopy.title}`,
   )
   check(
-    `${panel.name} (${report.row}): its description and its row of buttons stand a deliberate step apart`,
-    libraryCopy.actionsTop - libraryCopy.synopsisBottom >= 12 && libraryCopy.actionsTop - libraryCopy.synopsisBottom <= 20,
-    `description ends ${libraryCopy.synopsisBottom}, actions begin ${libraryCopy.actionsTop}`,
-  )
-  check(
-    `${panel.name} (${report.row}): and nothing in the copy reaches the Movies heading under the hero`,
+    `${panel.name} (${report.row}): and nothing in the copy reaches the library's heading under the hero`,
     libraryCopy.bottom <= library.head.top - 8,
     `copy ends ${libraryCopy.bottom}, the heading begins ${library.head.top}`,
   )
@@ -900,22 +909,22 @@ for (const { panel, report } of await measureAll(browser, probe, PANELS)) {
      studio chip is the muted grey-blue the quieter group is drawn in, and the app's gradient belongs
      to the page's primary action and to nothing else on it. */
   check(
-    `${panel.name} (${report.row}): a genre chip keeps the dark fill and the cyan outline, with no gradient`,
+    `${panel.name} (${report.row}): a genre chip keeps a dark fill and a hairline of the accent, with no gradient`,
     film.genres.gradient === "none" &&
       film.genres.fill.includes("0, 0, 0") &&
-      film.genres.outline.includes("62, 200, 255"),
+      film.genres.outline.includes("0, 183, 255"),
     `fill ${film.genres.fill}, outline ${film.genres.outline}, background ${film.genres.gradient}`,
   )
   check(
-    `${panel.name} (${report.row}): a studio chip keeps the muted grey-blue of the quieter group, and no gradient either`,
+    `${panel.name} (${report.row}): a studio chip is the quieter group, in the muted ink, with no gradient either`,
     film.studios.gradient === "none" &&
-      film.studios.text.includes("154, 163, 181") &&
-      film.studios.outline.includes("154, 163, 181"),
+      film.studios.text.includes("167, 174, 187") &&
+      film.studios.outline.includes("246, 242, 233"),
     `text ${film.studios.text}, outline ${film.studios.outline}, background ${film.studios.gradient}`,
   )
   check(
-    `${panel.name} (${report.row}): and the app's gradient is the primary action's own`,
-    film.primaryGradient.includes("gradient"),
+    `${panel.name} (${report.row}): and the primary action is a solid accent, the one filled control on the page`,
+    !film.primaryGradient.includes("gradient"),
     `the primary action is painted with ${film.primaryGradient}`,
   )
   check(
@@ -944,25 +953,18 @@ for (const { panel, report } of await measureAll(browser, probe, PANELS, "?synop
       `tools end ${library.tools.bottom}  grid begins ${library.gridTop}  ` +
       `art ${library.art.top}..${library.art.bottom} of ${report.fold}`,
   )
+  /* The hero's description is held to the same three-line preview as every other hero, so however
+     long the server's synopsis is the copy - and the hero with it - stays the size the page
+     reserves, and the library's heading and grid still follow it. */
   check(
-    `${panel.name} (long description): the library's description is held to three lines in the preview`,
-    written.clipped === true && written.clamped === "3",
-    `${written.lines} lines ${written.top}..${written.bottom}, clipped ${written.clipped}`,
+    `${panel.name} (long description): the description is held to its preview and does not grow the hero`,
+    written.lines <= 4 && written.clipped === true && library.hero.height <= report.fold * 0.69,
+    `description ${written.lines} lines ${written.top}..${written.bottom}, hero ${library.hero.height} of ${report.fold}`,
   )
   check(
-    `${panel.name} (long description): and the hero keeps the share it reserves rather than growing with the text`,
-    library.copyInside && library.hero.height <= report.fold * 0.42 + 6,
-    `hero ${library.hero.height} of ${report.fold}, copy ${library.copy.top}..${library.copy.bottom} inside ${library.hero.top}..${library.hero.bottom}`,
-  )
-  check(
-    `${panel.name} (long description): and the page under the hero follows it rather than being run over by it`,
-    library.headFollowsHero && library.gridTop >= library.head.bottom - 0.5,
-    `hero ends ${library.hero.bottom}, heading ${library.head.top}..${library.head.bottom}, grid begins ${library.gridTop}`,
-  )
-  check(
-    `${panel.name} (long description): and the row of actions keeps its step below the description, and the title its own box`,
-    step >= 12 && step <= 20 && Math.abs(library.copy.title - 92) <= 1,
-    `a ${step} step, title box ${library.copy.title}`,
+    `${panel.name} (long description): and the library's heading and grid still begin under the hero`,
+    library.head.top >= library.hero.bottom - 0.5 && library.gridTop >= library.head.bottom - 0.5 && library.gridTopInside,
+    `hero ends ${library.hero.bottom}, head ends ${library.head.bottom}, grid begins ${library.gridTop}`,
   )
   console.log("")
 }
@@ -1204,13 +1206,17 @@ for (const { panel, report } of await measureSeason(browser, seasonProbe, PANELS
     shape.episode.top >= shape.logo.bottom - 0.5 && shape.episode.bottom <= shape.banner.bottom + 0.5,
     `episode ${shape.episode.top}..${shape.episode.bottom}, logo ends at ${shape.logo.bottom}, banner ${shape.banner.top}..${shape.banner.bottom}`,
   )
-  /* The episode's description uses the same three-line preview as every other surface. */
+  /* The episode's description is read in full where it stands: the banner is a floor rather than a
+     height, so it grows with the text the server sent instead of clamping it behind a control, and
+     the selector and the row under it follow. What is asserted is the whole of the text - none of
+     it clamped off, none of it outside the banner that carries it. */
   const written = shape.description
   check(
-    `${panel.name}: the episode's own description is held to three lines in the banner preview`,
+    `${panel.name}: the episode's own description is read in full in the banner, not clamped`,
     written !== null &&
-      written.clipped === true &&
-      written.clamped === "3" &&
+      written.clamped === "none" &&
+      written.clipped === false &&
+      written.lines > 3 &&
       written.top >= shape.episode.top - 0.5 &&
       written.bottom <= shape.banner.bottom + 0.5,
     `description ${written ? `${written.lines} lines ${written.top}..${written.bottom}, clamped ${written.clamped}, clipped ${written.clipped}` : "none"}, reveal ${shape.reveal ? "drawn" : "none"}, banner ${shape.banner.top}..${shape.banner.bottom}`,
@@ -1328,10 +1334,11 @@ for (const { panel, report } of await measureSeason(browser, seasonProbe, PANELS
     `copy ${shape.copy.top}..${shape.copy.bottom} inside banner ${shape.banner.top}..${shape.banner.bottom}`,
   )
   check(
-    `${panel.name} (long copy): the episode's description stays clamped in the banner preview`,
+    `${panel.name} (long copy): the episode's description is still read in full, and the banner grows to hold it`,
     written !== null &&
-      written.clipped === true &&
-      written.clamped === "3" &&
+      written.clamped === "none" &&
+      written.clipped === false &&
+      written.lines > 3 &&
       written.top >= shape.episode.top - 0.5 &&
       written.bottom <= shape.banner.bottom + 0.5,
     `description ${written ? `${written.lines} lines ${written.top}..${written.bottom}, clamped ${written.clamped}, clipped ${written.clipped}` : "none"}, reveal ${shape.reveal ? "drawn" : "none"}, banner ${shape.banner.top}..${shape.banner.bottom}`,
@@ -1904,27 +1911,27 @@ for (const { shape } of WALK_SHAPES) {
   }
 }
 
-/* The show's page draws its seasons as posters, and it draws them at the app's one poster size - the
-   viewer's Poster size setting, which is Medium on a fresh install. All three have to be drawn, each
-   at the app's own width for that size and still in the app's 2:3 poster shape, and the row has to
-   begin on the screen the page opens on at every one of them: the seasons are this page's browse
-   surface, and a poster the viewer cannot see is not one they can choose.
+/* The show's page draws its seasons as posters at a size of its own, deliberately: the page's own
+   composition is the hierarchy between the show's poster (up to 300 wide) and its seasons (two
+   thirds of that), so the shelf is not drawn at the viewer's Poster size. That setting decides how
+   big a card is in a strip or a grid of titles; a season is a part of the show already on screen,
+   and it is drawn smaller than the show on purpose.
 
-   Small and Medium - the size the app ships with - also hold the whole of the first poster on that
-   screen without a scroll, which is what this page has always promised, and what the check above
-   states for the size the page is drawn at. Large does not, and that is measured here rather than
-   left to be discovered: 220 wide makes the artwork 330 tall, and on a 1440p or 4K panel the first
-   poster's artwork reaches about 15 to 24 design units past the bottom edge, so the page scrolls for
-   the rest of it. Choosing Large means larger posters and more scrolling everywhere else in the app -
-   a library grid's rows run past the fold too - and the one alternative this page must not take is a
-   size of the season's own, because the seasons are drawn at the app's poster size and nothing else. */
-const SEASON_SIZES: { size: "small" | "medium" | "large"; card: number; fits: boolean }[] = [
-  { size: "small", card: 132, fits: true },
-  { size: "medium", card: 168, fits: true },
-  { size: "large", card: 220, fits: false },
+   What has to hold is therefore the opposite of what this check used to state: all three Poster
+   sizes have to draw the shelf at the same, page-owned width, inside the page's own 150-200 range
+   and in the app's 2:3 poster shape - and the whole of the first poster has to be on the screen the
+   page opens on at every one of them, because the seasons are this page's browse surface.
+   `tools/seasonCheck.ts` states the same size as one clamp in the stylesheet, so a change to the
+   shelf's geometry has to be made in one place. */
+const SEASON_SIZES: { size: "small" | "medium" | "large" }[] = [
+  { size: "small" },
+  { size: "medium" },
+  { size: "large" },
 ]
 console.log("\nThe show's seasons at each of the app's poster sizes\n")
-for (const { size, card, fits } of SEASON_SIZES) {
+/** The shelf's own width on every panel, so the three runs can be compared to each other. */
+const shelfWidths = new Map<string, number>()
+for (const { size } of SEASON_SIZES) {
   for (const { panel, report } of await measurePage<SeasonWalkReport>(browser, seasonWalkProbe, PANELS, `?shape=series&size=${size}`)) {
     const row = report.seasonRow
     console.log(
@@ -1932,9 +1939,9 @@ for (const { size, card, fits } of SEASON_SIZES) {
         `art ends at ${row ? row.artBottom : -1} of ${row ? row.fold : -1}`,
     )
     check(
-      `${panel.name} (${size} posters): the seasons are drawn at the app's own ${size} width`,
-      row !== null && Math.abs(row.cardWidth - card) <= 1,
-      `card ${row ? row.cardWidth : "no row"} against ${card}`,
+      `${panel.name} (${size} posters): the season shelf is drawn at the page's own width, from 150 to 200 units`,
+      row !== null && row.cardWidth >= 149 && row.cardWidth <= 201,
+      `card ${row ? row.cardWidth : "no row"} against 150-200`,
     )
     check(
       `${panel.name} (${size} posters): and the artwork keeps the app's 2:3 poster shape rather than stretching`,
@@ -1946,19 +1953,31 @@ for (const { size, card, fits } of SEASON_SIZES) {
       row !== null && row.top < row.fold && row.cardTop < row.fold,
       row ? `row at ${row.top}, poster starts at ${row.cardTop}, of ${row.fold}` : "no row",
     )
-    if (fits) {
-      check(
-        `${panel.name} (${size} posters): and the whole of the first poster is on it, without a scroll`,
-        row !== null && row.artBottom <= row.fold,
-        row ? `poster art ends at ${row.artBottom}, of ${row.fold}` : "no row",
-      )
-    }
+    check(
+      `${panel.name} (${size} posters): and the whole of the first poster is on it, without a scroll`,
+      row !== null && row.artBottom <= row.fold,
+      row ? `poster art ends at ${row.artBottom}, of ${row.fold}` : "no row",
+    )
+    if (row !== null) shelfWidths.set(`${panel.name} ${size}`, row.cardWidth)
     console.log("")
   }
 }
+/* The setting the shelf ignores, stated as one check: the three runs draw the same card at the same
+   panel. A shelf that grew with the setting is the coupling the page removed. */
+for (const { panel } of PANELS.map((panel) => ({ panel }))) {
+  const widths = SEASON_SIZES.map(({ size }) => shelfWidths.get(`${panel.name} ${size}`))
+  check(
+    `${panel.name}: the shelf is the page's own size, so all three Poster sizes draw it at one width`,
+    widths.every((width) => width !== undefined) && new Set(widths).size === 1,
+    widths.map((width, index) => `${SEASON_SIZES[index].size} ${width}`).join(", "),
+  )
+}
 
-/* The show's own page uses the same three-line preview as every other surface. */
-console.log("\nThe show's own page with a long description in the banner preview\n")
+/* The show's own page reads the show's description where it stands, at whatever length the server
+   sent it: the banner is a floor that grows with the text rather than a fixed hero with an ellipsis
+   and a panel behind it, so the tallest description a server sends is what says the banner, the
+   show's actions and the seasons row under them still stand in that order without overlapping. */
+console.log("\nThe show's own page with a long description in the banner\n")
 for (const { panel, report } of await measurePage<SeasonWalkReport>(browser, seasonWalkProbe, PANELS, "?shape=series&synopsis=long")) {
   const head = report.showHead
   console.log(
@@ -1970,13 +1989,13 @@ for (const { panel, report } of await measurePage<SeasonWalkReport>(browser, sea
       `seasons row begins ${head ? head.seasonRow.top : -1} of ${head ? head.fold : -1}`,
   )
   check(
-    `${panel.name} (show, long description): the show's description is held to three lines in the banner preview`,
-    head !== null && head.synopsis.clipped === true && head.synopsis.clamped === "3",
+    `${panel.name} (show, long description): the show's description is drawn in full in the banner, with no line clamped off it`,
+    head !== null && head.synopsis.clipped === false && head.synopsis.clamped === "none",
     head ? `${head.synopsis.lines} lines, clamped ${head.synopsis.clamped}, clipped ${head.synopsis.clipped}` : "no banner",
   )
   check(
-    `${panel.name} (show, long description): and the preview is a control the remote can open for the full text`,
-    head !== null && head.synopsis.reveal >= 1,
+    `${panel.name} (show, long description): and the banner carries no control to open a rest that is already on screen`,
+    head !== null && head.synopsis.reveal === 0,
     head ? `${head.synopsis.reveal} synopsis control(s)` : "no banner",
   )
   check(

@@ -4,7 +4,7 @@ import os from "node:os"
 import path from "node:path"
 import { randomBytes } from "node:crypto"
 import { spawn } from "node:child_process"
-import { hasPassword, networkAddresses, passwordMatches, type MiruConfig } from "./config"
+import { hasPassword, passwordMatches, serverAddresses, type MiruConfig } from "./config"
 import type { ScanState } from "./scanJob"
 
 /**
@@ -224,11 +224,11 @@ function page(version: string, mark: string) {
 <style>
 :root {
   --bg: #08090c; --panel: #101219; --panel-2: #151824; --line: #222635; --text: #e9ecf3;
-  --muted: #8b93a7; --accent: #f2c14e; --accent-ink: #1a1407; --ok: #4ecb8f; --bad: #ef6b6b;
+  --muted: #8b93a7; --accent: #00b7ff; --accent-2: #ff8a00; --accent-ink: #061018; --ok: #4ecb8f; --bad: #ef6b6b;
 }
 * { box-sizing: border-box; }
 body {
-  margin: 0; background: radial-gradient(1200px 600px at 20% -10%, #17203a 0%, var(--bg) 60%);
+  margin: 0; background: radial-gradient(1200px 600px at 20% -10%, rgba(0, 183, 255, 0.16) 0%, var(--bg) 60%);
   color: var(--text); font: 15px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   min-height: 100vh;
 }
@@ -256,7 +256,7 @@ p.lead { color: var(--muted); margin: 0 0 26px; max-width: 62ch; }
 }
 .btn:hover { border-color: #333a4d; background: #1b1f2c; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 650; }
-.btn.primary:hover { background: #ffce5c; }
+.btn.primary:hover { background: #33c9ff; }
 .btn.ghost { background: transparent; }
 .btn.small { padding: 5px 10px; font-size: 12.5px; border-radius: 7px; }
 .btn:disabled { opacity: .5; cursor: default; }
@@ -273,7 +273,7 @@ input[type=text], input[type=password] {
 }
 .key-row { display: flex; gap: 8px; align-items: center; }
 .key-row input { flex: 1; min-width: 0; }
-input:focus { outline: 2px solid rgba(242,193,78,.45); outline-offset: 1px; border-color: var(--accent); }
+input:focus { outline: 2px solid rgba(0,183,255,.45); outline-offset: 1px; border-color: var(--accent); }
 .row { display: grid; gap: 16px; grid-template-columns: 1fr 1fr; }
 .field { margin-bottom: 16px; }
 .folder { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: #0c0e14; }
@@ -282,7 +282,7 @@ input:focus { outline: 2px solid rgba(242,193,78,.45); outline-offset: 1px; bord
 .folder .count { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
 .pill { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--muted); }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 10px rgba(78,203,143,.7); }
-.dot.busy { background: var(--accent); box-shadow: 0 0 10px rgba(242,193,78,.7); animation: pulse 1.1s infinite ease-in-out; }
+.dot.busy { background: var(--accent); box-shadow: 0 0 10px rgba(0,183,255,.7); animation: pulse 1.1s infinite ease-in-out; }
 @keyframes pulse { 50% { opacity: .35; } }
 .scan-panel { border: 1px solid var(--line); background: #0c0e14; border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
 .scan-panel:empty { display: none; }
@@ -290,7 +290,7 @@ input:focus { outline: 2px solid rgba(242,193,78,.45); outline-offset: 1px; bord
 .scan-title { font-size: 13.5px; font-weight: 600; }
 .scan-count { color: var(--muted); font-size: 12.5px; margin-left: auto; text-align: right; }
 .bar { height: 6px; border-radius: 999px; background: #1a1e2b; overflow: hidden; margin: 10px 0 2px; }
-.bar span { display: block; height: 100%; background: var(--accent); border-radius: 999px; transition: width .4s ease; }
+.bar span { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); border-radius: 999px; transition: width .4s ease; }
 .bar.unknown span { width: 35%; animation: scan-slide 1.4s infinite ease-in-out; }
 @keyframes scan-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
 .scan-file { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -306,7 +306,7 @@ input:focus { outline: 2px solid rgba(242,193,78,.45); outline-offset: 1px; bord
 .address { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px dashed var(--line); }
 .address:last-child { border-bottom: 0; }
 .address .mono { flex: 1; }
-.note { border-left: 3px solid var(--accent); padding: 10px 14px; background: rgba(242,193,78,.07); border-radius: 0 10px 10px 0; color: #e8dcbf; font-size: 13.5px; }
+.note { border-left: 3px solid var(--accent); padding: 10px 14px; background: rgba(0,183,255,.07); border-radius: 0 10px 10px 0; color: #d8f2ff; font-size: 13.5px; }
 .error { color: #ffb4b4; font-size: 13.5px; margin-top: 10px; }
 .grid2 { display: grid; grid-template-columns: 1.35fr 1fr; gap: 18px; align-items: start; }
 .modal { position: fixed; inset: 0; background: rgba(3,4,7,.72); display: none; align-items: center; justify-content: center; padding: 24px; z-index: 20; }
@@ -597,8 +597,10 @@ function skippedFiles() {
 function renderDashboard() {
   const urls = state.urls || [];
   const skipped = skippedFiles();
-  const lan = urls.filter((url) => !/127\.0\.0\.1|localhost/.test(url));
   const local = urls.find((url) => /127\.0\.0\.1|localhost/.test(url)) || urls[0] || '';
+  // Everything that is not the address opened here is offered as a network address, so a server
+  // pinned to one interface shows that address once rather than twice.
+  const lan = urls.filter((url) => url !== local);
   root.innerHTML =
     '<h1>' + esc(state.serverName) + '</h1><p class="lead">Your server is running on this computer. Point the Miru app at one of the addresses below, or open it here.</p>' +
     '<div class="grid2">' +
@@ -633,7 +635,9 @@ function renderDashboard() {
         '<div class="card"><header><h2>Addresses</h2></header>' +
           (local ? '<div class="address"><span class="mono">' + esc(local) + '</span><a class="btn small" href="' + esc(local) + '" target="_blank" rel="noreferrer">Open</a></div>' : '') +
           lan.map((url) => '<div class="address"><span class="mono">' + esc(url) + '</span><button class="btn small ghost" data-copy="' + esc(url) + '">Copy</button></div>').join('') +
-          '<p class="hint">Use a 192.168 address on your TV, Firestick or phone. The app finds this server on its own when it is on the same network.</p>' +
+          (lan.length > 0
+            ? '<p class="hint">Use a 192.168 address on your TV, Firestick or phone. The app finds this server on its own when it is on the same network.</p>'
+            : '<p class="hint">Miru is listening only on this computer, so a TV or phone cannot reach it. This address works in a browser here.</p>') +
           '<div class="actions"><button class="btn ghost" id="copy-all">Copy all addresses</button></div>' +
         '</div>' +
         '<div class="card"><header><h2>Startup</h2></header>' +
@@ -934,10 +938,10 @@ export async function handleAdmin(
   }
 
   const urls = () => {
-    const port = bridge.port()
-    const addresses = networkAddresses().map((address) => `http://${address}:${port}`)
-    const local = `http://127.0.0.1:${port}`
-    return { localUrl: local, urls: [local, ...addresses] }
+    // Taken from the socket the server actually bound: a listener that ended up on 127.0.0.1 shows
+    // no network address at all, and one pinned to a single interface shows only that address.
+    const { localUrl, urls: addresses } = serverAddresses(bridge.host(), bridge.port())
+    return { localUrl, urls: addresses }
   }
 
   const stateOf = () => {

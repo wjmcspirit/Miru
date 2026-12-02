@@ -38,6 +38,7 @@ export type {
   MetadataProviderOptions,
   MetadataSeason,
   MetaCandidate,
+  MetaCollection,
   MetaDetails,
   MetaEpisode,
   MetaItem,

@@ -30,8 +30,49 @@ export const HERO_DECK_LIMIT = 10
  */
 export const HERO_CANDIDATE_LIMIT = 40
 
+/** How many titles Home features across the top of the screen. */
+export const FEATURED_LIMIT = 5
+
+/**
+ * The titles Home's carousel features: the most recently added films and series, newest first.
+ *
+ * A carousel of a handful of real titles rather than a sample, so the top of Home is what was just
+ * added to the library. Only films and series are eligible - an episode is a part of a show, not a
+ * title to feature, and the shelf under the hero already offers them in their series' context. A
+ * title appears once however many times the server's answer mentions it, and the order is the
+ * server's `DateCreated`, then the id, so two loads of Home show the same titles in the same order.
+ */
+export function featuredTitles(items: Item[], limit = FEATURED_LIMIT): Item[] {
+  const seen = new Set<string>()
+  const eligible: Item[] = []
+  for (const item of items) {
+    if (!item.Id || seen.has(item.Id)) continue
+    if (item.Type !== "Movie" && item.Type !== "Series") continue
+    seen.add(item.Id)
+    eligible.push(item)
+  }
+  return eligible
+    .sort((a, b) => addedDate(b) - addedDate(a) || (a.Id < b.Id ? 1 : -1))
+    .slice(0, Math.max(limit, 1))
+}
+
+function addedDate(item: Item) {
+  const stamp = Date.parse(item.DateCreated || "")
+  return Number.isFinite(stamp) ? stamp : 0
+}
+
 /** The beat a hero waits between one title and the next: the one Home's hero uses. */
 export const HERO_DWELL_MS = 15000
+
+/**
+ * The beat Home's featured carousel turns on.
+ *
+ * The carousel is the app's opening shot, so it turns itself: a viewer who is only watching sees the
+ * newest films and shows in the library without pressing anything, and a press of any of its own
+ * controls restarts the beat rather than racing it. Twenty seconds is long enough to read a
+ * description and short enough that the feature is not a still picture.
+ */
+export const CAROUSEL_DWELL_MS = 20000
 
 /**
  * How long a hero stands still after the viewer last touched the screen.
@@ -144,7 +185,18 @@ export function topUpLimit(eligible: number, asked: number, want = HERO_DECK_LIM
  */
 export function showHeroDeck(recent: Item[], grid: Item[], limit = HERO_DECK_LIMIT) {
   const rest = grid.filter((item) => item.Type === "Series" || !item.Type)
-  return deckFrom([...recent, ...rest], limit)
+  // One of each series, the one whose newest episode was added most recently first: a show's own
+  // `DateLastMediaAdded` is when its last episode arrived, which is the recency the page means. The
+  // ordering is stated here rather than trusted from the caller, so a library with nothing added
+  // inside the recent window is still ranked by when each show last gained an episode, and only
+  // shows the server never dated fall back to the library's own order.
+  const gained = (item: Item) => {
+    const stamp = Date.parse(item.DateLastMediaAdded || "")
+    return Number.isFinite(stamp) ? stamp : 0
+  }
+  return oneOfEach([...recent, ...rest])
+    .sort((a, b) => gained(b) - gained(a))
+    .slice(0, limit)
 }
 
 /**
@@ -228,11 +280,11 @@ export function canFeatureFavorite(item: Item) {
  */
 export function favoriteHeroAction(item: Item): { href: string; label: string } | null {
   if (canPlayDirectly(item) || item.Type === "Series") return null
-  return { href: `/item/${item.Id}`, label: favoriteOpenLabel(item.Type) }
+  return { href: `/item/${item.Id}`, label: openLabel(item.Type) }
 }
 
-/** What a favorite that is not played is opened as, in the words the rest of the app uses. */
-function favoriteOpenLabel(type?: string) {
+/** What a title that is not played is opened as, in the words the rest of the app uses. */
+export function openLabel(type?: string) {
   if (type === "BoxSet") return "View collection"
   if (type === "MusicAlbum") return "Open album"
   if (type === "Playlist") return "Open playlist"

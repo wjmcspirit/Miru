@@ -214,12 +214,13 @@
     copy.appendChild(title)
     copy.appendChild(factsLine)
     var synopsisBlock = element("div", "hero-synopsis", "hero-synopsis")
-    showSynopsis = element("button", "overview clamp synopsis-control", "hero-show-overview")
-    showSynopsis.type = "button"
+    // The show's own synopsis is read where it stands: a paragraph, not a control. The page draws
+    // the whole text, so there is no clamp for a viewer to open and nothing to press - the `clamp`
+    // class stays on it so the stylesheet is still measured overriding that clamp.
+    showSynopsis = element("p", "overview clamp", "hero-show-overview")
     showSynopsis.textContent = longSynopsis
       ? LONG_SYNOPSIS
       : "A description of the sort a server actually sends, read in full where it stands."
-    if (!longSynopsis) showSynopsis.disabled = true
     synopsisBlock.appendChild(showSynopsis)
     copy.appendChild(synopsisBlock)
   } else {

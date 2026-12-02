@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react"
 import { createPortal } from "react-dom"
 import { holdBack, isBackKey } from "../lib/remote"
 import { youtubeEmbed } from "../lib/trailer"
+import { TrailerIcon } from "./Icons"
 
 interface CaptionPlayer {
   unloadModule: (module: string) => void
@@ -63,7 +64,7 @@ function silenceCaptions(player: CaptionPlayer) {
   }
 }
 
-export function TrailerPopup({ url, title, onClose }: { url: string; title: string; onClose: () => void }) {
+export function TrailerPopup({ url, title, image, onClose }: { url: string; title: string; image?: string; onClose: () => void }) {
   const embed = youtubeEmbed(url)
   const frame = useRef<HTMLIFrameElement>(null)
 
@@ -113,7 +114,7 @@ export function TrailerPopup({ url, title, onClose }: { url: string; title: stri
       <div className="trailer-backdrop" onClick={onClose} />
       <div className="trailer-sheet">
         <div className="trailer-bar">
-          <p>{title} trailer</p>
+          <p>{embed ? `${title} trailer` : "Trailer"}</p>
           <button className="btn tiny" type="button" onClick={onClose} autoFocus>
             Close
           </button>
@@ -121,11 +122,28 @@ export function TrailerPopup({ url, title, onClose }: { url: string; title: stri
         {embed ? (
           <iframe ref={frame} className="trailer-frame" src={embed} title={`${title} trailer`} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
         ) : (
-          <div className="trailer-frame trailer-missing">
-            <p>This title does not have a trailer saved on the server.</p>
-            <a className="btn" href={url} target="_blank" rel="noreferrer">
-              Search YouTube
-            </a>
+          <div className="trailer-empty">
+            {image ? (
+              <div
+                className="trailer-empty-art"
+                style={{ backgroundImage: `url("${image.replace(/"/g, "%22")}")` }}
+                aria-hidden="true"
+              />
+            ) : null}
+            <div className="trailer-empty-scrim" aria-hidden="true" />
+            <div className="trailer-empty-panel">
+              <span className="trailer-empty-icon">
+                <TrailerIcon size={24} />
+              </span>
+              <p className="trailer-empty-kicker">Trailer</p>
+              <h2>{title}</h2>
+              <p className="trailer-empty-copy">No trailer available for this title.</p>
+              <p className="trailer-empty-hint">Search YouTube for the official trailer.</p>
+              <a className="btn trailer-empty-action" href={url} target="_blank" rel="noreferrer">
+                Search YouTube
+                <span aria-hidden="true">↗</span>
+              </a>
+            </div>
           </div>
         )}
       </div>

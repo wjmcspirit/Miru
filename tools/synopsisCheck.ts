@@ -22,7 +22,7 @@ function check(name: string, ok: boolean, detail = "") {
 
 const css = read("src/styles.css").replace(/\r\n/g, "\n")
 const synopsis = read("src/components/Synopsis.tsx")
-const hero = read("src/components/Hero.tsx")
+const hero = read("src/components/HeroCopy.tsx")
 const item = read("src/pages/Item.tsx")
 
 check(
@@ -33,7 +33,7 @@ check(
 check(
   "hero copy uses the shared Synopsis component",
   hero.includes("<Synopsis text={item.Overview") && !hero.includes('className="overview clamp"'),
-  "Hero.tsx",
+  "HeroCopy.tsx",
 )
 check(
   "detail and browse pages use Synopsis rather than a plain overview paragraph",
@@ -59,10 +59,19 @@ check(
   "Synopsis.tsx",
 )
 check(
-  "hero descriptions reserve three lines in the composition",
-  /\.hero\.stage-copy \.overview \{[^}]*-webkit-line-clamp:\s*3/.test(css) &&
-    /\.hero\.stage-copy \.overview \{[^}]*min-height:\s*4\.35em/.test(css),
+  "the feature's description is three lines that take no reserved height",
+  /\.hero\.hero-carousel\.cinema \.overview \{[^}]*-webkit-line-clamp:\s*3/.test(css) &&
+    /\.hero\.hero-carousel\.cinema \.overview \{[^}]*min-height:\s*0/.test(css),
   "styles.css",
+)
+/* A title the server has not described has no description line at all: no placeholder sentence in
+   the hero's copy, and no line of type where the description would be. */
+check(
+  "and a title with no description draws no line and no placeholder",
+  !/No synopsis is available/.test(readFileSync("src/components/HeroCopy.tsx", "utf8")) &&
+    !/\.no-synopsis/.test(css) &&
+    /\{item\.Overview \? <Synopsis/.test(readFileSync("src/components/HeroCopy.tsx", "utf8")),
+  "HeroCopy.tsx and styles.css",
 )
 
 console.log(failures === 0 ? "\nAll synopsis checks passed." : `\n${failures} check(s) failed.`)

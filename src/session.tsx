@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom"
 import * as api from "./lib/api"
 import { isJellyfin } from "./lib/discover"
 import { librariesFor, loadLibraries } from "./lib/libraryLoad"
+import { guardSession } from "./lib/sessionGuard"
 import { restoreSession } from "./lib/sessionRestore"
 import { forgetSession, keepSession, savedSession } from "./lib/startup"
 import {
@@ -164,18 +165,32 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [restored, serverUrl, serverName, serverVersion, accessToken, userId, userName])
 
   useEffect(() => {
-    api.setUnauthorizedHandler(() => {
+    api.setUnauthorizedHandler((failedToken) => {
       // One rejected request is not proof that the sign-in is gone: a request that went
-      // astray, or an endpoint with a reason of its own, used to sign the viewer out on the
-      // spot. Ask the server whether the token still works, and only clear when it says no.
+      // astray, an endpoint with a reason of its own, or a server that was restarting used to
+      // sign the viewer out on the spot. Ask the server about the token that request carried -
+      // twice, so one bad answer cannot end a session - and clear the sign-in only while it is
+      // still that token. A check that answers after the viewer has signed in again must never
+      // take the new session with it.
       if (checking.current) return
       checking.current = true
       void (async () => {
         try {
-          if (await api.tokenStillWorks()) return
-          clearAuth()
-          setSession((current) => ({ ...current, accessToken: "", userId: "", userName: "", libraries: [] }))
-          navigate("/login", { replace: true })
+          await guardSession({
+            failedToken,
+            currentToken: getToken,
+            verify: api.verifyToken,
+            after: (ms) => new Promise<void>((done) => window.setTimeout(done, ms)),
+            signOut: (token) => {
+              // The store has to still hold the token that was rejected: a sign-in that landed
+              // while the server was being asked has already replaced it with a working one.
+              if (getToken() !== token) return
+              claimSession()
+              clearAuth()
+              setSession((current) => ({ ...current, accessToken: "", userId: "", userName: "", libraries: [] }))
+              navigate("/login", { replace: true })
+            },
+          })
         } finally {
           checking.current = false
         }

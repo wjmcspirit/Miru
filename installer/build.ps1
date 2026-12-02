@@ -42,7 +42,10 @@ Step 'Bundling the server'
 if ($LASTEXITCODE -ne 0) { throw 'The server bundle failed.' }
 
 # The web app travels inside the executable as its assets. The manifest names them, and its stamp
-# is the bundle's own hash, so a new build unpacks beside the old one instead of into it.
+# identifies the build, so a new build unpacks beside the old one instead of into it. The stamp is
+# the server's bundle *and* the web app's index, because a build that only changes the interface
+# leaves the server byte for byte identical: stamped by the server alone, such a build would find
+# the previous app already unpacked and go on serving the old pages.
 Step 'Packing the web app into the executable'
 $distRoot = Join-Path (Get-Location) 'dist'
 $webFiles = @(Get-ChildItem $distRoot -Recurse -File |
@@ -50,7 +53,9 @@ $webFiles = @(Get-ChildItem $distRoot -Recurse -File |
     Sort-Object)
 if (-not (Test-Path (Join-Path $distRoot 'index.html'))) { throw "The web app was not found in $distRoot." }
 
-$stamp = (Get-FileHash "$work\server.cjs" -Algorithm SHA256).Hash.Substring(0, 12)
+$serverHash = (Get-FileHash "$work\server.cjs" -Algorithm SHA256).Hash.Substring(0, 12)
+$webHash = (Get-FileHash (Join-Path $distRoot 'index.html') -Algorithm SHA256).Hash.Substring(0, 8)
+$stamp = "$serverHash-$webHash"
 Write-Text "$work\app-manifest.json" ((@{ files = $webFiles; stamp = $stamp }) | ConvertTo-Json -Depth 3)
 
 $assets = @{ 'app-manifest.json' = "$work\app-manifest.json" }
@@ -76,6 +81,7 @@ Step 'Staging the installer files'
 Copy-Item 'Miru Server.vbs' (Join-Path $out 'Miru Server.vbs') -Force
 New-Item -ItemType Directory -Force -Path (Join-Path $out 'tray') | Out-Null
 Copy-Item 'tray\miru.ps1' (Join-Path $out 'tray\miru.ps1') -Force
+Copy-Item 'tray\miru-tray.ico' (Join-Path $out 'tray\miru-tray.ico') -Force
 
 Step 'Building the installer'
 $version = (Get-Content 'package.json' -Raw | ConvertFrom-Json).version

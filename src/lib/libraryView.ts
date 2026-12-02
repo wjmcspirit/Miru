@@ -29,6 +29,7 @@ export const EPISODE_SORT = "EpisodeAdded"
 export const LIBRARY_FILTERS: { id: string; label: string }[] = [
   { id: "", label: "All titles" },
   { id: "IsUnplayed", label: "Unwatched" },
+  { id: "IsPlayed", label: "Watched" },
   { id: "IsFavorite", label: "Favorites" },
 ]
 

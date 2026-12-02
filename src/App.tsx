@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { Navigate, Route, Routes, useNavigate } from "react-router-dom"
+import { Link, Navigate, Route, Routes, useNavigate } from "react-router-dom"
 import { RemoteNav } from "./components/RemoteNav"
 import { Shell } from "./components/Shell"
 import { UpdatePrompt } from "./components/UpdatePrompt"
@@ -15,6 +15,7 @@ import { ItemPage } from "./pages/Item"
 import { LibraryPage } from "./pages/Library"
 import { LoginPage } from "./pages/Login"
 import { ManagePage } from "./pages/Manage"
+import { PersonPage } from "./pages/Person"
 import { PlayerPage } from "./pages/Player"
 import { ProfilesPage } from "./pages/Profiles"
 import { SearchPage } from "./pages/Search"
@@ -62,12 +63,32 @@ export function App() {
         <Route path="/" element={<HomePage />} />
         <Route path="/library/:id" element={<LibraryPage />} />
         <Route path="/item/:id" element={<ItemPage />} />
+        {/* A person's page is their own screen rather than a library item: it is made of the
+            provider's facts and the library's own copies of their work. */}
+        <Route path="/person/:id" element={<PersonPage />} />
         <Route path="/search" element={<SearchPage />} />
         <Route path="/favorites" element={<FavoritesPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/settings/:section" element={<SettingsPage />} />
         <Route path="/manage" element={<ManagePage />} />
-        <Route path="*" element={<p className="empty">That page is not in Miru.</p>} />
+        <Route
+          path="*"
+          element={
+            /* A link that no page answers was answered with one grey line in the corner. It is a
+               page of its own now: what happened, why it might have, and the way home. */
+            <div className="empty-page">
+              <p className="eyebrow">Not here</p>
+              <h1>That page isn't in Miru</h1>
+              <p>
+                The link may belong to an older version of the app, or to a title that has since left
+                your library. Everything in your server is still there.
+              </p>
+              <Link className="btn btn-primary" to="/">
+                Back to Home
+              </Link>
+            </div>
+          }
+        />
       </Route>
       <Route path="/play/:id" element={<PlayGate />} />
       </Routes>

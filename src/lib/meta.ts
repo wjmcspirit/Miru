@@ -15,6 +15,8 @@ export interface MetaCredit {
   name: string
   role?: string
   photo?: string
+  /** The provider's own person id, when it has one: what a cast card opens. */
+  personId?: string
 }
 
 export interface MetaDetails {
@@ -36,6 +38,13 @@ export interface MetaDetails {
   cast?: MetaCredit[]
   seasons?: number
   episodes?: number
+}
+
+export interface MetaTrailer {
+  name: string
+  url: string
+  official: boolean
+  language?: string
 }
 
 export interface MetaMatch {
@@ -100,8 +109,14 @@ export function mergeMeta(item: Item, meta?: MetaResult | null): Item {
   if (item.CommunityRating == null && details.rating) patch.CommunityRating = details.rating
   if (!item.PremiereDate && details.releaseDate) patch.PremiereDate = details.releaseDate
   if (!item.OfficialRating && details.certification) patch.OfficialRating = details.certification
-  if (!item.Studios?.length && details.companies?.length) {
-    patch.Studios = details.companies.map((name) => ({ Name: name }))
+  /* A film keeps the two companies that lead its credits, when the library itself named no studio:
+     a studio is part of what a viewer recognises a film by, and `Studios` is the field every page
+     already reads. Two at most, because the field also feeds the line a hero states and a provider
+     lists six or eight companies for a co-production; the whole list stays in the provider's
+     record rather than in the library field. A show gets none of them: what a show aired on belongs to its library record, and the
+     companies behind it are credits rather than facts about watching it. */
+  if (meta.kind !== "tv" && !item.Studios?.length && details.companies?.length) {
+    patch.Studios = details.companies.slice(0, 2).map((name) => ({ Name: name }))
   }
   if (!item.Genres?.length && details.genres?.length) patch.Genres = details.genres
   return Object.keys(patch).length > 0 ? { ...item, ...patch } : item

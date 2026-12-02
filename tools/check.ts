@@ -287,7 +287,7 @@ function checkFavoritePages() {
   same("a season's page does not", canFavorite(view("Season")), false)
   same("an episode's page does not", canFavorite(view("Episode")), false)
   same("a person's page does not", canFavorite(view("Person")), false)
-  same("a collection's page does not", canFavorite(view("BoxSet")), false)
+  same("a collection's page does too: a collection is a title the shelf holds", canFavorite(view("BoxSet")), true)
   same("a playlist's page does not", canFavorite(view("Playlist")), false)
   same("a channel's page does not", canFavorite(view("TvChannel")), false)
   same("and a title the server did not type does not", canFavorite({ Id: "x" }), false)

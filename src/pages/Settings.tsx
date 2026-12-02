@@ -1,7 +1,7 @@
 import { Capacitor } from "@capacitor/core"
 import { useEffect, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
-import { HomeLayoutGroup, HomeSizeGroup, NavLayoutGroup } from "../components/HomeEditor"
+import { LayoutSettings } from "../components/HomeEditor"
 import { ChevronIcon } from "../components/Icons"
 import { Choice, Pick, SettingsRow, Stepper, Switch, type Option } from "../components/SettingsControls"
 import { SettingsBackdrop } from "../components/SettingsBackdrop"
@@ -84,19 +84,29 @@ const SUBTITLE_POSITIONS: Option<number>[] = [
   { value: 24, label: "Clear of the controls" },
 ]
 
-const SHAPES: Option<Preferences["libraryStyle"]>[] = CARD_STYLES.map((style) => ({ value: style.id, label: style.label }))
-
-const SIZES: Option<Preferences["posterSize"]>[] = CARD_SIZES.map((size) => ({ value: size.id, label: size.label }))
-
 type SectionId = "customize" | "appearance" | "playback" | "server" | "metadata" | "about"
 
-const SECTIONS: { id: SectionId; name: string; hint: string }[] = [
-  { id: "customize", name: "Customize", hint: "Home rows, poster shape and size, titles and logo art." },
-  { id: "appearance", name: "Appearance", hint: "Clock, theme music and the screensaver." },
-  { id: "playback", name: "Playback", hint: "Autoplay, skipping, subtitles and transcode quality." },
-  { id: "metadata", name: "Metadata", hint: "Identify titles, choose posters and backdrops, edit details." },
-  { id: "server", name: "Server", hint: "The Miru server this app is connected to." },
-  { id: "about", name: "About", hint: "Version, diagnostics and updates." },
+/**
+ * Four categories, not six. The pages are unchanged and every route still opens its own page;
+ * what changed is the landing, which groups them by the question the viewer is asking - how Home
+ * looks, how playback behaves, how the app looks and sounds, and what this installation is.
+ */
+type SectionGroup = "home" | "playback" | "appearance" | "system"
+
+const GROUPS: { id: SectionGroup; name: string }[] = [
+  { id: "home", name: "Home & Layout" },
+  { id: "playback", name: "Playback" },
+  { id: "appearance", name: "Screen & sound" },
+  { id: "system", name: "System" },
+]
+
+const SECTIONS: { id: SectionId; name: string; hint: string; group: SectionGroup }[] = [
+  { id: "customize", name: "Home & layout", hint: "Home's featured title and rows, the poster size every screen draws with, and the top bar.", group: "home" },
+  { id: "playback", name: "Playback", hint: "What plays next, how the remote skips, subtitles and picture quality.", group: "playback" },
+  { id: "appearance", name: "Screen & sound", hint: "Titles under posters, logo artwork, scores, the clock, the screensaver and theme music.", group: "appearance" },
+  { id: "server", name: "This TV and your server", hint: "The server this TV is connected to, and the profiles on it.", group: "system" },
+  { id: "metadata", name: "Titles and artwork", hint: "Match a title to its real name, and choose its poster or backdrop.", group: "system" },
+  { id: "about", name: "About", hint: "Version, updates and diagnostics.", group: "system" },
 ]
 
 export function SettingsPage() {
@@ -194,11 +204,13 @@ export function SettingsPage() {
       const size = CARD_SIZES.find((entry) => entry.id === prefs.posterSize)?.label || "Medium"
       const rows = mergeHomeRows(prefs.homeRows, libraries.map((library) => library.Id))
       const shown = rows.filter((row) => row.visible).length
-      return `${shape} · ${size} · ${shown} of ${rows.length} rows`
+      return `${prefs.homeStyle === "compact" ? "Compact" : "Cinema"} · ${shape} · ${size} · ${shown} of ${rows.length} rows`
     }
     if (id === "appearance") {
       const screensaver = prefs.screensaverMinutes === 0 ? "No screensaver" : `${prefs.screensaverMinutes} min screensaver`
-      return `${prefs.showClock ? "Clock on" : "Clock off"} · ${prefs.themeMusic ? "Theme music on" : "Theme music off"} · ${screensaver}`
+      // Short enough to stay on one line beside the hint: the card is a summary, and the page it
+      // opens spells each of these out.
+      return `${prefs.showClock ? "Clock on" : "Clock off"} · ${prefs.themeMusic ? "Music on" : "Music off"} · ${screensaver}`
     }
     if (id === "playback") {
       return `${prefs.autoplayNext ? "Autoplay on" : "Autoplay off"} · ${prefs.maxBitrate / 1_000_000} Mbps`
@@ -221,15 +233,28 @@ export function SettingsPage() {
           <p className="hint">How Miru looks and plays on this TV.</p>
         </header>
         <nav className="settings-menu" aria-label="Settings categories">
-          {SECTIONS.map((entry) => (
-            <Link key={entry.id} to={entry.id === "metadata" ? "/manage" : `/settings/${entry.id}`} className="settings-card">
-              <span className="settings-card-copy">
-                <span className="settings-card-name">{entry.name}</span>
-                <span className="hint">{entry.hint}</span>
-              </span>
-              <span className="settings-card-value">{summarize(entry.id)}</span>
-              <ChevronIcon direction="right" size={20} />
-            </Link>
+          {GROUPS.map((group) => (
+            <section className="settings-group" key={group.id} aria-labelledby={`group-${group.id}`}>
+              <h2 className="settings-group-name" id={`group-${group.id}`}>
+                {group.name}
+              </h2>
+              <div className="settings-cards">
+                {SECTIONS.filter((entry) => entry.group === group.id).map((entry) => (
+                  <Link
+                    key={entry.id}
+                    to={entry.id === "metadata" ? "/manage" : `/settings/${entry.id}`}
+                    className="settings-card"
+                  >
+                    <span className="settings-card-copy">
+                      <span className="settings-card-name">{entry.name}</span>
+                      <span className="hint">{entry.hint}</span>
+                    </span>
+                    <span className="settings-card-value">{summarize(entry.id)}</span>
+                    <ChevronIcon direction="right" size={20} />
+                  </Link>
+                ))}
+              </div>
+            </section>
           ))}
         </nav>
       </div>
@@ -269,38 +294,65 @@ export function SettingsPage() {
       {active.id === "server" && (
         <section className="settings-section" aria-labelledby="server-heading">
           <header className="settings-section-head">
-            <h2 id="server-heading">Connection</h2>
+            <h2 id="server-heading">This TV and your server</h2>
+            <p className="hint">
+              Miru is two parts. The server reads the video files on your computer; this app, on the
+              TV, shows them. Everything on this page belongs to this TV. Nothing here deletes a file
+              or changes the server's library.
+            </p>
           </header>
-          <p>
-            {serverName || "Miru"}
-            {serverVersion ? ` ${serverVersion}` : ""} is at <span className="mono">{serverUrl}</span>.
-          </p>
-          <p className="hint">Signed in as {userName}.</p>
-          <div className="actions">
-            <button className="btn" type="button" onClick={() => void testConnection()}>
-              Test connection
-            </button>
-            <button className="btn" type="button" onClick={logout}>
-              Sign out
-            </button>
-            <button className="btn" type="button" onClick={disconnect}>
-              Forget server
-            </button>
+          <div className="settings-block">
+            <h3>Connected to</h3>
+            <p className="settings-connection">
+              <strong>{serverName || "Miru"}</strong>
+              {serverVersion ? <span className="hint"> {serverVersion}</span> : null}
+              <br />
+              <span className="mono">{serverUrl}</span>
+            </p>
+            <p className="hint">Signed in as {userName}. This is the profile whose watch history and favorites you are seeing.</p>
+            <div className="actions">
+              <button className="btn" type="button" onClick={() => void testConnection()}>
+                Test connection
+              </button>
+            </div>
+            {message && <p className="hint">{message}</p>}
           </div>
-          {message && <p className="hint">{message}</p>}
           <div className="settings-block">
             <h3>Profiles</h3>
             <p className="hint">Who is signed in on this TV, and whether Miru asks at launch.</p>
-            <SettingsRow title="Sign in automatically" hint="Open the last profile without asking. Turn it off to be shown the profile picker at launch.">
+            <SettingsRow
+              title="Sign in automatically"
+              hint="Open the last profile without asking. Turn it off to see the profile picker each time Miru starts."
+            >
               <Switch
                 label="Sign in automatically"
                 checked={prefs.signInAutomatically}
                 onChange={(signInAutomatically) => setPrefs({ signInAutomatically })}
               />
             </SettingsRow>
-            <SettingsRow title="Switch profile" hint="Choose another profile on this server.">
+            <SettingsRow title="Switch profile" hint="Choose another profile on this same server.">
               <button className="btn" type="button" onClick={() => navigate("/profiles")}>
                 Switch profile
+              </button>
+            </SettingsRow>
+          </div>
+          <div className="settings-block">
+            <h3>Leaving this server</h3>
+            <p className="hint">Both of these keep the server and its library exactly as they are.</p>
+            <SettingsRow
+              title="Sign out"
+              hint="Return to the profile picker. The server's address is kept, so signing back in takes one press."
+            >
+              <button className="btn" type="button" onClick={logout}>
+                Sign out
+              </button>
+            </SettingsRow>
+            <SettingsRow
+              title="Forget server"
+              hint="Remove this server's address from this TV. You will type it in again to reconnect; no file or setting on the server is touched."
+            >
+              <button className="btn" type="button" onClick={disconnect}>
+                Forget server
               </button>
             </SettingsRow>
           </div>
@@ -374,64 +426,13 @@ function seconds(value: number) {
   return `${value} s`
 }
 
-/** Everything about how Miru's posters, rows and artwork are arranged. */
+/**
+ * How Miru is arranged, in three sections on one page: what Home shows, the size and shape every
+ * screen draws with, and what the top bar holds. The sections are tabs rather than one column, so
+ * a viewer asks for one of them rather than scrolling past two others.
+ */
 function CustomizeSection() {
-  const { prefs, setPrefs } = usePrefs()
-  return (
-    <>
-      <section className="settings-section" aria-labelledby="layout-heading">
-        <header className="settings-section-head">
-          <h2 id="layout-heading">Layout</h2>
-          <p className="hint">How the home screen is arranged, and how titles are shaped.</p>
-        </header>
-        <SettingsRow title="Featured title" hint="Show the large featured title at the top of Home.">
-          <Switch label="Featured title" checked={prefs.showHero} onChange={(showHero) => setPrefs({ showHero })} />
-        </SettingsRow>
-        <SettingsRow title="Library shape" hint="Poster or landscape titles in a library.">
-          <Choice label="Library shape" value={prefs.libraryStyle} options={SHAPES} onChange={(libraryStyle) => setPrefs({ libraryStyle })} />
-        </SettingsRow>
-        <HomeLayoutGroup />
-      </section>
-
-      <section className="settings-section" aria-labelledby="size-heading">
-        <header className="settings-section-head">
-          <h2 id="size-heading">Poster and image size</h2>
-          <p className="hint">How large posters and cards appear.</p>
-        </header>
-        <SettingsRow
-          title="Poster size"
-          hint="How large posters and cards appear on every screen: Home's rows, the libraries, Collections, Favorites and Search. A home row can still be sized on its own below."
-        >
-          <Choice label="Poster size" value={prefs.posterSize} options={SIZES} onChange={(posterSize) => setPrefs({ posterSize })} />
-        </SettingsRow>
-        <HomeSizeGroup />
-      </section>
-
-      <section className="settings-section" aria-labelledby="rail-heading">
-        <header className="settings-section-head">
-          <h2 id="rail-heading">Navigation</h2>
-          <p className="hint">Which libraries the rail holds, and in what order.</p>
-        </header>
-        <NavLayoutGroup />
-      </section>
-
-      <section className="settings-section" aria-labelledby="artwork-heading">
-        <header className="settings-section-head">
-          <h2 id="artwork-heading">Artwork</h2>
-          <p className="hint">What artwork is drawn with a title.</p>
-        </header>
-        <SettingsRow title="Titles" hint="Show titles under posters throughout Miru.">
-          <Switch label="Titles" checked={prefs.showTitles} onChange={(showTitles) => setPrefs({ showTitles })} />
-        </SettingsRow>
-        <SettingsRow title="Logo art" hint="Prefer logo art for titles.">
-          <Switch label="Logo art" checked={prefs.preferLogos} onChange={(preferLogos) => setPrefs({ preferLogos })} />
-        </SettingsRow>
-        <SettingsRow title="Ratings" hint="Which scores are shown with a title.">
-          <Pick label="Ratings" value={prefs.ratings} options={RATINGS} onChange={(ratings) => setPrefs({ ratings })} />
-        </SettingsRow>
-      </section>
-    </>
-  )
+  return <LayoutSettings />
 }
 
 /** What is on screen and what is heard while browsing. */
@@ -439,15 +440,37 @@ function AppearanceSection() {
   const { prefs, setPrefs } = usePrefs()
   return (
     <>
+      <section className="settings-section" aria-labelledby="artwork-heading">
+        <header className="settings-section-head">
+          <h2 id="artwork-heading">Artwork</h2>
+          <p className="hint">What artwork is drawn with a title.</p>
+        </header>
+        <SettingsRow
+          title="Titles under posters"
+          hint="Show each title's name and facts under its poster - in Home's rows, a library's grid, Favorites, seasons and Search."
+        >
+          <Switch label="Titles under posters" checked={prefs.showTitles} onChange={(showTitles) => setPrefs({ showTitles })} />
+        </SettingsRow>
+        <SettingsRow
+          title="Logo artwork"
+          hint="Where the server has a title's logo, draw the logo instead of its name in type - on a title's page, in the featured title and on a season's banner."
+        >
+          <Switch label="Logo artwork" checked={prefs.preferLogos} onChange={(preferLogos) => setPrefs({ preferLogos })} />
+        </SettingsRow>
+        <SettingsRow title="Scores" hint="Which ratings are printed on a title: the community's, the critics', both, or none.">
+          <Pick label="Scores" value={prefs.ratings} options={RATINGS} onChange={(ratings) => setPrefs({ ratings })} />
+        </SettingsRow>
+      </section>
+
       <section className="settings-section" aria-labelledby="screen-heading">
         <header className="settings-section-head">
           <h2 id="screen-heading">On screen</h2>
           <p className="hint">What Miru shows while you browse.</p>
         </header>
-        <SettingsRow title="Clock" hint="Show the clock.">
+        <SettingsRow title="Clock" hint="Show the time in the top bar, beside Search and Settings.">
           <Switch label="Clock" checked={prefs.showClock} onChange={(showClock) => setPrefs({ showClock })} />
         </SettingsRow>
-        <SettingsRow title="Screensaver" hint="Start it after this long without a press.">
+        <SettingsRow title="Screensaver" hint="After this long without a remote press, artwork fills the screen until you press again.">
           <Pick
             label="Screensaver"
             value={prefs.screensaverMinutes}
@@ -474,7 +497,7 @@ function AppearanceSection() {
         <header className="settings-section-head">
           <h2 id="sound-heading">Sound</h2>
         </header>
-        <SettingsRow title="Theme music" hint="Play theme music while browsing.">
+        <SettingsRow title="Theme music" hint="Play a show's or film's theme while its page is open. Off means Miru browses silently.">
           <Switch label="Theme music" checked={prefs.themeMusic} onChange={(themeMusic) => setPrefs({ themeMusic })} />
         </SettingsRow>
       </section>
@@ -493,7 +516,7 @@ function PlaybackSection() {
           <h2 id="episodes-heading">Episodes</h2>
           <p className="hint">What plays after the current one.</p>
         </header>
-        <SettingsRow title="Cinema mode" hint="Play trailers before playback.">
+        <SettingsRow title="Cinema mode" hint="Play the title's trailer before the film or episode starts, when the server has one.">
           <Switch label="Cinema mode" checked={prefs.cinemaMode} onChange={(cinemaMode) => setPrefs({ cinemaMode })} />
         </SettingsRow>
         <SettingsRow title="Autoplay" hint="Autoplay the next episode. After three unattended episodes, Miru asks if you are still watching.">
@@ -519,13 +542,13 @@ function PlaybackSection() {
           <h2 id="skipping-heading">Skipping</h2>
           <p className="hint">Where the remote's skip buttons land, and which segments are skipped.</p>
         </header>
-        <SettingsRow title="Resume rewind" hint="Seconds to replay when a title resumes.">
+        <SettingsRow title="Resume rewind" hint="Replay this much of a title when you carry on from where you stopped.">
           <Stepper label="Resume rewind" value={prefs.resumeRewind} min={0} max={30} format={seconds} onChange={(resumeRewind) => setPrefs({ resumeRewind })} />
         </SettingsRow>
-        <SettingsRow title="Skip back" hint="Seconds the rewind button moves.">
+        <SettingsRow title="Skip back" hint="How far the rewind button jumps in the player.">
           <Stepper label="Skip back" value={prefs.skipBack} min={5} max={60} format={seconds} onChange={(skipBack) => setPrefs({ skipBack })} />
         </SettingsRow>
-        <SettingsRow title="Skip forward" hint="Seconds the fast-forward button moves.">
+        <SettingsRow title="Skip forward" hint="How far the fast-forward button jumps in the player.">
           <Stepper label="Skip forward" value={prefs.skipForward} min={5} max={90} format={seconds} onChange={(skipForward) => setPrefs({ skipForward })} />
         </SettingsRow>
         <div className="settings-block">
@@ -548,10 +571,10 @@ function PlaybackSection() {
         <header className="settings-section-head">
           <h2 id="subtitles-heading">Subtitles</h2>
         </header>
-        <SettingsRow title="Subtitle size">
+        <SettingsRow title="Subtitle size" hint="The size subtitles are drawn at over the picture.">
           <Choice label="Subtitle size" value={prefs.subtitleSize} options={SUBTITLE_SIZES} onChange={(subtitleSize) => setPrefs({ subtitleSize })} />
         </SettingsRow>
-        <SettingsRow title="Subtitle position" hint="How high the subtitles sit on the picture.">
+        <SettingsRow title="Subtitle position" hint="How high the subtitles sit, so they clear the player's controls.">
           <Pick label="Subtitle position" value={prefs.subtitleRaise} options={SUBTITLE_POSITIONS} onChange={(subtitleRaise) => setPrefs({ subtitleRaise })} />
         </SettingsRow>
       </section>
@@ -562,7 +585,7 @@ function PlaybackSection() {
         </header>
         <SettingsRow
           title="Transcode quality"
-          hint="Used when the server has to transcode. Direct play sends the original file. The seek bar shows trickplay previews when the server has them."
+          hint="The ceiling used when the server has to convert a file to play it here. A file that plays directly is sent untouched, at its own quality."
         >
           <Pick label="Transcode quality" value={prefs.maxBitrate} options={RATES} onChange={(maxBitrate) => setPrefs({ maxBitrate })} />
         </SettingsRow>

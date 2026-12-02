@@ -161,3 +161,44 @@ export function networkAddresses() {
   }
   return found
 }
+
+/** Hosts that mean "every interface" rather than one address. */
+const ANY_ADDRESS = new Set(["", "0.0.0.0", "::"])
+
+/** An address only this computer can reach. */
+export function isLoopbackHost(host: string) {
+  const value = host.toLowerCase()
+  return value === "localhost" || value === "::1" || value === "0:0:0:0:0:0:0:1" || value.startsWith("127.")
+}
+
+function urlFor(address: string, port: number) {
+  return address.includes(":") ? `http://[${address}]:${port}` : `http://${address}:${port}`
+}
+
+export interface ServerAddresses {
+  /** The address to open on this computer. */
+  localUrl: string
+  /** That address first, then the ones a device on the network can use. */
+  urls: string[]
+  /** Only the addresses another device can reach; empty when the socket is loopback only. */
+  network: string[]
+}
+
+/**
+ * The addresses to advertise for a running server, read from the socket it actually bound rather
+ * than from the host it was configured with. A server that asked for 0.0.0.0 but ended up on
+ * 127.0.0.1 - a hosting shell's loopback hook, or an interface that could not be bound - must not
+ * tell a television it is on the network. A server pinned to one interface advertises only that
+ * address instead of every address of the machine.
+ */
+export function serverAddresses(boundHost: string, port: number): ServerAddresses {
+  const host = (boundHost || "").trim().replace(/^\[|\]$/g, "")
+  if (isLoopbackHost(host)) {
+    const localUrl = urlFor("127.0.0.1", port)
+    return { localUrl, urls: [localUrl], network: [] }
+  }
+  const addresses = ANY_ADDRESS.has(host) ? networkAddresses() : [host]
+  const network = addresses.map((address) => urlFor(address, port))
+  const localUrl = ANY_ADDRESS.has(host) ? urlFor("127.0.0.1", port) : network[0]
+  return { localUrl, urls: [localUrl, ...network.filter((url) => url !== localUrl)], network }
+}

@@ -210,10 +210,20 @@ export interface LiveStreamResponse {
 export type HomeCardStyle = "poster" | "landscape"
 export type HomeCardSize = "small" | "medium" | "large"
 
+/**
+ * How Home opens. `cinema` gives the featured title the top of the screen and the rows follow it;
+ * `compact` starts at the rows, so one more of them fits above the fold. The two are the same
+ * screen composed two ways, not two screens: every row, shape and size setting stays in force.
+ */
+export type HomeStyle = "cinema" | "compact"
+
+/** How much room Home puts between its rows, and how tightly a strip is packed. */
+export type HomeDensity = "comfortable" | "compact"
+
 /** Which scores are drawn with a title. "both" is what Miru has always shown. */
 export type RatingsDisplay = "both" | "community" | "critic" | "none"
 
-/** One entry in the navigation rail: a library, and whether the rail shows it. */
+/** One entry in the navigation rail: a library, Home or Favorites (see `HOME_NAV_ID`), and whether the rail shows it. */
 export interface NavItemSetting {
   id: string
   visible: boolean
@@ -265,6 +275,20 @@ export interface Preferences {
   subtitleSize: "small" | "medium" | "large"
   subtitleRaise: number
   showHero: boolean
+  /**
+   * The shape of Home's top. Kept apart from `showHero`: the featured title is one thing to turn
+   * off for a while, and the layout is another thing to choose once.
+   */
+  homeStyle: HomeStyle
+  /** Roomy rows, or one more of them on the screen. */
+  density: HomeDensity
+  /**
+   * How long the featured title holds before the hero turns to the next one, in seconds.
+   *
+   * It is one beat for every screen that features a title - Home, the library screens and Favorites
+   * draw the same hero - and the factory value is the 15 seconds `HERO_DWELL_MS` has always been.
+   */
+  heroInterval: number
   homeRows: HomeRowSetting[]
   navItems: NavItemSetting[]
   libraryStyle: HomeCardStyle

@@ -11,7 +11,12 @@ import { execFile } from "node:child_process"
 
 export const TICKS = 10_000_000
 
-export type MediaKind = "Movie" | "Series" | "Season" | "Episode" | "CollectionFolder"
+/**
+ * What a scan can find. `BoxSet` is never found on disk: it is the type of a collection this server
+ * derives from metadata it already holds (see `collections.ts`), and it is a kind of item the
+ * client already draws a page for.
+ */
+export type MediaKind = "Movie" | "Series" | "Season" | "Episode" | "BoxSet" | "CollectionFolder"
 
 export interface MediaStreamInfo {
   Index: number
@@ -774,7 +779,11 @@ export async function scanLibrary(options: ScanOptions): Promise<MediaLibrary> {
       .map(([number, season]) => {
         const count = [...entries.values()].filter((entry) => entry.item.SeasonId === season.id).length
         const first = [...entries.values()].find((entry) => entry.item.SeasonId === season.id)
-        const art = seriesArt.primary ? seriesArt : first?.art || {}
+        // A season carries the artwork in its own folder, never the show's: stamping the show's
+        // poster on every season is what made a row of seasons one picture ten times over. A season
+        // with none of its own is drawn by the page's own fallback until the provider's season
+        // poster is downloaded for it.
+        const art = first?.art || {}
         const tag = thumbnailTag(art.primary) || undefined
         const imageTags: Record<string, string> = tag ? { Primary: tag } : {}
         return {

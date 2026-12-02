@@ -1,7 +1,7 @@
 import { promises as fs } from "node:fs"
 import path from "node:path"
 import type { LibraryEntry, MediaItem } from "./mediaLibrary"
-import type { ArtworkImage, MetaDetails, MetaMatch, MetadataProvider } from "./metadata"
+import type { ArtworkImage, MetaDetails, MetaEpisode, MetaMatch, MetadataProvider } from "./metadata"
 
 /**
  * Metadata and artwork management: the library-wide view of what Miru knows about its titles, the
@@ -19,8 +19,8 @@ import type { ArtworkImage, MetaDetails, MetaMatch, MetadataProvider } from "./m
  * from a JSON file. A person's choices are always read last, so no refresh can undo them.
  */
 
-export type ManageMode = "refresh" | "identify" | "repair"
-export type ManageScope = "all" | "unmatched" | "missing-poster" | "missing-backdrop" | "ids"
+export type ManageMode = "refresh" | "identify" | "repair" | "artwork"
+export type ManageScope = "all" | "unmatched" | "missing-poster" | "missing-backdrop" | "missing-artwork" | "ids"
 export type JobStatus = "running" | "paused" | "cancelled" | "done" | "interrupted" | "failed"
 
 export interface ManageEdit {
@@ -40,6 +40,39 @@ interface EditRecord extends ManageEdit {
   updatedAt: string
 }
 
+/**
+ * What the provider says about one episode, kept only where it stated something.
+ *
+ * The title is the point: the scanner can only name an episode by what its file is called, and a
+ * release file name is not a title. Nothing here is inferred - a field the provider left empty is
+ * absent, and the library's own value stays.
+ */
+export interface EpisodeFacts {
+  name?: string
+  overview?: string
+  airDate?: string
+  rating?: number
+}
+
+/**
+ * One show's provider episode list, keyed by the provider's own season and episode numbers.
+ *
+ * `tmdbId` is kept so a changed match can be told from the same match, and `title` is the show's
+ * official title, which is what an episode row and the player name the show with.
+ */
+interface SeriesEpisodes {
+  tmdbId: string
+  title?: string
+  at: string
+  seasons: Record<string, Record<string, EpisodeFacts>>
+}
+
+/** How many seasons and episodes of a show the provider described. */
+export interface SeriesEnrichment {
+  seasons: number
+  episodes: number
+}
+
 interface ArtworkChoice {
   /** The provider's own path, so the choice can be explained as well as served. */
   path: string
@@ -53,6 +86,12 @@ interface ArtworkChoice {
 interface ArtworkRecord {
   poster?: ArtworkChoice
   backdrop?: ArtworkChoice
+  /**
+   * The title's wordmark. It replaces the name in type on the screens that feature a title, so it is
+   * stored beside the poster and the backdrop and served the same way - from a downloaded file, on
+   * a tag that changes with it.
+   */
+  logo?: ArtworkChoice
 }
 
 export interface ManageStatus {
@@ -87,6 +126,13 @@ export interface ManageOverview {
   attention: number
 }
 
+/** One title a job could not finish, kept so it can be tried again without redoing the rest. */
+export interface JobFailure {
+  id: string
+  name: string
+  reason: string
+}
+
 export interface ManageLog {
   id: string
   mode: ManageMode
@@ -97,6 +143,15 @@ export interface ManageLog {
   matched: number
   failed: number
   downloaded: number
+  /** Of the downloads, how many were posters and how many were backdrops. */
+  posters: number
+  backdrops: number
+  /** Of the downloads, how many were title logos. */
+  logos: number
+  /** Episodes whose title or synopsis the provider supplied during the job. */
+  episodes: number
+  /** The titles that failed, with the reason, so a retry can name just those. */
+  failures: JobFailure[]
   startedAt: string
   endedAt?: string
   current?: string
@@ -119,6 +174,18 @@ interface Options {
 const TEXT_LIMIT = 4000
 const YEAR_FLOOR = 1870
 const YEAR_CEILING = 2200
+const DAY_MS = 24 * 60 * 60 * 1000
+/**
+ * How long a file may predate the episode it is named after before the numbering is doubted.
+ *
+ * A downloaded episode cannot exist before it aired; a month of slack covers a pre-air release, a
+ * clock that disagrees and a file copied long after. Beyond that the local numbering and the
+ * provider's are not describing the same thing, and the local title - which is at least true of the
+ * file - is left alone rather than replaced with a title that belongs to another episode.
+ */
+const AIR_DATE_GRACE_MS = 30 * DAY_MS
+/** Shows enriched in the background at once, so a page of episodes cannot start a burst of requests. */
+const WARM_LIMIT = 3
 
 function cleanText(value: unknown, limit = 400) {
   if (typeof value !== "string") return undefined
@@ -176,13 +243,68 @@ export function createLibraryMeta(options: Options) {
   const root = path.join(options.cacheDir, "meta")
   const editsFile = path.join(root, "edits.json")
   const artworkFile = path.join(root, "artwork.json")
+  const episodesFile = path.join(root, "episodes.json")
   const jobFile = path.join(root, "job.json")
   const artDir = path.join(root, "art")
 
   let edits: Record<string, EditRecord> = {}
   let artwork: Record<string, ArtworkRecord> = {}
+  /** Episode titles and synopses, per show, read without a request on every page that needs them. */
+  let episodes: Record<string, SeriesEpisodes> = {}
   let job: JobRecord | null = null
   let loaded = false
+  /** Shows being enriched right now, so two page views of one show cost one set of requests. */
+  const enriching = new Map<string, Promise<SeriesEnrichment>>()
+  /**
+   * What the provider already says about a film or a show, by item id.
+   *
+   * The matcher and the metadata job keep a match, and a full answer, for every title they have
+   * identified - but those answers live beside the matches, and every page reads the library's own
+   * record instead. That record is built from file and folder names, so it has no synopsis and no
+   * genres, score or certificate: this is the overlay that puts the provider's answer where every
+   * screen can read it.
+   *
+   * It is read with `peek`, which only ever reads an answer already on disk: opening a page never
+   * waits on the network, and nothing is fetched for a title the manager has not identified.
+   */
+  const providerFacts = new Map<string, MetaDetails>()
+  let factsAsked = false
+
+  /** Read one title's stored answer into the overlay, or drop it when the provider has none. */
+  async function rememberFacts(entry: LibraryEntry) {
+    if (entry.item.Type !== "Movie" && entry.item.Type !== "Series") return
+    const match = await options.metadata.knownMatch(metaItemOf(entry)).catch(() => null)
+    if (!match) {
+      providerFacts.delete(entry.item.Id)
+      return
+    }
+    const details = await options.metadata.peek(match).catch(() => null)
+    if (details) providerFacts.set(entry.item.Id, details)
+    else providerFacts.delete(entry.item.Id)
+  }
+
+  /**
+   * Read every identified film and show's answer, a few at a time.
+   *
+   * Called after a scan and from the first page that needs a title, so a library opened straight
+   * after the server starts is described from the same answers the Details pages already show.
+   * Asking twice is free: the provider memoises what it has read, and a second pass only walks the
+   * map it has already filled.
+   */
+  async function warmFacts() {
+    if (factsAsked && providerFacts.size > 0) return
+    factsAsked = true
+    const wanted = [...options.entries().values()].filter(candidate)
+    let index = 0
+    const workers = Array.from({ length: 12 }, async () => {
+      while (index < wanted.length) {
+        const entry = wanted[index]
+        index += 1
+        await rememberFacts(entry)
+      }
+    })
+    await Promise.all(workers)
+  }
 
   async function readStored<T>(file: string, fallback: T): Promise<T> {
     try {
@@ -204,7 +326,17 @@ export function createLibraryMeta(options: Options) {
     if (loaded) return
     edits = await readStored<Record<string, EditRecord>>(editsFile, {})
     artwork = await readStored<Record<string, ArtworkRecord>>(artworkFile, {})
+    episodes = await readStored<Record<string, SeriesEpisodes>>(episodesFile, {})
     job = await readStored<JobRecord | null>(jobFile, null)
+    // A job written by an older build has no artwork counts and no failure list; it is read as one
+    // that simply has none, rather than being thrown away.
+    if (job) {
+      job.posters = Number(job.posters) || 0
+      job.backdrops = Number(job.backdrops) || 0
+      job.logos = Number(job.logos) || 0
+      job.episodes = Number(job.episodes) || 0
+      if (!Array.isArray(job.failures)) job.failures = []
+    }
     // A job that was running when the server stopped cannot be running now. Its progress is kept,
     // and the manager offers to continue it rather than pretending it finished.
     if (job && (job.status === "running" || job.status === "paused")) {
@@ -213,6 +345,33 @@ export function createLibraryMeta(options: Options) {
       await writeStored(jobFile, job)
     }
     loaded = true
+  }
+
+  /**
+   * The provider's answer laid over the library's own record, for the fields the record lacks.
+   *
+   * Only a film or a show is described this way - an episode's synopsis is already overlaid by
+   * `applyProvider` - and only where the library says nothing: a field read from the file, or one
+   * a person has edited, is never replaced by the provider's. Genres, the score, the certificate,
+   * the tagline, the studio and a runtime the file did not state are the ones worth having, because
+   * they are what a hero, a card and a Details page read.
+   */
+  function applyFacts(item: MediaItem): MediaItem {
+    if (item.Type !== "Movie" && item.Type !== "Series") return item
+    const facts = providerFacts.get(item.Id)
+    if (!facts) return item
+    const next: MediaItem = { ...item }
+    if (!next.Overview && facts.overview) next.Overview = facts.overview
+    if (!next.Taglines?.length && facts.tagline) next.Taglines = [facts.tagline]
+    if (!next.Genres?.length && facts.genres?.length) next.Genres = [...facts.genres]
+    if (next.CommunityRating == null && typeof facts.rating === "number" && facts.rating > 0) {
+      next.CommunityRating = Math.round(facts.rating * 10) / 10
+    }
+    if (!next.OfficialRating && facts.certification) next.OfficialRating = facts.certification
+    if (!next.Studios?.length && facts.companies?.length) next.Studios = facts.companies.map((name) => ({ Name: name }))
+    if (!next.PremiereDate && facts.releaseDate) next.PremiereDate = facts.releaseDate
+    if (!next.RunTimeTicks && item.Type === "Movie" && facts.runtime) next.RunTimeTicks = facts.runtime * 60 * 10_000_000
+    return next
   }
 
   function metaItemOf(entry: LibraryEntry) {
@@ -257,23 +416,246 @@ export function createLibraryMeta(options: Options) {
     return next
   }
 
-  /** Chosen artwork, stamped into the image tags so the app's own URLs change with it. */
+  /**
+   * Chosen artwork, stamped into the image tags so the app's own URLs change with it.
+   *
+   * A logo is stamped as `ImageTags.Logo`, which is the tag every screen reads before it draws a
+   * title's name in type: with one there, the wordmark is drawn instead of the name.
+   */
   function applyArtwork(item: MediaItem): MediaItem {
     const chosen = artwork[item.Id]
     if (!chosen) return item
     let next = item
     if (chosen.poster) next = { ...next, ImageTags: { ...(next.ImageTags || {}), Primary: chosen.poster.tag, Thumb: chosen.poster.tag } }
     if (chosen.backdrop) next = { ...next, BackdropImageTags: [chosen.backdrop.tag] }
+    if (chosen.logo) next = { ...next, ImageTags: { ...(next.ImageTags || {}), Logo: chosen.logo.tag } }
+    return next
+  }
+
+  /**
+   * What the provider says about a show and its episodes, laid over the library's own record.
+   *
+   * Only a show the matcher already committed itself to has anything here, and an episode is found
+   * by the season and episode numbers the scanner read from its name - never by its position in a
+   * folder, never by how alike two titles look. The show's official title replaces a folder name
+   * that was only ever a guess at one; a person's edit still wins, because it is applied last.
+   */
+  function applyProvider(item: MediaItem): MediaItem {
+    if (item.Type === "Series") {
+      const show = episodes[item.Id]
+      if (!show?.title || show.title === item.Name) return item
+      return { ...item, Name: show.title }
+    }
+    if (item.Type !== "Episode" || !item.SeriesId) return item
+    const show = episodes[item.SeriesId]
+    if (!show) return item
+    const seriesName = show.title && show.title !== item.SeriesName ? show.title : undefined
+    const facts = show.seasons[String(item.ParentIndexNumber)]?.[String(item.IndexNumber)]
+    if (!facts) return seriesName ? { ...item, SeriesName: seriesName } : item
+    // A file cannot have existed before the episode it would be named after aired. When the dates
+    // say it did, the two numberings disagree, and the local title is left as the file has it.
+    if (facts.airDate && item.DateCreated) {
+      const aired = Date.parse(facts.airDate)
+      const owned = Date.parse(item.DateCreated)
+      if (Number.isFinite(aired) && Number.isFinite(owned) && aired - owned > AIR_DATE_GRACE_MS) return item
+    }
+    const next: MediaItem = { ...item }
+    if (seriesName) next.SeriesName = seriesName
+    if (facts.name) next.Name = facts.name
+    if (!item.Overview && facts.overview) next.Overview = facts.overview
+    if (!item.PremiereDate && facts.airDate) next.PremiereDate = facts.airDate
+    if (item.CommunityRating == null && facts.rating) next.CommunityRating = facts.rating
     return next
   }
 
   function effective(item: MediaItem) {
-    return applyArtwork(applyEdit(item))
+    return applyEdit(applyArtwork(applyFacts(applyProvider(item))))
   }
 
-  /** The file to serve for a chosen poster or backdrop, or null to fall back to the library's own. */
-  function chosenFile(itemId: string, kind: "poster" | "backdrop") {
+  /** The file to serve for a chosen poster, backdrop or logo, or null to fall back to the library's own. */
+  function chosenFile(itemId: string, kind: "poster" | "backdrop" | "logo") {
     return artwork[itemId]?.[kind]?.file || null
+  }
+
+  /**
+   * Ask the provider what it says about a show's episodes, and keep the answer.
+   *
+   * Only a show that is already matched is asked - viewing a page never creates a match, because
+   * deciding what a title is belongs to the matcher and to the viewer, not to a page render. One
+   * request per season the library holds, cached by the provider for a month, so a show is asked
+   * about once and every later page reads the stored answer. The episode numbers come from the same
+   * files the rows do: an episode is described only when the provider has that exact season and
+   * episode, and the rest are left to their file names.
+   */
+  async function enrichSeries(seriesId: string): Promise<SeriesEnrichment> {
+    await load()
+    const entry = options.entries().get(seriesId)
+    if (!entry || entry.item.Type !== "Series") return { seasons: 0, episodes: 0 }
+    const pending = enriching.get(seriesId)
+    if (pending) return pending
+
+    const run = (async () => {
+      const match = await options.metadata.knownMatch(metaItemOf(entry))
+      if (!match || match.kind !== "tv") return { seasons: 0, episodes: 0 }
+      const numbers = [
+        ...new Set(
+          [...options.entries().values()]
+            .filter((candidate) => candidate.item.Type === "Episode" && candidate.item.SeriesId === seriesId)
+            .map((candidate) => candidate.item.ParentIndexNumber)
+            .filter((number): number is number => typeof number === "number"),
+        ),
+      ].sort((a, b) => a - b)
+
+      const seasons: Record<string, Record<string, EpisodeFacts>> = {}
+      let described = 0
+      let answered = 0
+      let firstError: unknown = null
+      for (const number of numbers) {
+        let found: Record<string, MetaEpisode>
+        try {
+          found = await options.metadata.seasonEpisodes(match, number)
+          answered += 1
+          // The same answer carries the season's own poster (`poster_path`), so the row of seasons
+          // gets its own pictures as a side effect of describing the episodes - no extra request.
+          const seasonEntry = seasonEntriesOf(seriesId).find((candidate) => candidate.item.IndexNumber === number)
+          if (seasonEntry) await collectSeasonPoster(seasonEntry, match, number).catch(() => false)
+        } catch (error) {
+          // A season the provider does not have is not a failed show: a folder can hold a season
+          // number the provider never used. That season is left to its file names and the rest of
+          // the show is still described. Only a show whose every season failed is a failure.
+          if (!firstError) firstError = error
+          continue
+        }
+        const rows: Record<string, EpisodeFacts> = {}
+        for (const [key, episode] of Object.entries(found)) {
+          const index = key.split(":")[1]
+          if (!index) continue
+          const facts: EpisodeFacts = {}
+          if (episode.name) facts.name = episode.name
+          if (episode.overview) facts.overview = episode.overview
+          if (episode.airDate) facts.airDate = episode.airDate
+          if (typeof episode.rating === "number" && episode.rating > 0) facts.rating = episode.rating
+          if (Object.keys(facts).length === 0) continue
+          rows[index] = facts
+          described += 1
+        }
+        if (Object.keys(rows).length > 0) seasons[String(number)] = rows
+      }
+
+      if (numbers.length > 0 && answered === 0 && firstError) throw firstError
+
+      const record: SeriesEpisodes = { tmdbId: match.tmdbId, title: match.title, at: new Date().toISOString(), seasons }
+      const previous = episodes[seriesId]
+      const changed =
+        !previous ||
+        previous.tmdbId !== record.tmdbId ||
+        previous.title !== record.title ||
+        JSON.stringify(previous.seasons) !== JSON.stringify(record.seasons)
+      if (changed) {
+        episodes[seriesId] = record
+        await writeStored(episodesFile, episodes)
+      }
+      return { seasons: Object.keys(seasons).length, episodes: described }
+    })()
+
+    enriching.set(seriesId, run)
+    try {
+      return await run
+    } finally {
+      enriching.delete(seriesId)
+    }
+  }
+
+  /**
+   * Ask about a show in the background, for a list that draws episodes but is not a show's page.
+   *
+   * A page that names a dozen shows' episodes has no business waiting on a dozen lookups, so it
+   * draws what is stored and this fills in the rest for the next time it is drawn. Capped, because
+   * one page view must not become a burst of requests.
+   */
+  function warmSeries(seriesId: string) {
+    if (!seriesId || enriching.has(seriesId) || enriching.size >= WARM_LIMIT) return
+    void enrichSeries(seriesId).catch(() => {})
+  }
+
+  /** The seasons the library holds of one show, with the number each was filed under. */
+  function seasonEntriesOf(seriesId: string) {
+    const list: LibraryEntry[] = []
+    for (const entry of options.entries().values()) {
+      if (entry.item.Type !== "Season" || entry.item.SeriesId !== seriesId) continue
+      if (typeof entry.item.IndexNumber !== "number") continue
+      list.push(entry)
+    }
+    return list
+  }
+
+  /**
+   * One season's own poster, downloaded once and remembered as that season's chosen artwork.
+   *
+   * It is stored exactly as a poster a person picked is - keyed by the season's own id, under the
+   * same `poster` slot - so the server already has a way to serve it and the item already has a way
+   * to announce it: `ImageTags.Primary` changes with the season, the app asks the season's own
+   * `/Images/Primary`, and no part of the image path needed a season-shaped exception.
+   *
+   * An existing season poster is never replaced: it may be one a person chose, and a refresh is not
+   * a reason to overwrite a choice.
+   */
+  async function collectSeasonPoster(entry: LibraryEntry, match: MetaMatch, season: number) {
+    if (artwork[entry.item.Id]?.poster) return false
+    if (!options.metadata.seasonArtwork) return false
+    const art = await options.metadata.seasonArtwork(match, season).catch(() => null)
+    if (!art) return false
+    await chooseArtwork(entry, "poster", art.path)
+    return true
+  }
+
+  /**
+   * Every season of a show that has no poster of its own yet.
+   *
+   * This is the one metadata gap the library cannot show honestly: a show's seasons are a row of
+   * pictures, and a row of the same picture is not a choice. The provider already files a poster per
+   * season, so it is downloaded while the show is matched and kept beside the show's own artwork.
+   */
+  async function collectSeasons(seriesId: string, match: MetaMatch) {
+    let downloaded = 0
+    for (const entry of seasonEntriesOf(seriesId)) {
+      if (entry.item.IndexNumber == null) continue
+      if (await collectSeasonPoster(entry, match, entry.item.IndexNumber)) downloaded += 1
+    }
+    return downloaded
+  }
+
+  /**
+   * Fill a show's season posters in the background.
+   *
+   * A page that opens a show draws its season row from what is stored, so the row never waits on a
+   * provider: what is already downloaded is drawn, and the seasons still missing a picture are
+   * fetched for the next time the row is read. Guarded per show, so a page opened twice does not
+   * fetch its seasons twice.
+   */
+  const warmingSeasons = new Set<string>()
+  function warmSeasons(seriesId: string) {
+    const id = seriesId || ""
+    if (!id || warmingSeasons.has(id) || !options.metadata.seasonArtwork) return
+    warmingSeasons.add(id)
+    void (async () => {
+      await load()
+      const entry = options.entries().get(id)
+      if (!entry || entry.item.Type !== "Series") return
+      const match = await options.metadata.knownMatch(metaItemOf(entry)).catch(() => null)
+      if (!match || match.kind !== "tv") return
+      await collectSeasons(id, match)
+    })()
+      .catch(() => null)
+      .finally(() => warmingSeasons.delete(id))
+  }
+
+  /** Forget a show's episodes, so a changed match cannot show the old title's episodes under it. */
+  async function forgetEpisodes(seriesId: string) {
+    await load()
+    if (!episodes[seriesId]) return
+    delete episodes[seriesId]
+    await writeStored(episodesFile, episodes)
   }
 
 
@@ -456,7 +838,7 @@ export function createLibraryMeta(options: Options) {
     return editView(entry)
   }
 
-  /** Every poster and backdrop the provider offers, and what is in use now. */
+  /** Every poster, backdrop and logo the provider offers, and what is in use now. */
   async function imagesFor(entry: LibraryEntry) {
     const match = await options.metadata.knownMatch(metaItemOf(entry))
     if (!match) {
@@ -465,8 +847,9 @@ export function createLibraryMeta(options: Options) {
         match: null,
         posters: [] as ArtworkImage[],
         backdrops: [] as ArtworkImage[],
-        current: { poster: null, backdrop: null },
-        local: { poster: Boolean(entry.art.primary), backdrop: Boolean(entry.art.backdrop) },
+        logos: [] as ArtworkImage[],
+        current: { poster: null, backdrop: null, logo: null },
+        local: { poster: Boolean(entry.art.primary), backdrop: Boolean(entry.art.backdrop), logo: false },
       }
     }
     const images = await options.metadata.images(match)
@@ -476,11 +859,13 @@ export function createLibraryMeta(options: Options) {
       match: { tmdbId: match.tmdbId, title: match.title, year: match.year, source: match.source },
       posters: images.posters,
       backdrops: images.backdrops,
+      logos: images.logos,
       current: {
         poster: chosen?.poster?.path || null,
         backdrop: chosen?.backdrop?.path || null,
+        logo: chosen?.logo?.path || null,
       },
-      local: { poster: Boolean(entry.art.primary), backdrop: Boolean(entry.art.backdrop) },
+      local: { poster: Boolean(entry.art.primary), backdrop: Boolean(entry.art.backdrop), logo: false },
     }
   }
 
@@ -489,7 +874,7 @@ export function createLibraryMeta(options: Options) {
    * every rescan: it is a file of its own, named after the item, and nothing else writes there.
    * Passing null restores the library's own artwork.
    */
-  async function chooseArtwork(entry: LibraryEntry, kind: "poster" | "backdrop", file: string | null) {
+  async function chooseArtwork(entry: LibraryEntry, kind: "poster" | "backdrop" | "logo", file: string | null) {
     const itemId = entry.item.Id
     const record: ArtworkRecord = { ...(artwork[itemId] || {}) }
     if (!file) {
@@ -541,10 +926,57 @@ export function createLibraryMeta(options: Options) {
       matched: job.matched,
       failed: job.failed,
       downloaded: job.downloaded,
+      posters: job.posters,
+      backdrops: job.backdrops,
+      logos: job.logos,
+      episodes: job.episodes,
+      failures: job.failures,
       startedAt: job.startedAt,
       endedAt: job.endedAt,
       current: job.current,
       message: job.message,
+    }
+  }
+
+  /**
+   * Poster, backdrop and logo for one identified title, each only where the title has none of its
+   * own and nobody has chosen one. Nothing is replaced: a sidecar image, a poster picked in the
+   * manager, a backdrop chosen by hand and a logo already downloaded all stay exactly as they are.
+   */
+  async function collectArtwork(entry: LibraryEntry, match: MetaMatch, job: JobRecord) {
+    const chosen = artwork[entry.item.Id]
+    const wantsPoster = !entry.art.primary && !chosen?.poster
+    const wantsBackdrop = !entry.art.backdrop && !chosen?.backdrop
+    const wantsLogo = !entry.item.ImageTags?.Logo && !chosen?.logo
+    if (wantsPoster || wantsBackdrop || wantsLogo) {
+      const images = await options.metadata.images(match)
+      if (wantsPoster && images.posters[0]) {
+        await chooseArtwork(entry, "poster", images.posters[0].path)
+        job.posters += 1
+        job.downloaded += 1
+      }
+      if (wantsBackdrop && images.backdrops[0]) {
+        await chooseArtwork(entry, "backdrop", images.backdrops[0].path)
+        job.backdrops += 1
+        job.downloaded += 1
+      }
+      if (wantsLogo) {
+        // A wordmark is drawn by an `<img>` in the app, so only a format a browser paints is taken:
+        // the provider also lists SVG logos, which are not downloaded here.
+        const logo = images.logos.find((image) => /\.(png|jpe?g|webp)$/i.test(image.path))
+        if (logo) {
+          await chooseArtwork(entry, "logo", logo.path)
+          job.logos += 1
+          job.downloaded += 1
+        }
+      }
+    }
+    // A show is not finished when its own poster is: the row under it is one picture per season,
+    // and those pictures are the show's artwork too.
+    if (entry.item.Type === "Series") {
+      const seasons = await collectSeasons(entry.item.Id, match)
+      job.posters += seasons
+      job.downloaded += seasons
     }
   }
 
@@ -569,24 +1001,51 @@ export function createLibraryMeta(options: Options) {
         }
         job.current = entry.item.Name || ""
         try {
-          let match = await options.metadata.knownMatch(metaItemOf(entry))
-          if (!match && options.metadata.configured()) match = await options.metadata.match(metaItemOf(entry))
-          if (match) {
-            if (job.mode === "refresh") await options.metadata.refresh(match)
-            else await options.metadata.details(match)
-            if (await options.metadata.knownMatch(metaItemOf(entry))) job.matched += 1
-            if (job.mode === "repair" && !entry.art.primary && !artwork[entry.item.Id]?.poster) {
-              const images = await options.metadata.images(match)
-              const poster = images.posters[0]
-              if (poster) {
-                await chooseArtwork(entry, "poster", poster.path)
-                job.downloaded += 1
+          const known = await options.metadata.knownMatch(metaItemOf(entry))
+          if (job.mode === "artwork") {
+            // Artwork follows identification, never the other way round: the matcher is asked only
+            // with its own confidence rules, and a title it will not commit itself to gets no
+            // poster. Nothing here loosens a threshold or guesses an ambiguous title.
+            let match = known
+            if (!match && options.metadata.configured()) match = await options.metadata.match(metaItemOf(entry))
+            if (match) {
+              if (!known) job.matched += 1
+              await collectArtwork(entry, match, job)
+            }
+          } else {
+            let match = known
+            if (!match && options.metadata.configured()) match = await options.metadata.match(metaItemOf(entry))
+            if (match) {
+              if (job.mode === "refresh") await options.metadata.refresh(match)
+              else await options.metadata.details(match)
+              if (await options.metadata.knownMatch(metaItemOf(entry))) job.matched += 1
+              // A refresh of a show is a refresh of its episodes too: what the provider says about
+              // each one is what the rows and the player name it with.
+              if (job.mode === "refresh" && entry.item.Type === "Series") {
+                const enriched = await enrichSeries(entry.item.Id)
+                job.episodes += enriched.episodes
+              }
+              // The answer just fetched is the one every page should read from now on, so the
+              // overlay is updated here rather than waiting for the next server start.
+              await rememberFacts(entry)
+              if (job.mode === "repair" && !entry.art.primary && !artwork[entry.item.Id]?.poster) {
+                const images = await options.metadata.images(match)
+                const poster = images.posters[0]
+                if (poster) {
+                  await chooseArtwork(entry, "poster", poster.path)
+                  job.downloaded += 1
+                  job.posters += 1
+                }
               }
             }
           }
         } catch (error) {
+          const reason = error instanceof Error ? error.message : String(error)
           job.failed += 1
-          options.log(`Metadata job: ${entry.item.Name || id} failed: ${error instanceof Error ? error.message : String(error)}`)
+          job.failures.push({ id, name: entry.item.Name || "", reason })
+          // A library of thousands of failures is not a list anyone reads; the first ones are kept.
+          if (job.failures.length > 200) job.failures.shift()
+          options.log(`Metadata job: ${entry.item.Name || id} failed: ${reason}`)
         }
         job.current = undefined
         if (job.done % 4 === 0) await saveJob()
@@ -603,14 +1062,14 @@ export function createLibraryMeta(options: Options) {
 
   async function startJob(input: { mode?: string; scope?: string; ids?: string[] }) {
     await load()
-    const mode = (["refresh", "identify", "repair"] as const).includes(input.mode as ManageMode)
+    const mode = (["refresh", "identify", "repair", "artwork"] as const).includes(input.mode as ManageMode)
       ? (input.mode as ManageMode)
       : "refresh"
     if (!options.metadata.configured()) throw new Error("Add a TMDb API key on the server first.")
     if (job && (job.status === "running" || job.status === "paused")) {
       throw new Error("A metadata job is already running. Pause or cancel it first.")
     }
-    const scope = (["all", "unmatched", "missing-poster", "missing-backdrop", "ids"] as const).includes(input.scope as ManageScope)
+    const scope = (["all", "unmatched", "missing-poster", "missing-backdrop", "missing-artwork", "ids"] as const).includes(input.scope as ManageScope)
       ? (input.scope as ManageScope)
       : "all"
     const candidates = [...options.entries().values()].filter(candidate)
@@ -627,6 +1086,13 @@ export function createLibraryMeta(options: Options) {
           if (!entry.art.primary && !artwork[entry.item.Id]?.poster) chosen.push(entry.item.Id)
         } else if (scope === "missing-backdrop") {
           if (!entry.art.backdrop && !artwork[entry.item.Id]?.backdrop) chosen.push(entry.item.Id)
+        } else if (scope === "missing-artwork") {
+          const hasPoster = Boolean(entry.art.primary || artwork[entry.item.Id]?.poster)
+          const hasBackdrop = Boolean(entry.art.backdrop || artwork[entry.item.Id]?.backdrop)
+          // A title's logo is artwork too: a library filled in before logos existed comes back
+          // through this scope once, so its heroes draw wordmarks instead of names in type.
+          const hasLogo = Boolean(entry.item.ImageTags?.Logo || artwork[entry.item.Id]?.logo)
+          if (!hasPoster || !hasBackdrop || !hasLogo) chosen.push(entry.item.Id)
         }
       }
       ids = chosen
@@ -642,6 +1108,11 @@ export function createLibraryMeta(options: Options) {
       matched: 0,
       failed: 0,
       downloaded: 0,
+      posters: 0,
+      backdrops: 0,
+      logos: 0,
+      episodes: 0,
+      failures: [],
       startedAt: new Date().toISOString(),
       ids,
       index: 0,
@@ -654,6 +1125,16 @@ export function createLibraryMeta(options: Options) {
   async function control(action: string) {
     await load()
     if (!job) throw new Error("There is no metadata job to control.")
+    if (action === "retry") {
+      // A retry is a new job over the titles that failed, so the rest of the library is not walked
+      // again just to reach them.
+      if (job.status === "running" || job.status === "paused") {
+        throw new Error("Stop the running job before retrying its failures.")
+      }
+      const ids = [...new Set(job.failures.map((failure) => failure.id))].filter((id) => options.entries().has(id))
+      if (ids.length === 0) throw new Error("This job has no failures to try again.")
+      return startJob({ mode: "artwork", scope: "ids", ids })
+    }
     if (action === "pause" && job.status === "running") job.status = "paused"
     else if (action === "resume") {
       if (job.status === "paused") job.status = "running"
@@ -676,6 +1157,8 @@ export function createLibraryMeta(options: Options) {
     let match = await options.metadata.match(item)
     if (!match) throw new Error("This title is not matched to the provider, so there is nothing to refresh.")
     await options.metadata.refresh(match)
+    await rememberFacts(entry)
+    if (entry.item.Type === "Series") await enrichSeries(entry.item.Id).catch(() => null)
     return { match, status: await statusOf(entry) }
   }
 
@@ -695,6 +1178,12 @@ export function createLibraryMeta(options: Options) {
     job: publicJob,
     control,
     refreshOne,
+    warmFacts,
+    enrichSeries,
+    warmSeries,
+    warmSeasons,
+    collectSeasons,
+    forgetEpisodes,
     artifactDir: artDir,
   }
 }

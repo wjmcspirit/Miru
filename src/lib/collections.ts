@@ -83,6 +83,25 @@ export function collectionSizeLabel(count?: number) {
   return count === 1 ? "1 title" : `${count} titles`
 }
 
+/**
+ * The years a collection's titles came out, as one line: the first and the last, or the one year
+ * they share.
+ *
+ * Read from the titles themselves rather than from the collection's own record, which carries only
+ * the earliest of them. A title with no year is not a year zero and never widens the range; a
+ * collection whose titles carry no year at all states none, rather than inventing a span.
+ */
+export function collectionYears(members: Item[]): string {
+  const years = members
+    .map((member) => member.ProductionYear)
+    .filter((year): year is number => typeof year === "number" && year > 0)
+    .sort((left, right) => left - right)
+  if (years.length === 0) return ""
+  const first = years[0]
+  const last = years[years.length - 1]
+  return first === last ? String(first) : `${first}\u2013${last}`
+}
+
 /** Whether a view is the library that holds the server's collections. */
 export function isCollectionsLibrary(library: Item) {
   const type = (library.CollectionType || "").toLowerCase()

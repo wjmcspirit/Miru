@@ -808,7 +808,7 @@ export function createTvmazeProvider(options: MetadataProviderOptions): Metadata
     async images(): Promise<MetadataArtwork> {
       // TVmaze hands out image URLs, not artwork rights. Nothing is ever returned here, so no
       // poster picker, backdrop strip or download path can adopt one by accident.
-      return { posters: [], backdrops: [] }
+      return { posters: [], backdrops: [], logos: [] }
     },
 
     originalArtworkUrl() {

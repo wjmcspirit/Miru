@@ -3,7 +3,7 @@ import { HERO_DECODE_MS, HERO_DWELL_MS, HERO_QUIET_MS, nextSlide } from "../lib/
 import { heroArt, loadImage, logoSrc } from "../lib/images"
 import { remoteKey } from "../lib/remote"
 import type { Item } from "../lib/types"
-import { useArtMotion } from "./Stage"
+import { useArtMotion, usePageVisible } from "./Stage"
 import { usePrefs } from "../session"
 
 /** What a D-pad press looks like from here: the keys the remote sends. */
@@ -92,12 +92,26 @@ function withDeadline(promise: Promise<unknown>, ms: number) {
  *
  * `engaged` is what the screen knows about the viewer - a pointer on the hero, a card held, a
  * trailer open. It starts the quiet window rather than stopping the rotation outright.
+ *
+ * `rotateWhenMotionReduced` is for the screen that is the app's own opening shot: Home still turns
+ * its featured title for a viewer whose system asks for less motion - the picture never animates
+ * for them, because the stylesheet drops every transition - but the screen does not stand still.
+ * Every other hero leaves it off and follows the preference entirely.
  */
-export function useHeroRotation(deck: Item[], engaged = false) {
+export function useHeroRotation(
+  deck: Item[],
+  engaged = false,
+  options: { rotateWhenMotionReduced?: boolean } = {},
+) {
   const { prefs } = usePrefs()
   const moves = useArtMotion()
+  const visible = usePageVisible()
+  const canTurn = options.rotateWhenMotionReduced ? visible : moves
   const [index, setIndex] = useState(0)
   const rested = useHeroQuiet(engaged)
+  // The viewer's beat, saved with the rest of the preferences in seconds. `HERO_DWELL_MS` is the
+  // factory value and the fallback, so a store written before the setting existed turns as it did.
+  const beat = (prefs.heroInterval || HERO_DWELL_MS / 1000) * 1000
   // The deck is rebuilt on most renders; what matters is which titles are in it.
   const key = deck.map((item) => item.Id).join("\n")
   const item = deck.length > 0 ? deck[index % deck.length] : null
@@ -114,7 +128,7 @@ export function useHeroRotation(deck: Item[], engaged = false) {
   }, [key, next, prefs.preferLogos])
 
   useEffect(() => {
-    if (!rested || !moves || deck.length < 2) return
+    if (!rested || !canTurn || deck.length < 2) return
     const url = next ? heroArt(next) : null
     let cancelled = false
     const advance = () => {
@@ -127,7 +141,7 @@ export function useHeroRotation(deck: Item[], engaged = false) {
         return
       }
       void withDeadline(loadImage(url), HERO_DECODE_MS).then(advance)
-    }, HERO_DWELL_MS)
+    }, beat)
     return () => {
       cancelled = true
       window.clearTimeout(timer)
@@ -135,7 +149,7 @@ export function useHeroRotation(deck: Item[], engaged = false) {
     // `next?.Id` rather than `next`: the beat is restarted by the slide changing, not by the deck
     // being rebuilt with the same titles in it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deck.length, key, moves, next?.Id, rested])
+  }, [beat, canTurn, deck.length, key, next?.Id, rested])
 
   return item
 }

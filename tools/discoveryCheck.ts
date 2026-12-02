@@ -192,6 +192,21 @@ async function checkQueries() {
   same("a show library's hero is narrowed too", lastAsked().searchParams.get("StudioIds"), "s1")
 
   reset()
+  await api.seriesByRecentEpisodes("u1", "lib")
+  const shows = lastAsked().searchParams
+  same("a show library's recent series are still asked for by their library", shows.get("ParentId"), "lib")
+  same("and as series", shows.get("IncludeItemTypes"), "Series")
+  same("newest first", shows.get("SortBy"), "DateLastContentAdded")
+  same("and descending", shows.get("SortOrder"), "Descending")
+  same("and a caller that asks for no particular size keeps the original twenty-four", shows.get("Limit"), "24")
+
+  reset()
+  await api.seriesByRecentEpisodes("u1", "lib", undefined, 27)
+  same("Home's headroom for the shows already on screen is passed through", lastAsked().searchParams.get("Limit"), "27")
+  same("and it is still one request, not a page of them", asked.length, 1)
+  same("with the same library and ordering", lastAsked().searchParams.get("ParentId"), "lib")
+
+  reset()
   await api.item("u1", "i1")
   const fields = lastAsked().searchParams.get("Fields") || ""
   check("a title is asked for its genre ids, or a genre could never be a door", fields.includes("GenreItems"), fields)

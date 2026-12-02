@@ -12,7 +12,7 @@
  */
 import { readFileSync } from "node:fs"
 import type { Item } from "../src/lib/types"
-import { endsAtLabel, formatRuntime, metaFields, metaLine, ratingValue, remainingLabel, remainingTicks } from "../src/lib/format"
+import { endsAtLabel, formatRuntime, heroMeta, metaFields, metaLine, ratingValue, remainingLabel, remainingTicks } from "../src/lib/format"
 
 let failures = 0
 
@@ -129,40 +129,66 @@ same("an episode describes itself: its own runtime and its own end", metaFields(
 const airing = episode({ PremiereDate: "2026-05-19T00:00:00Z", RunTimeTicks: 42 * MINUTE })
 check("an episode that has aired states the day it aired", /^May 1[89], 2026/.test(metaFields(airing, "both", at)[0] || ""), metaFields(airing, "both", at)[0])
 check("and never a series' runtime", metaFields(airing, "both", at).every((field) => !field.includes("1h")), metaFields(airing, "both", at).join(" | "))
+/* The line is the year a title is from, at most two of the companies behind a show, what it is
+   certified and its score - and nothing else. A show's run of years, whether it is still on the air
+   and the rest of its production companies are facts about the record rather than about watching
+   something: they are in the title's Details drawer, with the language, the country and the
+   original release date. A field the server did not send is left out rather than left empty. */
 same(
-  "a series states its run of years and what it is, never a runtime or an end",
+  "a series states the year it began and what it is, never a runtime, its status or an end",
   metaFields(
     { Id: "s", Name: "Show", Type: "Series", ProductionYear: 2025, EndDate: "2026-05-01T00:00:00Z", Status: "Continuing", RunTimeTicks: 88 * MINUTE, CommunityRating: 8.3 },
     "both",
     at,
   ),
-  ["2025–", "Continuing", "8.3 ★"],
+  ["2025", "8.3 ★"],
 )
-/* A show's network is a fact about the show, so it is stated with the rest of them rather than in a
-   row of its own under the genres: the year span, the network, the status, the rating and the
-   scores, in that order, separated by the app's own dot. A show the server gave no network for says
-   nothing rather than an empty field, and a film's studio is never stated here - that is a door to
-   browse the library by, and it stays a link on the film's own page. */
 const aired = { Id: "s", Name: "Show", Type: "Series", ProductionYear: 2008, EndDate: "2014-05-01T00:00:00Z", Status: "Ended", OfficialRating: "TV-MA", CommunityRating: 7.6 }
 same(
-  "a series states the network it aired on, between its run of years and what it is",
+  "a series states its network, but never its production status",
   metaFields({ ...aired, Studios: [{ Id: "n1", Name: "HBO" }] }, "both", at),
-  ["2008–2014", "HBO", "Ended", "TV-MA", "7.6 ★"],
+  ["2008", "HBO", "TV-MA", "7.6 ★"],
 )
 same(
   "and the whole line reads as the one row the reference states",
   metaLine({ ...aired, Studios: [{ Id: "n1", Name: "HBO" }] }, "both", at),
-  "2008–2014  ·  HBO  ·  Ended  ·  TV-MA  ·  7.6 ★",
+  "2008  ·  HBO  ·  TV-MA  ·  7.6 ★",
 )
 same(
   "a show the server gave no network for states nothing rather than an empty field",
   metaFields({ Id: "s", Name: "Show", Type: "Series", ProductionYear: 2025, Status: "Continuing", Studios: [] }, "both", at),
-  ["2025–", "Continuing"],
+  ["2025"],
 )
 same(
-  "and every network a show aired on is stated, in the order the server listed them",
+  "two networks are stated, in the order the server listed them",
   metaFields({ Id: "s", Name: "Show", Type: "Series", Studios: [{ Id: "n1", Name: "HBO" }, { Id: "n2", Name: "HBO Max" }] }, "both", at),
   ["HBO", "HBO Max"],
+)
+same(
+  "and a third company is left to the Details drawer rather than crowding the line",
+  metaFields(
+    { Id: "s", Name: "Show", Type: "Series", Studios: [{ Id: "n1", Name: "HBO" }, { Id: "n2", Name: "HBO Max" }, { Id: "n3", Name: "A Third Company" }] },
+    "both",
+    at,
+  ),
+  ["HBO", "HBO Max"],
+)
+/* A show's head does not state its networks at all: the facts a viewer decides by are the year,
+   the certificate, what it is and its score, and the companies behind the show live in Details. */
+same(
+  "a show's own head states the year, the certificate and the score, and no network",
+  heroMeta({ ...aired, Studios: [{ Id: "n1", Name: "HBO" }] }, "both"),
+  { leading: ["2008", "TV-MA"], rating: "7.6 ★" },
+)
+same(
+  "and a film's head states its year, runtime and certificate, in that order",
+  heroMeta(movie({ ProductionYear: 2017, OfficialRating: "R", CommunityRating: 6.4 }), "both"),
+  { leading: ["2017", "1h 28m", "R"], rating: "6.4 ★" },
+)
+same(
+  "a show with no year of its own takes the year it premiered, rather than stating nothing",
+  heroMeta({ Id: "s", Name: "Show", Type: "Series", PremiereDate: "2018-01-03T00:00:00Z" }, "both"),
+  { leading: ["2018"], rating: "" },
 )
 same(
   "a studio with no name is not a fact either, so nothing is stated for it",
@@ -207,7 +233,17 @@ const library = readFileSync("src/pages/Library.tsx", "utf8")
 const heroDrawn = hero.replace(/\{\/\*[\s\S]*?\*\/\}/g, "")
 check("the line is one component, built from the shared fields", meta.includes("metaFields(item, prefs.ratings") && meta.includes("export function MetaLine("), "Meta.tsx")
 check("every hero draws it, directly under the title", heroDrawn.includes("<MetaLine item={item}") && /<p className="hero-episode">[\s\S]{0,80}<MetaLine item=\{item\}/.test(heroDrawn), "Hero.tsx")
-check("a title's own page draws it too", (itemPage.match(/<MetaLine item=\{/g) || []).length >= 2, "Item.tsx")
+/* A title's head draws the facts a viewer decides by through `HeroFacts`, which is `heroMeta` plus
+   the genres; the episode a season's banner describes still states its own line through `MetaLine`.
+   What used to be asked here was that the head drew `MetaLine` itself, which is the dump of every
+   field the server held - the defect this milestone removes. */
+check(
+  "a title's own page draws the chosen facts in its head and the full line for a focused episode",
+  (itemPage.match(/<HeroFacts item=\{/g) || []).length >= 2 &&
+    itemPage.includes("heroMeta(item, prefs.ratings)") &&
+    itemPage.includes("<MetaLine item={episode}"),
+  "Item.tsx",
+)
 /* What a title *is* is not stated in this line. Its genres are drawn as doors on the title's own
    page, where each one opens the library narrowed to that genre, so the line carries the title's
    own facts and nothing else - and because a hero is one component, Home's line and a library's say
@@ -220,11 +256,15 @@ check(
     !meta.includes("fields.push(genres)"),
   "Hero.tsx and Meta.tsx",
 )
+/* A genre is stated once, as a door in the fact line itself, so the page cannot draw the same list
+   twice - in the line and again as a row of chips under it. */
 check(
-  "while a title's own page keeps its genres as doors, and a library keeps filtering by them",
-  itemPage.includes('className="meta-links genre-pills"') &&
+  "a title's own page keeps its genres as doors inside the fact line, and a library keeps filtering by them",
+  itemPage.includes('className="kicker hero-facts"') &&
+    itemPage.includes('className="hero-genre"') &&
     itemPage.includes("genreLinks(item)") &&
     itemPage.includes("genreName=") &&
+    !itemPage.includes('className="meta-links genre-pills"') &&
     library.includes("All genres") &&
     library.includes("chooseGenre"),
   "Item.tsx and Library.tsx",

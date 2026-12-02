@@ -102,6 +102,12 @@ export function ownArrows(node: HTMLElement, adjust: ArrowAdjuster) {
 
 /** The nearest registered control around whatever is focused, if it wants the press. */
 function arrowAdjuster() {
+  // A compact settings row is one line of controls - a shape, a size, the move buttons and a
+  // switch - and the sideways press there belongs to walking that line. A switch keeps its own
+  // Left/Right shortcut only where it sits alone on its row, as every other settings row does;
+  // sharing a line, it turned its own row off instead of handing the remote back.
+  const line = document.activeElement?.closest?.(".row-item")
+  if (line && line.querySelectorAll(FOCUSABLE).length > 1) return null
   let node = document.activeElement instanceof HTMLElement ? document.activeElement : null
   while (node) {
     const adjust = arrowAdjusters.get(node)
@@ -579,7 +585,7 @@ function stepList(current: FocusItem, items: FocusItem[], key: "ArrowUp" | "Arro
 }
 
 const BAND =
-  ".scroller, .grid, .card-board, .episodes, .library-icons, .letter-row, .filter-row, .actions, .meta-links, .settings-head, .settings-menu, .settings-row, .choice, .seconds, .search-picks, .search-hits, .search-browse, .search-voice-row, .key-row"
+  ".scroller, .grid, .card-board, .episodes, .library-icons, .letter-row, .filter-row, .actions, .meta-links, .settings-head, .settings-menu, .settings-tabs, .settings-row, .row-item, .choice, .seconds, .search-picks, .search-hits, .search-browse, .search-voice-row, .key-row, .person-filmography"
 
 function containerOf(node: HTMLElement) {
   return node.closest<HTMLElement>(BAND)
@@ -609,6 +615,11 @@ function kind(band: HTMLElement): "strip" | "grid" | "list" {
     band.classList.contains("letter-row") ||
     band.classList.contains("meta-links") ||
     band.classList.contains("settings-row") ||
+    // A compact settings row - one Home row's shape, move buttons and switch, or one top-bar
+    // destination's - is the same kind of line as a settings row, and so is the tab bar over them:
+    // Left and Right walk the line, Up and Down leave it for the line above or below.
+    band.classList.contains("row-item") ||
+    band.classList.contains("settings-tabs") ||
     band.classList.contains("settings-head") ||
     band.classList.contains("choice") ||
     band.classList.contains("seconds")
@@ -679,6 +690,27 @@ function stacked(band: HTMLElement) {
   return band.getAttribute("data-nav-flow") === "stack"
 }
 
+/**
+ * The control on a line that sits closest to the column the viewer came from.
+ *
+ * Settings lines are made of unlike controls - a switch, one or two groups of choices, a stepper,
+ * the move buttons - and no two rows hold the same number of them, so the column is the position
+ * the viewer expects to keep: an ordinal in the row would land on a different question whenever the
+ * row above had more buttons. A grid read upwards answers the same way.
+ */
+function nearestColumn(items: FocusItem[], from: FocusItem) {
+  let best = items[0]
+  let bestDx = Number.POSITIVE_INFINITY
+  for (const item of items) {
+    const dx = Math.abs(item.cx - from.cx)
+    if (dx < bestDx) {
+      best = item
+      bestDx = dx
+    }
+  }
+  return best
+}
+
 function landing(band: HTMLElement, items: FocusItem[], from: FocusItem, dir: number) {
   const list = ordered(items)
   if (list.length === 0) return null
@@ -687,22 +719,15 @@ function landing(band: HTMLElement, items: FocusItem[], from: FocusItem, dir: nu
   // last, so a press never lands in the middle of a row it has not visited yet.
   if (stacked(band)) return dir < 0 ? list[list.length - 1] : list[0]
   if (kind(band) === "strip") {
-    // A settings row is a line of unlike controls - a switch, one or two groups of choices, a
-    // stepper or the move buttons - and its rows do not all hold the same number of them. The
-    // control nearest the one the viewer left is the horizontal position they expect; an ordinal
-    // in the row would land on a different question whenever the row above had more buttons.
-    if (band.classList.contains("settings-row")) {
-      let best = list[0]
-      let bestDx = Number.POSITIVE_INFINITY
-      for (const item of list) {
-        const dx = Math.abs(item.cx - from.cx)
-        if (dx < bestDx) {
-          best = item
-          bestDx = dx
-        }
-      }
-      return best
+    // A settings line keeps the column the press came from; the tab bar is entered on the section
+    // in force instead.
+    if (band.classList.contains("settings-tabs")) {
+      // The tab bar is one row of sections: Up from the page arrives on the tab in force - the
+      // section the viewer is reading - rather than on whichever tab the control they left happens
+      // to sit above.
+      return list.find((item) => item.node.getAttribute("aria-selected") === "true") || list[0]
     }
+    if (band.classList.contains("settings-row") || band.classList.contains("row-item")) return nearestColumn(list, from)
     return list[Math.min(lane, list.length - 1)]
   }
   /* A grid is read from its own beginning. A press of Down from a band above it - a heading, the
@@ -714,19 +739,7 @@ function landing(band: HTMLElement, items: FocusItem[], from: FocusItem, dir: nu
      to the row at the bottom of the screen, at the column the viewer is in. */
   const rows = gridRows(list)
   const shown = shownRows(rows)
-  if (dir < 0) {
-    const row = shown[shown.length - 1] || rows[rows.length - 1]
-    let best = row[0]
-    let bestDx = Number.POSITIVE_INFINITY
-    for (const item of row) {
-      const dx = Math.abs(item.cx - from.cx)
-      if (dx < bestDx) {
-        best = item
-        bestDx = dx
-      }
-    }
-    return best
-  }
+  if (dir < 0) return nearestColumn(shown[shown.length - 1] || rows[rows.length - 1], from)
   return (shown[0] || rows[0])[0]
 }
 
@@ -754,16 +767,7 @@ function enterRow(from: FocusItem, items: FocusItem[]) {
   const pool = inside.length > 0 ? inside : items
   const within = pool.filter((item) => item.rect.right > box.left + 4 && item.rect.left < box.right - 4)
   const list = within.length > 0 ? within : pool
-  let best = list[0]
-  let bestDx = Number.POSITIVE_INFINITY
-  for (const item of list) {
-    const dx = Math.abs(item.cx - from.cx)
-    if (dx < bestDx) {
-      best = item
-      bestDx = dx
-    }
-  }
-  return best
+  return nearestColumn(list, from)
 }
 
 function alive(node: HTMLElement | null): node is HTMLElement {

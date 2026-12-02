@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom"
 import * as api from "../lib/api"
 import { backdropSrc, primarySrc, thumbSrc } from "../lib/images"
 import { holdBack, isBackKey } from "../lib/remote"
-import { trailerSearch, youtubeEmbed, youtubeThumb } from "../lib/trailer"
+import { trailerSearch, youtubeEmbed, youtubeId, youtubeThumb } from "../lib/trailer"
 import type { Item } from "../lib/types"
 import { useSession } from "../session"
 import { PlayIcon, TrailerIcon } from "./Icons"
@@ -34,8 +34,12 @@ export function TrailerButton({
   const navigate = useNavigate()
   const [choices, setChoices] = useState<Choice[]>([])
   const [title, setTitle] = useState(item.Name || "Trailers")
+  const [finding, setFinding] = useState(true)
   const [picking, setPicking] = useState(false)
   const [remote, setRemote] = useState<Choice | null>(null)
+  // The title's own artwork stays behind the fallback, so a missing trailer reads as this title's
+  // screen rather than a black rectangle with a message in it.
+  const [art, setArt] = useState(() => backdropSrc(item) || primarySrc(item))
   // A title without a trailer on the server keeps the action: it opens the
   // YouTube search for the title in the same popup instead of the button
   // disappearing from the details page.
@@ -47,9 +51,10 @@ export function TrailerButton({
       let target = item
       if (item.Type === "Episode" && item.SeriesId) target = await api.item(userId, item.SeriesId).catch(() => item)
       if (cancel) return
-      const [saved, features] = await Promise.all([
+      const [saved, features, providerTrailers] = await Promise.all([
         api.localTrailers(userId, target.Id).catch(() => ({ Items: [] as Item[] })),
         api.specialFeatures(userId, target.Id).catch(() => [] as Item[]),
+        api.metadataTrailers(target.Id).catch(() => []),
       ])
       if (cancel) return
       const parentArt = backdropSrc(target) || primarySrc(target)
@@ -64,22 +69,33 @@ export function TrailerButton({
           image: thumbSrc(trailer) || parentArt,
         })
       }
-      const remoteChoices: Choice[] = (target.RemoteTrailers || []).flatMap((trailer) => {
-        if (!trailer.Url || !youtubeEmbed(trailer.Url)) return []
-        return [{
-          id: trailer.Url,
-          name: trailer.Name || "Trailer",
-          source: "YouTube",
-          url: trailer.Url,
-          image: youtubeThumb(trailer.Url, "max"),
-          imageFallback: youtubeThumb(trailer.Url, "hq"),
-        }]
-      })
+      const remoteByVideo = new Map<string, Choice>()
+      const addRemote = (url: string, name: string, official = false) => {
+        const videoId = youtubeId(url)
+        if (!videoId || !youtubeEmbed(url) || remoteByVideo.has(videoId)) return
+        remoteByVideo.set(videoId, {
+          id: videoId,
+          name: name || "Trailer",
+          source: official ? "Official YouTube trailer" : "YouTube",
+          url,
+          image: youtubeThumb(url, "max"),
+          imageFallback: youtubeThumb(url, "hq"),
+        })
+      }
+      for (const trailer of target.RemoteTrailers || []) {
+        if (trailer.Url) addRemote(trailer.Url, trailer.Name || "Trailer")
+      }
+      for (const trailer of providerTrailers) addRemote(trailer.url, trailer.name, trailer.official)
+      const remoteChoices = [...remoteByVideo.values()]
       setTitle(target.Name || item.Name || "Trailers")
+      setArt(parentArt)
       setChoices([...local.values(), ...remoteChoices])
+      setFinding(false)
     }
     setTitle(item.Name || "Trailers")
+    setArt(backdropSrc(item) || primarySrc(item))
     setChoices([])
+    setFinding(true)
     setPicking(false)
     setRemote(null)
     void load()
@@ -117,13 +133,15 @@ export function TrailerButton({
 
   // The button is held back until a trailer is known, so an episode never shows
   // an action that would open a search instead of the trailer it promises.
-  if (onlyWhenAvailable && choices.length === 0) return null
+  if (onlyWhenAvailable && !finding && choices.length === 0) return null
 
   return (
     <>
       <button
         className="btn icon-btn"
         type="button"
+        disabled={finding}
+        aria-busy={finding}
         onClick={() => {
           if (choices.length === 0) openSearch()
           else if (choices.length === 1) play(choices[0])
@@ -134,10 +152,10 @@ export function TrailerButton({
         }}
       >
         <TrailerIcon size={16} />
-        {label}
+        {finding ? "Finding trailer…" : label}
       </button>
       {picking && <TrailerChoices title={title} choices={choices} onPlay={play} onClose={() => { setPicking(false); onOpen?.(false) }} />}
-      {remote?.url && <TrailerPopup url={remote.url} title={remote.name} onClose={closeRemote} />}
+      {remote?.url && <TrailerPopup url={remote.url} title={remote.name} image={art || undefined} onClose={closeRemote} />}
     </>
   )
 }

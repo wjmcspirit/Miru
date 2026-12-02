@@ -12,8 +12,8 @@
  * suite: delete it when the project grows a real test runner.
  */
 import { readFileSync } from "node:fs"
-import { comingUpEpisodes, continueWatching, resumeCardDetail, resumeCardTitle } from "../src/lib/format"
-import { heroDeck, mergeHomeRows, orderMainRailLibraries, sectionTitle, sortLibraries, viewsForNavigation } from "../src/lib/homeLayout"
+import { continueWatching, resumeCardDetail, resumeCardTitle } from "../src/lib/format"
+import { FAVORITES_NAV_ID, HOME_NAV_ID, heroDeck, mergeHomeRows, railEntries, sectionTitle, sortLibraries, viewsForNavigation, oneEpisodePerSeries, type RailEntry } from "../src/lib/homeLayout"
 import type { Item } from "../src/lib/types"
 
 let failures = 0
@@ -288,41 +288,28 @@ check(
   "Home.tsx",
 )
 
-// --------------------------------------------------------------------------- what is coming up
-
-const inProgressEpisode = episode("n1", "series-a", 2, { UserData: { PlaybackPositionTicks: 10 * MINUTE } })
-const nextUp = [
-  episode("n1", "series-a", 2),
-  episode("n2", "series-b", 1),
-  episode("n3", "series-c", 1),
-  episode("n4", "series-d", 1),
-  episode("n5", "series-e", 1),
-  episode("n6", "series-b", 2),
-]
+// --------------------------------------------------------------------------- a row of show posters
 
 same(
-  "Coming up offers one episode per series, in the server's order",
-  comingUpEpisodes(nextUp, []).map((item) => item.Id),
-  ["n1", "n2", "n3", "n4", "n5"],
+  "recently added episodes keeps the newest card for each show, in the server's order",
+  oneEpisodePerSeries([
+    episode("e1", "s1", 1),
+    episode("e2", "s2", 1),
+    episode("e3", "s1", 2),
+    episode("e4", "s3", 1),
+  ]).map((item) => item.Id),
+  ["e1", "e2", "e4"],
 )
 same(
-  "an episode the Next up row is already offering is not offered twice",
-  comingUpEpisodes(nextUp, [], [episode("n1", "series-a", 2), episode("n3", "series-c", 1)]).map((item) => item.Id),
-  ["n2", "n4", "n5"],
+  "an episode the server filed under no show still gets its own card",
+  oneEpisodePerSeries([{ ...episode("e5", "s1", 1), SeriesId: undefined }]).map((item) => item.Id),
+  ["e5"],
 )
 same(
-  "an episode the viewer is part-way through is Continue watching's, not Coming up's",
-  comingUpEpisodes(nextUp, [inProgressEpisode]).map((item) => item.Id),
-  ["n2", "n3", "n4", "n5"],
+  "and a film in a mixed row is not folded into a show",
+  oneEpisodePerSeries([episode("e6", "s1", 1), title("m1", "A Film")]).map((item) => item.Id),
+  ["e6", "m1"],
 )
-same(
-  "and an episode the viewer has finished is not coming up",
-  comingUpEpisodes([episode("n7", "series-f", 1, { UserData: { Played: true } })], []),
-  [],
-)
-same("nothing to come up to is nothing", comingUpEpisodes([], []), [])
-same("a series with no id is not a series to come up in", comingUpEpisodes([episode("n8", "", 1)], []), [])
-same("and something that is not an episode is not coming up", comingUpEpisodes([title("m1", "A Film")], []), [])
 
 // --------------------------------------------------------------------------- what the rows remember
 
@@ -338,13 +325,17 @@ same("and its shape and size", [merged[0].style, merged[0].size], ["poster", "la
 same("a row the viewer turned off stays off", merged.find((row) => row.id === "continue")?.visible, false)
 same("a library the server no longer reports is dropped", merged.some((row) => row.id === "lib:l3"), false)
 same("a library that has just appeared is added, visible", merged.find((row) => row.id === "lib:l1")?.visible, true)
-same(
-  "Coming up sits with the other built-in rows, right after Next up",
-  merged.findIndex((row) => row.id === "soon") - merged.findIndex((row) => row.id === "next"),
-  1,
-)
-same("the built-in rows are named for what they hold", ["continue", "next", "soon"].map((id) => sectionTitle(id, libraries)), ["Continue watching", "Next up", "Coming up"])
+same("the built-in rows are named for what they hold", ["continue", "next"].map((id) => sectionTitle(id, libraries)), ["Continue watching", "Next up"])
 same("and a library row is named for the library", sectionTitle("lib:l1", libraries), "Recently Added Movies")
+const withRemoved = mergeHomeRows(
+  [
+    { id: "soon", visible: true, style: "poster" as const, size: "medium" as const },
+    { id: "lib:l2", visible: false, style: "poster" as const, size: "large" as const },
+  ],
+  ["l1", "l2"],
+)
+same("a removed Home row is dropped from saved preferences", withRemoved.some((row) => row.id === "soon"), false)
+same("while the saved placement and visibility of a real row are kept", [withRemoved[0].id, withRemoved[0].visible], ["lib:l2", false])
 
 // --------------------------------------------------------------------------- what the stylesheet promises
 
@@ -416,7 +407,7 @@ check("and the strip under that heading", rule(".scroller").includes("padding-in
 check("the page begins at the shared page inset", rule(".main").includes("padding: 32px var(--page-pad) 80px"), rule(".main").trim())
 check(
   "and the header is inset by the content boundary itself, so it lines up with the content below it",
-  rule(".side").includes("padding: 10px var(--content-pad)"),
+  rule(".side").includes("padding: 0 var(--content-pad)") && rule(".side").includes("height: 72px"),
   rule(".side").trim(),
 )
 check(
@@ -525,132 +516,53 @@ const ringOn = listed(".nav:focus::after")
 const focusedTab = listed(".nav:focus")
 const focusedOnly = listed(".nav:focus:not(.active)")
 const focusedName = listed(".nav:focus .nav-label")
-check(
-  "one tab's box is the size the rail names, and it is what holds the icon, the mark around it and the name under that",
-  railTab.includes("height: var(--rail-item)") && railUnits("rail-item") > 0,
-  railTab.trim(),
-)
-check(
-  "and the name is placed under that box, at the rail's own spacing",
-  railName.includes("top: calc(100% + var(--rail-name-gap))"),
-  railName.trim(),
-)
-/* The icons used to sit 2 units apart, which read as one object rather than as a row of
-   destinations. The rail's own group is spaced by the token and by nothing else, and the value is
-   what the viewer asked for: 8 to 12 units more than the 2 the group had. */
-const railGap = railUnits("rail-gap")
-check(
-  "the rail's own group is spaced by the token, not by a number of its own",
-  railGroup.includes("gap: var(--rail-gap)"),
-  railGroup.trim(),
-)
-check(
-  "and two tabs stand 8 to 12 units further apart than they did, so the icons are told apart at a glance",
-  railGap >= 10 && railGap <= 14,
-  `${railGap} units between two tabs, against the 2 they were`,
-)
-/* The rail's own height is a budget rather than a preference: the box plus the padding above and
-   below it is what pushes the hero and the first row of posters down. The fold has about 12 units
-   of room at 1080p with the medium posters under it, measured by `tools/foldCheck.ts`, so the rail
-   may grow a little and no further. */
-const railPad = Number(rule(".side").match(/padding:\s*(\d+)px var\(--content-pad\)/)?.[1] ?? "0")
-const railItem = railUnits("rail-item")
-const railIcon = railUnits("rail-icon")
-const iconTop = (railItem - railIcon) / 2
-const nameTop = railItem + railUnits("rail-name-gap")
-check(
-  "and the rail's own height stays inside what the fold can pay for",
-  railPad > 0 && railItem > 0 && railPad * 2 + railItem <= 72,
-  `${railPad}px above and below a ${railItem}px box is ${railPad * 2 + railItem} of the 844-unit canvas`,
-)
-/* The page the viewer is on: the circle, and only the circle. It is a mark behind the icon rather
-   than a wash over the tab, it is filled with a translucent dark cyan and edged with a hairline of
-   the app's cyan, and it carries no gradient: the artwork behind the rail is what the eye should be
-   drawn to, and a bright disc would fight it. */
-const circleSize = railUnits("rail-circle")
-check(
-  "the page the viewer is on is drawn in the app's own cyan",
-  activeTab.includes("color: var(--accent)"),
-  activeTab.trim(),
-)
-check(
-  "and it wears a circle behind its icon, of the size the viewer asked for",
-  circleSize >= 34 &&
-    circleSize <= 38 &&
-    circle.includes("width: var(--rail-circle)") &&
-    circle.includes("height: var(--rail-circle)"),
-  `${circleSize} units across`,
-)
-check(
-  "and the circle is centred on the icon rather than on the tab, so it stands exactly behind it",
-  circle.includes("border-radius: 50%") &&
-    circle.includes("top: calc(var(--rail-icon-top) - var(--rail-circle-inset))") &&
-    css.includes("--rail-circle-inset: calc((var(--rail-circle) - var(--rail-icon)) / 2)"),
-  circle.trim(),
-)
-check(
-  "and it is a translucent dark cyan with a hairline of the app's cyan at its edge, and no gradient",
-  /background: rgba\(\d+, \d+, \d+, 0\.\d+\);/.test(circle) &&
-    /border: 1px solid rgba\(62, 200, 255, 0\.\d+\);/.test(circle) &&
-    !/gradient/.test(circle),
-  circle.trim(),
-)
-check(
-  "and the circle is drawn whether or not the remote is on the tab",
-  activeCircle.includes("opacity: 1"),
-  activeCircle.trim(),
-)
-check(
-  "and the page's own name is drawn quietly under the icon",
-  activeName.includes("visibility: visible") && activeName.includes("opacity: 0.82"),
-  activeName.trim(),
-)
-/* Where the remote is: the app's ring, drawn around the icon's own circle and left empty. The shape
-   is what keeps the two states apart - a filled circle can never be a tab the remote is on - and its
-   halo is what stops short of the name under the tab. */
-const ringOffset = Number(ring.match(/outline-offset:\s*(\d+)px/)?.[1] ?? "0")
-const ringWeight = Number(ring.match(/outline:\s*(\d+)px solid #8ee6ff/)?.[1] ?? "0")
-const halo = Number(ring.match(/box-shadow:\s*0 0 0 (\d+)px rgba\(62, 200, 255, 0\.28\)/)?.[1] ?? "0")
-const circleEdge = iconTop + railIcon / 2 + circleSize / 2
-check(
-  "the tab the remote is on wears the app's own television ring, drawn on the icon's own circle",
-  ringWeight === 3 &&
-    ring.includes("width: var(--rail-circle)") &&
-    ring.includes("top: calc(var(--rail-icon-top) - var(--rail-circle-inset))") &&
-    ringOn.includes("opacity: 1"),
-  ring.trim(),
-)
-check(
-  "and the ring is empty, so a tab the remote is on can never be read as the page the viewer is on",
-  !/background:/.test(ring) && ring.includes("opacity: 0"),
-  ring.trim(),
-)
-check(
-  "and neither the ring nor its halo reaches the name under the tab",
-  circleEdge + ringOffset + ringWeight < nameTop && circleEdge + halo <= nameTop,
-  `the circle ends ${circleEdge}, the ring ${circleEdge + ringOffset + ringWeight}, its halo ${circleEdge + halo}, the name begins ${nameTop}`,
-)
-check(
-  "and the tab the remote is on draws its icon at full white, while the page the viewer is on keeps the app's cyan",
-  focusedOnly.includes("color: #fff") && !focusedTab.includes("color: #fff"),
-  `${focusedTab.trim()} / ${focusedOnly.trim()}`,
-)
-check(
-  "and that tab's own name is the one the rail draws loud",
-  focusedName.includes("opacity: 1") && focusedName.includes("color: #fff"),
-  focusedName.trim(),
-)
-const namedBy = listed(".side-nav.rail-named .nav.active .nav-label")
-check(
-  "and only one name is drawn at a time, so two names on tabs a few units apart cannot land on each other",
-  namedBy.includes("visibility: hidden") && namedBy.includes("opacity: 0"),
-  namedBy.trim(),
-)
+/* The rail is a row of labelled pills, and it has one state language. At rest a tab is muted;
+   the page the viewer is on is a soft fill with the accent on its icon; where the remote is, is the
+   app's white ring drawn outside the pill, never a second fill, so the two can never be confused.
+
+   No tab may draw a `::before` or `::after` at all. The retired icon rail marked the active page
+   with a circle and a ring in those pseudo-elements; the rules were deleted but their outline,
+   halo, radius and translate survived in the cascade, and the underline the next rail drew came out
+   as a short amber bar inside a cyan ring, shifted off centre - the defect this asserts against. */
+const pill = listed(".nav")
+const pillName = listed(".nav-label")
+const pillGroup = listed(".side-nav")
+const activePill = listed(".nav.active")
+const activeIcon = listed(".nav.active svg")
+const focusedPill = listed(".nav:focus")
 const shell = readFileSync("src/components/Shell.tsx", "utf8")
 check(
-  "and the rail is told when another tab has taken its one name",
-  /rail\.current\?\.classList\.toggle\("rail-named"/.test(shell) && /nameRail\(link\)/.test(shell),
-  "Shell.tsx",
+  "a tab is one labelled pill: an icon and a name in one box",
+  pill.includes("height: 40px") &&
+    pill.includes("padding: 0 13px") &&
+    pill.includes("gap: 9px") &&
+    pill.includes("border-radius: 10px"),
+  pill.trim(),
+)
+check(
+  "and the name sits in that box beside its icon, not hidden under it until a press",
+  pillName.includes("font-size: 14px") && !pillName.includes("position: absolute") && !pillName.includes("visibility: hidden"),
+  pillName.trim(),
+)
+check(
+  "the rail spaces its tabs by one gap, and every tab draws its own name",
+  /gap:\s*\d+px/.test(pillGroup) && !/rail-named/.test(shell) && !/clampLabel/.test(shell),
+  pillGroup.trim(),
+)
+check(
+  "the page the viewer is on is a filled pill whose icon takes the accent",
+  activePill.includes("background: rgba(246, 242, 233, 0.09)") && activeIcon.includes("color: var(--accent)"),
+  `${activePill.trim()} / ${activeIcon.trim()}`,
+)
+check(
+  "and the remote's place is the app's ring outside the pill, never a second fill",
+  focusedPill.includes("outline: 2px solid var(--focus)") && focusedPill.includes("outline-offset: 3px"),
+  focusedPill.trim(),
+)
+check(
+  "and no navigation tab draws a pseudo-element mark, so the bar-inside-a-ring defect cannot return",
+  !/\.nav(:[a-z-]+)*(::before|::after)/.test(css),
+  "styles.css",
 )
 
 /** One media query's block, as it is written. */
@@ -698,34 +610,44 @@ check(
 )
 const libraryPage = readFileSync("src/pages/Library.tsx", "utf8")
 const deckSource = readFileSync("src/lib/heroDeck.ts", "utf8")
+/* A library opens on featured titles, the way Home and Favorites do: the same shared cinematic
+   carousel over the page's own stage, then the library's name, count and tools above the grid. */
 check(
-  "and a library's hero is that same component, inside the library's own hero slot",
-  /<div className="library-hero">\s*<Hero/.test(libraryPage),
+  "a library opens on featured titles drawn by the shared cinematic carousel",
+  /<HeroCarousel[\s\S]{0,200}?variant="cinema"/.test(libraryPage) && /library-hero/.test(libraryPage),
   "Library.tsx",
 )
 check(
-  "and the library's hero slot adds no height of its own to it",
-  !rule(".library-hero").includes("min-height"),
-  rule(".library-hero").trim(),
-)
-/* A library's featured title uses the same three-line preview and overlay as Home's rotating hero.
-   The slot is still a floor at the hero share so a short description does not shrink the block, but a
-   long one no longer grows the hero - the clamp holds the copy to three lines. */
-const libraryHero = listed(".library-hero > .hero.stage-copy")
-check(
-  "a library's hero keeps the hero share as a floor without growing for a long description",
-  libraryHero.includes("height: auto") && libraryHero.includes("min-height: calc(var(--app-height, 100dvh) * 0.42)"),
-  libraryHero.trim(),
+  "and the library's name, count and tools are the header under that hero",
+  /className="page-head library-head"/.test(libraryPage),
+  "Library.tsx",
 )
 check(
-  "and its description uses the same three-line clamp as every other hero",
-  rule(".hero.stage-copy .overview").includes("-webkit-line-clamp: 3") &&
-    rule(".hero.stage-copy .overview").includes("min-height: 4.35em"),
-  rule(".hero.stage-copy .overview").trim(),
+  "and the band's shade is kept only for the pages with no title to feature",
+  /!heroTitle && bandArt \? "library-page has-band" : "library-page"/.test(libraryPage),
+  "Library.tsx",
+)
+/* A library's featured title is the same cinematic hero Home draws - one composition for all five
+   pages - so the page states no hero height of its own and a long description cannot grow the
+   block: the one cinema rule holds the share and clamps the copy to three lines. */
+check(
+  "a library's hero is the same cinematic hero Home draws, at the same height",
+  /\.hero\.hero-carousel\.cinema \{[\s\S]{0,400}?height: clamp\(400px, calc\(var\(--app-height, 100dvh\) \* 0\.66\), 640px\)/.test(css) &&
+    !/\.library-hero > \.hero\.stage-copy/.test(css) &&
+    !/\.library-body > \.library-hero > \.hero\.hero-carousel/.test(css),
+  "styles.css",
+)
+check(
+  "and its description is the same three lines every hero draws",
+  /\.hero\.hero-carousel\.cinema \.overview \{[^}]*-webkit-line-clamp:\s*3/.test(css),
+  "styles.css",
 )
 check(
   "and Home's rotating hero keeps that fixed share, because the first row of posters is on the screen with it",
-  rule(".hero.stage-copy").includes("height: calc(var(--app-height, 100dvh) * 0.45)"),
+  // The share used to be stated three times - 0.45 here, 0.38 in a second rule and 0.40 in a
+  // third - so which one a page got depended on the cascade. 0.40 is the one fold-check measures,
+  // and it is now the only figure in the stylesheet.
+  rule(".hero.stage-copy").includes("height: calc(var(--app-height, 100dvh) * 0.40)"),
   rule(".hero.stage-copy").trim(),
 )
 
@@ -749,20 +671,23 @@ check(
   "heroDeck.ts",
 )
 check("and films that own a backdrop are drawn first", /if \(ownBackdropSrc\(entry\)\) framed\.push\(entry\)/.test(deckSource), "heroDeck.ts")
+// The carousel walks its deck by position and wraps at the end, so a film cannot come round again
+// until every film in the deck has been on screen - the viewer is the one turning it.
+const carouselSource = readFileSync("src/components/HeroCarousel.tsx", "utf8")
 check(
   "and it is walked in order, so a film is not shown twice before the deck has been through",
-  /heroPool\[\(heroSpot \+ 1\) % heroPool\.length\]/.test(libraryPage),
-  "Library.tsx",
+  /\(base \+ step \+ slides\.length\) % slides\.length/.test(carouselSource) &&
+    /const base = shown\.current/.test(carouselSource) &&
+    /<HeroCarousel items=\{heroPool\}/.test(libraryPage),
+  "HeroCarousel.tsx and Library.tsx",
 )
 /* The artwork, the copy and the actions are the one film on screen: the stage is pinned to the
    hero's own item and the `Hero` is handed that same item, so a rotation can never show one film's
    backdrop under another film's name, and every action points at the film the copy names. */
 check(
-  "the artwork, the copy and the actions are all the one film on screen",
-  /const featured = cardMovie \|\| heroItem/.test(libraryPage) &&
-    /heroItem \|\| spotlight/.test(libraryPage) &&
-    /usePinnedArt\(pinned/.test(libraryPage) &&
-    /<Hero\s+item=\{movieHero\}/.test(libraryPage),
+  "the band's artwork is the pinned title's own backdrop, never the library's banner",
+    /const bandArt = pinned \? ownBackdropSrc\(pinned\)/.test(libraryPage) &&
+    /usePinnedArt\(pinned/.test(libraryPage),
   "Library.tsx",
 )
 /* And that one film's artwork is its own. `backdropSrc` borrows a parent's artwork on purpose - an
@@ -773,10 +698,11 @@ const images = readFileSync("src/lib/images.ts", "utf8")
 check(
   "and the artwork a library's hero paints is the film's own, never the library's banner",
   /if \(ownBackdropSrc\(entry\)\) framed\.push\(entry\)/.test(deckSource) &&
-    /return ownBackdropSrc\(item\) \|\| primarySrc\(item, 1600\)/.test(libraryPage) &&
+    /const art = heroArt\(item\)/.test(carouselSource) &&
+    /const spot = slide && featured\.some/.test(readFileSync("src/pages/Home.tsx", "utf8")) &&
     /const spotlight = items\.find\(\(entry\) => ownBackdropSrc\(entry\)\) \|\| null/.test(libraryPage) &&
     /const heroPosterArt = Boolean\(\(movies \|\| shows \|\| collections\) && !letter && pinned && !ownBackdropSrc\(pinned\)\)/.test(libraryPage),
-  "heroDeck.ts and Library.tsx",
+  "heroDeck.ts, HeroCarousel.tsx and Library.tsx",
 )
 check(
   "and that helper takes the item's own backdrop and no parent's",
@@ -789,23 +715,30 @@ check(
 const homePage = readFileSync("src/pages/Home.tsx", "utf8")
 const stage = readFileSync("src/components/Stage.tsx", "utf8")
 check(
-  "a library's hero waits as long as Home's does between films",
-  /const MOVIE_HERO_DWELL = 15000/.test(libraryPage) && /const HERO_DWELL_MS = 15000/.test(deckSource),
-  "Library.tsx and heroDeck.ts",
-)
-check(
-  "and the viewer's own use of the screen holds it still until the quiet window has passed",
-  /const heroEngaged = heroHold \|\| trailerHold/.test(libraryPage) &&
-    /const heroRested = useHeroQuiet\(heroEngaged\)/.test(libraryPage) &&
-    /!cardMovie && heroMoves && heroRested/.test(libraryPage),
+  "a library's hero no longer moves on a timer: the carousel is only ever moved by the viewer",
+  !/MOVIE_HERO_DWELL/.test(libraryPage) &&
+    !/useHeroQuiet\(heroEngaged\)/.test(libraryPage) &&
+    !/useHeroRotation\(heroPool|useHeroRotation\(showPool|useHeroRotation\(addedPool/.test(libraryPage) &&
+    /<HeroCarousel items=\{heroPool\}/.test(libraryPage) &&
+    /<HeroCarousel items=\{showDeck\}/.test(libraryPage),
   "Library.tsx",
 )
+/* Home's feature is the app's opening shot rather than a library's banner, so it is the one
+   carousel that turns itself: the same shared carousel on a twenty-second beat, restarted by any
+   change of slide, and never through the single-title hook. */
 check(
-  "and asking for less motion, or leaving the app, stops it outright",
-  /const heroMoves = useArtMotion\(\)/.test(libraryPage) &&
+  "and Home's hero is that same carousel, turning itself over every twenty seconds",
+  /<HeroCarousel items=\{featured\}/.test(homePage) &&
+    !/useHeroRotation/.test(homePage) &&
+    /CAROUSEL_DWELL_MS/.test(readFileSync("src/components/HeroCarousel.tsx", "utf8")),
+  "Home.tsx and HeroCarousel.tsx",
+)
+check(
+  "and asking for less motion drops the track's easing rather than the feature",
+  readFileSync("src/styles.css", "utf8").includes(".hero-carousel .carousel-track { transition: none; }") &&
     /visibilitychange/.test(stage) &&
     /prefers-reduced-motion: reduce/.test(stage),
-  "Library.tsx and Stage.tsx",
+  "styles.css and Stage.tsx",
 )
 
 /* One poster size, everywhere it is drawn. The size is a single saved preference - `posterSize`
@@ -836,27 +769,55 @@ check(
 )
 check(
   "and a screen with no size control of its own still draws at it: favorites, search results, a collection's own page and a show's own seasons",
-  favoritesPage.includes("className={`card-board size-${prefs.posterSize}`}") &&
+  favoritesPage.includes("const wide = prefs.libraryStyle === \"landscape\"") &&
+    favoritesPage.includes("className={`grid ${wide ? \"landscape\" : \"poster\"} size-${prefs.posterSize}`}") &&
+    favoritesPage.includes("layout={wide ? \"wide\" : \"poster\"}") &&
     favoritesPage.includes("size={prefs.posterSize}") &&
     searchPage.includes("className={`search-hits size-${prefs.posterSize}`}") &&
     searchPage.includes("size={prefs.posterSize}") &&
-    itemPage.includes("className={`grid poster size-${prefs.posterSize}`}") &&
+    itemPage.includes("className={`scroller collection-scroller size-${prefs.posterSize}`}") &&
     itemPage.includes("className={`scroller season-scroller size-${prefs.posterSize}`}"),
   "Favorites.tsx, Search.tsx and Item.tsx",
 )
 check(
   "the grids have all three sizes to draw at, so the value moves the columns rather than only the picture",
-  css.includes(".grid.poster.size-small { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }") &&
-    css.includes(".grid.poster.size-large { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }") &&
-    css.includes(".card-board.size-large { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }") &&
-    css.includes(".search-hits.size-large .card { width: 220px; }") &&
-    css.includes(".row.size-large .card, .season-scroller.size-large .card { width: 220px; }"),
+  css.includes(".size-small { --poster-w: 132px;") &&
+    css.includes(".size-medium { --poster-w: 168px;") &&
+    css.includes(".size-large { --poster-w: 220px;") &&
+    css.includes("width: var(--poster-w, 168px);") &&
+    css.includes("grid-template-columns: repeat(auto-fill, var(--poster-w, 168px));") &&
+    // No surface may keep a size of its own: search results, the collection board and the strips
+    // all read the shared token, so Large is one width wherever a poster is drawn.
+    !css.includes(".search-hits.size-") &&
+    !css.includes(".card-board.size-") &&
+    // A poster grid sizes its columns from that token, never from a fluid minimum that re-sizes
+    // a poster to whatever the row happens to have left.
+    !/\.grid\.poster\s*\{[^}]*minmax/.test(css) &&
+    !/\.card-board\s*\{[^}]*minmax/.test(css),
   "styles.css",
 )
 check(
+  "and the landscape shape is the same poster turned on its side, at every size and in every grid",
+  [".size-small", ".size-medium", ".size-large"].every((size) =>
+    rule(size).includes("--card-w-wide: calc(var(--poster-w) * 1.78)"),
+  ) &&
+    /\.grid\.landscape,\s*\n\.wide-grid \{[^}]*repeat\(auto-fill, var\(--card-w-wide/.test(css) &&
+    // No grid may name a landscape width of its own again: a library in landscape drew 300px
+    // columns at every size while Home's rows moved with the setting.
+    !/\.grid\.landscape[^}]*repeat\(auto-fill, 300px/.test(css) &&
+    // And no card inside a board takes a span of its own - one shape, one width, every card.
+    !/\.card-board \.card\.wide[^}]*span/.test(css),
+  "the one scale in styles.css",
+)
+check(
   "every control shows the value in force, and writes it back to the same place",
-  settings.includes('label="Poster size" value={prefs.posterSize} options={SIZES} onChange={(posterSize) => setPrefs({ posterSize })}') &&
+  editor.includes('label="Poster size" value={prefs.posterSize} options={SIZES} onChange={(posterSize) => setPrefs({ posterSize })}') &&
     editor.includes("value={rowSize(row, prefs.posterSize)}") &&
+    // The controls are named for what the viewer sees rather than for the field names: the opening
+  // style is "Home opening" and the row spacing is "Row spacing". They still read and write the
+  // same preferences.
+  editor.includes('label="Home opening" value={prefs.homeStyle}') &&
+    editor.includes('label="Row spacing" value={prefs.density}') &&
     !settings.includes("librarySize") &&
     !editor.includes("librarySize"),
   "Settings.tsx and HomeEditor.tsx",
@@ -882,10 +843,35 @@ same(
   sortLibraries([movies, collections, shows, music, live]).map((entry) => entry.Id),
   ["s1", "m1", "c1", "l1", "u1"],
 )
+/** A rail entry named for comparing orders: Home, Favorites or the library's own id. */
+function railId(entry: RailEntry) {
+  return entry.kind === "library" ? entry.library.Id : entry.kind
+}
+
 same(
-  "the main rail keeps that order between Home and Favorites even when the viewer saved another",
-  orderMainRailLibraries([movies, music, shows, collections, live]).map((entry) => entry.Id),
-  ["s1", "m1", "c1", "l1", "u1"],
+  "the rail is one list: Home, the libraries, then Favorites, until the viewer says otherwise",
+  railEntries([movies, music, shows, collections, live], []).map((entry) => railId(entry)),
+  ["home", "s1", "m1", "c1", "l1", "u1", "favorites"],
+)
+same(
+  "and it draws the order the viewer gave it, whatever kind of destination each one is",
+  railEntries([movies, music, shows, collections, live], [
+    { id: HOME_NAV_ID, visible: true },
+    { id: FAVORITES_NAV_ID, visible: true },
+    { id: "c1", visible: true },
+    { id: "s1", visible: true },
+    { id: "m1", visible: false },
+  ]).map((entry) => railId(entry)),
+  ["home", "favorites", "c1", "s1", "l1", "u1"],
+)
+same(
+  "and a destination turned off is gone from the rail rather than moved to an end",
+  railEntries([movies], [
+    { id: HOME_NAV_ID, visible: false },
+    { id: "m1", visible: true },
+    { id: FAVORITES_NAV_ID, visible: true },
+  ]).map((entry) => railId(entry)),
+  ["m1", "favorites"],
 )
 same(
   "channel-plugin folders from Jellyfin are kept out of the rail beside Live TV",
@@ -927,15 +913,18 @@ const labels = mainNavLabels(shell)
 check("Home is the first main-rail destination", labels[0] === "Home", labels.join(" → "))
 check("Favorites is the last main-rail destination", labels[labels.length - 1] === "Favorites", labels.join(" → "))
 check(
-  "Favorites follows the libraries rather than sitting beside Home",
-  mainNav.indexOf('label="Home"') < mainNav.indexOf("ordered.map") &&
-    mainNav.indexOf("ordered.map") < mainNav.indexOf('label="Favorites"'),
+  "the rail draws Home, the libraries and Favorites from that one saved list, in its order",
+  /railEntries\(libraries, prefs\.navItems\)/.test(shell) &&
+    /rail\.map\(\(entry\)/.test(mainNav) &&
+    mainNav.indexOf('label="Home"') > -1 &&
+    mainNav.indexOf('label="Favorites"') > -1 &&
+    !/orderMainRailLibraries|sitting beside Home|ordered\.map/.test(mainNav),
   "Shell.tsx",
 )
 check(
   "each main destination uses its own icon component",
   mainNav.includes("<HomeIcon") &&
-    shell.includes("libraryNavIcon(library)") &&
+    shell.includes("libraryNavIcon(entry.library)") &&
     shell.includes('type="tvshows"') &&
     shell.includes('type="movies"') &&
     shell.includes('type="boxsets"') &&
@@ -952,6 +941,96 @@ check(
     shell.includes('label="Settings"'),
   "Shell.tsx",
 )
+
+// --------------------------------------------------------------------------- the worth watching shelf
+
+/* The shelf replaces the random sample of the films that used to sit at the bottom of Home. It is a
+   row of the screen like the others - the viewer can move it or turn it off - and it draws nothing
+   at all when the library cannot fill it, rather than an almost-empty strip. What it offers is
+   whatever the screen is not already showing, named by the ids of the rows above it. */
+check(
+  "the shelf is a home row the viewer can arrange",
+  merged.some((row) => row.id === "worth") && sectionTitle("worth", libraries) === "Worth watching",
+  merged.map((row) => row.id).join(" → "),
+)
+check(
+  "Home draws the shelf where every other row is drawn, at the row's own size",
+  /section\.id === "worth"/.test(homePage) &&
+    /title="Worth watching" href=\{worthRow\.href\}/.test(homePage) &&
+    /className=\{`size-\$\{size\}`\}/.test(homePage),
+  "Home.tsx",
+)
+check(
+  "and a shelf that cannot reach five cards draws no row",
+  /if \(!worthRow \|\| worthRow\.items\.length < 5\) return null/.test(homePage),
+  "Home.tsx",
+)
+check(
+  "each card states the score it was chosen for and its genre",
+  /detail=\{worthDetail\(item, prefs\.ratings\)\}/.test(homePage),
+  "Home.tsx",
+)
+check(
+  "the shelf is asked for everything already on screen, by id, with a session seed",
+  /api\.worthWatching\(userId, \{\s*limit: BROWSE_ROW_LIMIT,\s*exclude: \[\.\.\.new Set\(shown\)\],\s*seed: worthSeed\.current,?\s*\}\)/.test(homePage) &&
+    /\.\.\.featuredNow/.test(homePage) &&
+    /\.\.\.displayRows\.flatMap\(\(row\) => row\.items\)/.test(homePage),
+  "Home.tsx",
+)
+check(
+  "a new seed is made once per Home mount, not on every render",
+  /useRef\(""\)/.test(homePage) &&
+    /if \(!worthSeed\.current\) worthSeed\.current = newWorthSeed\(\)/.test(homePage) &&
+    /function newWorthSeed\(\)/.test(homePage),
+  "Home.tsx",
+)
+check(
+  "a mixed shelf has no library heading, a single-kind shelf does",
+  /const worthKinds = new Set/.test(homePage) && /worthRow\.href/.test(homePage) && /worthKinds\.size === 1/.test(homePage),
+  "Home.tsx",
+)
+check(
+  "and it is asked after the rows above it, so the exclusions are known",
+  homePage.indexOf("worthWatching") > homePage.indexOf("followingEpisodes"),
+  "Home.tsx",
+)
+check("the films row is no longer a random sample of the library", !/sort: "Random"/.test(homePage), "Home.tsx")
+check(
+  "the shelf asks for no card at a time: one request draws the row",
+  (homePage.match(/worthWatching\(/g) || []).length === 1,
+  `${(homePage.match(/worthWatching\(/g) || []).length} requests`,
+)
+
+// ------------------------------------------- the show posters in the episodes row
+
+check(
+  "recently added episodes folds the row to one card per show",
+  /oneEpisodePerSeries\(row\.items\)/.test(homePage),
+  "Home.tsx",
+)
+check(
+  "and gives that card the show's poster tag, not the episode still",
+  /SeriesPrimaryImageTag: tag/.test(homePage) &&
+    /seriesByRecentEpisodes\(userId, showsView\.Id, undefined, HOME_ROW_LIMIT\)/.test(homePage),
+  "Home.tsx",
+)
+check(
+  "the show list is asked for once, after the latest rows resolve",
+  (homePage.match(/seriesByRecentEpisodes\(/g) || []).length === 1 &&
+    homePage.indexOf("seriesByRecentEpisodes") > homePage.indexOf("const [resumeList, playedList, latestRows]"),
+  `${(homePage.match(/seriesByRecentEpisodes\(/g) || []).length} requests`,
+)
+check(
+  "the removed Coming up row and its data are gone from Home",
+  !/Coming up|comingUp|api\.nextUp|section\.id === "soon"|rowOnScreen/.test(homePage),
+  "Home.tsx",
+)
+check(
+  "the removed standalone TV shows row and its filtering are gone from Home",
+  !/browseRows|showPicks|withoutSeries|excludedSeries|seriesIdsOfEpisodes/.test(homePage),
+  "Home.tsx",
+)
+check("Home still reads its rows from the one saved-layout merge", /mergeHomeRows\(\s*prefs\.homeRows,/.test(homePage), "Home.tsx")
 
 console.log(failures === 0 ? "\nAll home checks passed." : `\n${failures} check(s) failed.`)
 if (failures > 0) throw new Error(`${failures} check(s) failed`)
