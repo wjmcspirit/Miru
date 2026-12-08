@@ -3,7 +3,7 @@
 
     One command for the whole pipeline, because the app on GitHub has to move with every
     change: the television's updater follows releases/latest and downloads miru.apk from
-    the release tag, so a change that only reaches master is a change the television never
+    the release tag, so a change that only reaches main is a change the television never
     sees. A pushed commit is not an update; a release is.
 
     Run this after committing your work. It bumps the version, builds and signs the release
@@ -42,7 +42,18 @@ if ((git status --porcelain)) {
 }
 
 $branch = (git rev-parse --abbrev-ref HEAD).Trim()
-if ($branch -ne 'master') { throw "Releases are published from master, not $branch." }
+# Publish where this branch already lives. The repository moved from mirufin/master to
+# Miru/main, and a hard-coded master would push the tag to the old repository while the
+# release pointed at a branch that does not exist, so the remote and branch are read from
+# the branch's own upstream instead of being assumed.
+$remoteName = git config "branch.$branch.remote"
+$mergeRef = git config "branch.$branch.merge"
+$remoteName = if ($remoteName) { $remoteName.Trim() } else { '' }
+$mergeRef = if ($mergeRef) { $mergeRef.Trim() } else { '' }
+if (-not $remoteName -or -not $mergeRef) {
+    throw "The branch $branch has no upstream. Set one with git branch --set-upstream-to before releasing."
+}
+$remoteBranch = $mergeRef -replace '^refs/heads/', ''
 
 $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } elseif ($env:ANDROID_SDK_ROOT) { $env:ANDROID_SDK_ROOT } else { Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
 if (-not (Test-Path $sdk)) { throw "The Android SDK was not found at $sdk." }
@@ -217,9 +228,9 @@ Step 'Committing the version bump'
 git add $versionFiles
 git commit -m "Bump version to $nextName" | Out-Null
 git tag "v$nextName"
-git push origin master
-git push origin "v$nextName"
-Note "Pushed master and v$nextName"
+git push $remoteName "${branch}:$remoteBranch"
+git push $remoteName "v$nextName"
+Note "Pushed $remoteName/$remoteBranch and v$nextName"
 
 Step 'Publishing the GitHub release'
 
@@ -273,7 +284,7 @@ if (-not $release) {
     $payload = @{
         tag_name         = "v$nextName"
         name             = "Miru $nextName"
-        target_commitish = 'master'
+        target_commitish = $remoteBranch
         draft            = $false
         prerelease       = $false
         body             = $notes
