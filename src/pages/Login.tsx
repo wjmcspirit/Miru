@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react"
+import { useEffect, useRef, useState, type FormEvent } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import * as api from "../lib/api"
 import { LOGO_SRC } from "../lib/assets"
@@ -10,7 +10,7 @@ import { useSession } from "../session"
 export function LoginPage() {
   // The brand line is Miru only. The server's own self-reported name (which
   // can be anything, including another product's name) is never painted here.
-  const { serverUrl, userName, accessToken, login, accept } = useSession()
+  const { serverUrl, userId, userName, accessToken, login, accept } = useSession()
   const navigate = useNavigate()
   const [users, setUsers] = useState<PublicUser[]>([])
   const [username, setUsername] = useState("")
@@ -20,6 +20,7 @@ export function LoginPage() {
   const [offline, setOffline] = useState("")
   const [code, setCode] = useState("")
   const [quickError, setQuickError] = useState("")
+  const passwordField = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (!serverUrl) {
@@ -105,6 +106,30 @@ export function LoginPage() {
     void submit(username.trim(), password)
   }
 
+  /**
+   * Choosing a profile from the row is the whole sign-in for the profiles it can finish.
+   *
+   * The profile already signed in on this server is the viewer picking themselves: it keeps
+   * the token it holds instead of asking again for credentials they have already given. A
+   * profile with a password is only chosen here - the password field is where the remote
+   * lands next, and on a television focusing it is also what opens the on-screen keyboard.
+   * A profile without one signs in on the press itself.
+   */
+  function chooseUser(user: PublicUser) {
+    setError("")
+    setUsername(user.Name)
+    setPassword("")
+    if (accessToken && user.Id === userId) {
+      navigate("/", { replace: true })
+      return
+    }
+    if (user.HasPassword) {
+      passwordField.current?.focus()
+      return
+    }
+    void submit(user.Name, "")
+  }
+
   return (
     <main className="gate gate-login">
       <form className="panel login-panel" onSubmit={onSubmit}>
@@ -120,11 +145,7 @@ export function LoginPage() {
                 key={user.Id}
                 type="button"
                 className={username === user.Name ? "user-chip selected" : "user-chip"}
-                onClick={() => {
-                  setUsername(user.Name)
-                  setPassword("")
-                  if (!user.HasPassword) void submit(user.Name, "")
-                }}
+                onClick={() => chooseUser(user)}
               >
                 <MediaImage src={user.PrimaryImageTag ? userImageUrl(user.Id, user.PrimaryImageTag) : null} alt="" className="avatar" />
                 <span>{user.Name}</span>
@@ -138,7 +159,13 @@ export function LoginPage() {
         </label>
         <label className="field">
           <span className="field-label">Password</span>
-          <input value={password} onChange={(event) => setPassword(event.target.value)} type="password" autoComplete="current-password" />
+          <input
+            ref={passwordField}
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            type="password"
+            autoComplete="current-password"
+          />
         </label>
         {error && <p className="error">{error}</p>}
         <div className="gate-actions">

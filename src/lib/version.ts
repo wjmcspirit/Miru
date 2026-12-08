@@ -1,8 +1,6 @@
 import { Capacitor, registerPlugin } from "@capacitor/core"
 
-export const APP_VERSION = "0.1.98"
-
-const REPO = "wjmcspirit/miru"
+export const APP_VERSION = "0.2.35"
 
 function parts(value: string) {
   return value
@@ -24,9 +22,9 @@ export function isNewerVersion(latest: string, current = APP_VERSION) {
   return false
 }
 
-export function releaseDownload(version: string) {
-  const tag = version.startsWith("v") ? version : `v${version}`
-  return `https://github.com/${REPO}/releases/download/${tag}/miru.apk`
+export interface AppUpdate {
+  version: string
+  url: string
 }
 
 interface UpdateProgress {
@@ -40,23 +38,27 @@ interface UpdaterPlugin {
 
 const Updater = registerPlugin<UpdaterPlugin>("Updater")
 
-export async function installRelease(version: string, onProgress?: (percent: number) => void) {
+export async function installRelease(url: string, onProgress?: (percent: number) => void) {
   if (!Capacitor.isNativePlatform()) throw new Error("Updates install from the TV app.")
   const listener = await Updater.addListener("progress", (event) => onProgress?.(event.percent))
   try {
-    await Updater.install({ url: releaseDownload(version) })
+    await Updater.install({ url })
   } finally {
     await listener.remove()
   }
 }
 
-export async function latestRelease() {
-  const response = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
-    headers: { Accept: "application/vnd.github+json" },
+export async function latestRelease(serverUrl: string): Promise<AppUpdate | null> {
+  const base = serverUrl.trim().replace(/\/+$/, "")
+  if (!base) return null
+  const response = await fetch(`${base}/miru-update.json`, {
+    headers: { Accept: "application/json" },
     cache: "no-store",
-    signal: AbortSignal.timeout(8000),
+    signal: AbortSignal.timeout(12000),
   })
-  if (!response.ok) return ""
-  const body = (await response.json()) as { tag_name?: string }
-  return body.tag_name || ""
+  if (response.status === 404) return null
+  if (!response.ok) throw new Error(`Miru server couldn't check for updates (${response.status}).`)
+  const body = (await response.json()) as { version?: unknown }
+  if (typeof body.version !== "string" || !/^\d+(?:\.\d+){1,3}$/.test(body.version)) return null
+  return { version: body.version, url: new URL("miru.apk", `${base}/`).toString() }
 }

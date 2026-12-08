@@ -20,9 +20,11 @@ import {
   normalizeServer,
   saveAuth,
   saveDeviceId,
-  savePrefs,
   saveServer,
   saveServerMeta,
+  updatePrefs,
+  watchPrefs,
+  type PrefsPatch,
 } from "./lib/storage"
 import type { AuthResult, Item, Preferences, PublicInfo } from "./lib/types"
 
@@ -48,7 +50,7 @@ interface SessionValue extends SessionState {
 const SessionContext = createContext<SessionValue | null>(null)
 const PrefsContext = createContext<{
   prefs: Preferences
-  setPrefs: (patch: Partial<Preferences> | ((current: Preferences) => Partial<Preferences>)) => void
+  setPrefs: (patch: PrefsPatch) => void
 } | null>(null)
 
 function readSession(): SessionState {
@@ -85,6 +87,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     },
     [],
   )
+
+  // Two windows of the app are a normal way to watch - the tray opens a tab for each click - and
+  // they share one store. A choice made here is written straight away, and a choice made in the
+  // other window is taken up here as it happens rather than waiting for the next launch: without
+  // this, this window would keep showing, and writing back, the preferences it opened on.
+  useEffect(() => watchPrefs(() => setPrefsState(loadPrefs())), [])
 
   // The saved server and sign-in live in the WebView's own store, and that store is not
   // permanent: Miru clears it to repair a launch that died before the app came up, and a
@@ -317,12 +325,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const prefsValue = useMemo(
     () => ({
       prefs,
-      setPrefs(patch: Partial<Preferences> | ((current: Preferences) => Partial<Preferences>)) {
-        setPrefsState((current) => {
-          const next = { ...current, ...(typeof patch === "function" ? patch(current) : patch) }
-          savePrefs(next)
-          return next
-        })
+      setPrefs(patch: PrefsPatch) {
+        // The document is re-read and the patch merged under it in storage, so this window's
+        // change never writes back the copy it opened on.
+        setPrefsState(updatePrefs(patch))
       },
     }),
     [prefs],

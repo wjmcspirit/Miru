@@ -123,6 +123,8 @@ export interface PersonProfile {
   /** Acting, Directing, Writing: the provider's own wording. */
   department?: string
   profile?: string
+  /** Additional portraits the provider has on file, ordered by its image rating. */
+  profileImages?: string[]
   credits: PersonCredit[]
   knownFor: PersonCredit[]
 }

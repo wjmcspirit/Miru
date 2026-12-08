@@ -4,13 +4,20 @@ import { isLiveTvLibrary, isMovieLibrary, isShowLibrary, railEntries } from "../
 import { LOGO_SRC } from "../lib/assets"
 import { usePrefs, useSession } from "../session"
 import { ErrorBoundary } from "./ErrorBoundary"
-import { HeartIcon, HomeIcon, LibraryIcon, SearchIcon, SettingsIcon } from "./Icons"
+import { HeartIcon, HomeIcon, LibraryIcon, SearchIcon, SettingsIcon, WorthIcon } from "./Icons"
 import { Screensaver } from "./Screensaver"
 import { StageProvider, useStage } from "./Stage"
 
+/**
+ * Favorites is one screen under every category of it: `/favorites/movies` is the same shelf narrowed,
+ * not a screen of its own. The rail's placement and the boundary's key both read this, so the shape
+ * of that address is stated once rather than kept in step in two places.
+ */
+const FAVORITES_SCREEN = /^\/favorites(\/|$)/
+
 function NavItem({ to, end = false, label, children }: { to: string; end?: boolean; label: string; children: ReactNode }) {
   return (
-    <NavLink to={to} end={end} aria-label={label} className={({ isActive }) => (isActive ? "nav active" : "nav")}>
+    <NavLink to={to} end={end} aria-label={label} title={label} className={({ isActive }) => (isActive ? "nav active" : "nav")}>
       {children}
       <span className="nav-label" aria-hidden="true">
         {label}
@@ -70,7 +77,17 @@ export function Shell() {
     if (!view) return false
     return isMovieLibrary(view) || isShowLibrary(view) || (view.CollectionType || "").toLowerCase() === "boxsets"
   }, [libraries, location.pathname])
-  const fullBleed = location.pathname === "/" || location.pathname === "/favorites" || cinemaLibrary
+  // Favorites' categories are addresses of that one screen, not screens of their own - `/favorites/movies`
+  // is the same shelf narrowed - so the family is tested rather than the one address. Testing the
+  // address dropped the rail back into its own row, and the whole column down with it, the moment a
+  // category opened.
+  const favoritesScreen = FAVORITES_SCREEN.test(location.pathname)
+  const fullBleed =
+    location.pathname === "/" || favoritesScreen || location.pathname === "/worth-watching" || cinemaLibrary
+  // The screen the column is showing, for the boundary's key below: every category of Favorites is
+  // the same screen, so opening one must not rebuild the page (and re-read the whole shelf) when
+  // nothing about the data it shows has changed.
+  const screenKey = favoritesScreen ? "/favorites" : location.pathname
 
   return (
     <StageProvider>
@@ -94,6 +111,13 @@ export function Shell() {
               return (
                 <NavItem key={entry.kind} to="/favorites" label="Favorites">
                   <HeartIcon size={icon} />
+                </NavItem>
+              )
+            }
+            if (entry.kind === "worth") {
+              return (
+                <NavItem key={entry.kind} to="/worth-watching" label="Worth watching">
+                  <WorthIcon size={icon} />
                 </NavItem>
               )
             }
@@ -125,9 +149,12 @@ export function Shell() {
           navigation's business, not this component's: see `openAtTop` and `restoreSeat`. */}
       <div className="main">
         {/* A screen that throws is contained here rather than at the root, so the rail stays on
-            screen and the remote can still walk out of it: the boundary is keyed on the route,
-            so leaving the broken page clears it and the app carries on. */}
-        <ErrorBoundary key={location.pathname}>
+            screen and the remote can still walk out of it: the boundary is keyed on the screen,
+            so leaving the broken page clears it and the app carries on. A Favorites category is
+            the same screen as the shelf, which is why it keeps the same key: a remount would throw
+            away the favourites just read and put the loading screen over a shelf that has not
+            changed. */}
+        <ErrorBoundary key={screenKey}>
           <Outlet />
         </ErrorBoundary>
       </div>

@@ -26,6 +26,9 @@ export interface MiruConfig {
    * a response.
    */
   tmdbApiKey?: string
+  /** Tunarr endpoints used by Miru Server's standalone Live TV library. */
+  tunarrPlaylistUrl?: string
+  tunarrXmltvUrl?: string
 }
 
 export const DEFAULT_PORT = 8096

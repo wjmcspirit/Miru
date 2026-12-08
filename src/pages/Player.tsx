@@ -19,11 +19,19 @@ import { itemCardHref } from "../lib/seasons"
 import type { Chapter, Item, MediaSegment, SegmentType, TrickplayInfo } from "../lib/types"
 import { usePrefs, useSession } from "../session"
 
-const PASS_OUT = 3
-
 function ignoreNativeFailure(promise: Promise<unknown>) {
   void promise.catch(() => undefined)
 }
+
+/**
+ * The token each native player is started with.
+ *
+ * Every attempt releases the player and builds another one, but a report the old player queued
+ * just before it went can still arrive after the new one is playing - and an error from the player
+ * that was replaced then lands over a picture that is running fine. The screen marks its attempts
+ * with these, and a report carrying someone else's mark is not about what is on screen.
+ */
+let nativeSessions = 0
 
 interface PlayRequest {
   startTicks: number
@@ -40,7 +48,6 @@ export function PlayerPage() {
   const [params] = useSearchParams()
   const resume = params.get("resume") !== "0"
   const liveRoute = params.get("live") === "1"
-  const restSeason = params.get("rest") === "season"
   const { userId } = useSession()
   const { prefs, setPrefs } = usePrefs()
   const prefsRef = useRef(prefs)
@@ -49,6 +56,8 @@ export function PlayerPage() {
   const videoRef = useRef<HTMLVideoElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const chromeRef = useRef<HTMLDivElement>(null)
+  // A control asked for while its bar was still inert, waiting for the commit that can focus it.
+  const pendingFocus = useRef<HTMLElement | null>(null)
   const [item, setItem] = useState<Item | null>(null)
   const [request, setRequest] = useState<PlayRequest | null>(null)
   const [plan, setPlan] = useState<PlaybackPlan | null>(null)
@@ -65,16 +74,12 @@ export function PlayerPage() {
   const [pointer, setPointer] = useState(0)
   const [menu, setMenu] = useState<"audio" | "subs" | "chapters" | "speed" | null>(null)
   const [ended, setEnded] = useState(false)
-  const [next, setNext] = useState<Item | null>(null)
-  const [countdown, setCountdown] = useState<number | null>(null)
   const [scrub, setScrub] = useState<number | null>(null)
   const [seekPreview, setSeekPreview] = useState<{ seconds: number; ratio: number; remote: boolean } | null>(null)
   const previewTimer = useRef(0)
   const [prelude, setPrelude] = useState<Item | null>(null)
   const [segments, setSegments] = useState<MediaSegment[]>([])
   const [promptId, setPromptId] = useState<string | null>(null)
-  const [creditsOpen, setCreditsOpen] = useState(false)
-  const [nextHold, setNextHold] = useState(false)
   const [rate, setRate] = useState(1)
   const [subtitleIndex, setSubtitleIndex] = useState<number | null>(null)
   const [seekFocused, setSeekFocused] = useState(false)
@@ -105,13 +110,9 @@ export function PlayerPage() {
     setError("")
     setEnded(false)
     setSubtitleIndex(null)
-    setNext(null)
-    setCountdown(null)
     setPrelude(null)
     setSegments([])
     setPromptId(null)
-    setCreditsOpen(false)
-    setNextHold(false)
     dismissed.current = new Set()
     autoSkipped.current = new Set()
     fallback.current = false
@@ -138,14 +139,6 @@ export function PlayerPage() {
           forceTranscode: false,
           nonce: 0,
         })
-        if (loaded.Type === "Episode" && loaded.SeriesId) {
-          const list = await api.episodes(userId, loaded.SeriesId)
-          if (cancel) return
-          const episodes = list.Items || []
-          const index = episodes.findIndex((episode) => episode.Id === loaded.Id)
-          const following = index >= 0 ? episodes[index + 1] || null : null
-          setNext(following && (!restSeason || sameSeason(loaded, following)) ? following : null)
-        }
       })
       .catch((caught: unknown) => {
         if (!cancel) {
@@ -156,7 +149,7 @@ export function PlayerPage() {
     return () => {
       cancel = true
     }
-  }, [id, restSeason, resume, userId])
+  }, [id, resume, userId])
 
   useEffect(() => {
     const video = videoRef.current
@@ -208,6 +201,7 @@ export function PlayerPage() {
     const video = videoRef.current
     if (!video) return
     let cancel = false
+    const session = `attempt-${++nativeSessions}`
     let hls: Hls | null = null
     const fromTicks = prelude ? 0 : request.startTicks
     const playback = {
@@ -215,9 +209,18 @@ export function PlayerPage() {
       mediaSourceId: undefined as string | undefined,
       liveStreamId: undefined as string | undefined,
       mode: "direct" as PlaybackPlan["mode"],
+      liveStream: undefined as PlaybackPlan["liveStream"],
       offsetTicks: fromTicks,
       started: false,
     }
+    // Where the picture stopped when a failure was reported. A player that fails freezes where it
+    // failed - the native engine stops advancing its position, and an element that could not load
+    // its source does not play - so a position that has moved on since then is the one proof that
+    // the stream is back. Recorded per attempt: the next attempt opens its own clean screen.
+    let failedAt: number | null = null
+    // An hls.js instance that gave up on the stream. Buffered frames playing out is not the stream
+    // coming back, so its clock alone does not clear the failure.
+    let hlsFailed = false
 
     setLoading(true)
     setBuffering(true)
@@ -229,6 +232,22 @@ export function PlayerPage() {
       if (nativeEngine()) return positionRef.current
       const offset = playback.mode === "hls" ? ticksToSeconds(playback.offsetTicks) : 0
       return offset + (video.currentTime || 0)
+    }
+    /**
+     * Clear the failure overlay once frames are really rolling again.
+     *
+     * A failure is only current while the picture is not moving, so the overlay goes when the
+     * player has advanced past where it stopped - the same engine catching up, a stream that came
+     * back. Anything shorter is the frozen frame the failure left behind, and the message stays
+     * on it: a stale "failed" over live video is no better than a failure hidden under it.
+     */
+    const clearWhenRolling = (seconds: number) => {
+      if (failedAt == null || seconds < failedAt + 1) return
+      // A browser element that holds an error, or an hls.js instance that gave up, is not moving
+      // however far its clock has run.
+      if (!nativeEngine() && (video.error || hlsFailed)) return
+      failedAt = null
+      setError("")
     }
     const liveChannel = liveRoute || isLiveTvChannel(source)
     const report = (kind: "start" | "progress" | "stop", isPaused = video.paused) => {
@@ -252,6 +271,7 @@ export function PlayerPage() {
       const seconds = currentSeconds()
       positionRef.current = seconds
       setPosition(seconds)
+      clearWhenRolling(seconds)
     }
     const onPlay = () => {
       setPaused(false)
@@ -290,9 +310,18 @@ export function PlayerPage() {
         return
       }
       const message = typeof detail === "string" ? detail : ""
-      const failureHint = liveChannel
-        ? "Playback failed. The server could not open this channel — check Live TV and ffmpeg on the server."
-        : "Playback failed. The server could not play this file."
+      // A channel whose only stream is the server's transcode says plainly when that fails. The
+      // tuner's own stream is never offered instead: some tuners send it as 10-bit H.264, which
+      // this player cannot decode, so it would only trade one failure for a less understandable one.
+      const liveNote =
+        playback.liveStream === "transcode"
+          ? "The server's live transcode did not start — check Live TV and ffmpeg on the server. The tuner's own stream is not used instead: some channels send 10-bit video this player cannot decode."
+          : ""
+      const failureHint = !liveChannel
+        ? "Playback failed. The server could not play this file."
+        : liveNote
+          ? `Playback failed. ${liveNote}`
+          : "Playback failed. The server could not open this channel — check Live TV and ffmpeg on the server."
       const mediaError = video.error
       const mediaReason = mediaError
         ? ({
@@ -302,7 +331,15 @@ export function PlayerPage() {
             4: "The stream format is not supported by this player.",
           } as Record<number, string>)[mediaError.code]
         : ""
-      setError(message ? `Playback failed: ${message}` : [failureHint, mediaReason].filter(Boolean).join(" "))
+      // The player's own error code stays in front - it is what tells a decoder failure from a
+      // network one - and the live note follows it as its own sentence rather than replacing it.
+      const reasonText = message.trim().replace(/[.\s]+$/, "")
+      failedAt = nativeEngine() ? positionRef.current : currentSeconds()
+      setError(
+        reasonText
+          ? `Playback failed: ${reasonText}${liveChannel && liveNote ? ". " + liveNote : ""}`
+          : [failureHint, mediaReason].filter(Boolean).join(" "),
+      )
       setLoading(false)
     }
 
@@ -317,6 +354,10 @@ export function PlayerPage() {
       video.addEventListener("ended", onEnded)
       video.addEventListener("error", onError)
     }
+
+    // Where this attempt starts, so the live fallback timer can tell a slow start from a
+    // stream that is already running. The plan can move it (a live start is not always 0).
+    let plannedOffset = ticksToSeconds(fromTicks)
 
     const run = async () => {
       const nextPlan = await api.openPlayback({
@@ -340,10 +381,12 @@ export function PlayerPage() {
       playback.mediaSourceId = nextPlan.mediaSourceId
       playback.liveStreamId = nextPlan.liveStreamId
       playback.mode = nextPlan.mode
+      playback.liveStream = nextPlan.liveStream
       playback.offsetTicks = nextPlan.offsetTicks
       setPlan(nextPlan)
       if (nextPlan.runTimeTicks) setDuration(ticksToSeconds(nextPlan.runTimeTicks))
       const offset = ticksToSeconds(nextPlan.offsetTicks)
+      plannedOffset = offset
       setPosition(offset)
       positionRef.current = offset
 
@@ -367,6 +410,9 @@ export function PlayerPage() {
         const authorization = api.authHeader()
         const listening = await nativePlayer.addListener("state", (event) => {
           if (cancel) return
+          // A report from a player this attempt has already replaced says nothing about the picture
+          // on screen now, however urgent it reads.
+          if (event.session !== session) return
           if (event.error) {
             onError(event.error)
             return
@@ -376,6 +422,7 @@ export function PlayerPage() {
           setPlayerLive(true)
           positionRef.current = seconds
           setPosition(seconds)
+          clearWhenRolling(seconds)
           if (event.duration > 0) setDuration(base + event.duration)
           if (liveChannel) {
             setBuffering(!event.rendered && event.buffering && !event.ended)
@@ -411,6 +458,7 @@ export function PlayerPage() {
           startSeconds: nextPlan.mode === "hls" ? 0 : offset,
           mimeType: nextPlan.mimeType,
           headers: { Authorization: authorization, "X-Emby-Authorization": authorization },
+          session,
         })
         if (trailerPlayback) ignoreNativeFailure(nativePlayer.selectText({ ordinal: -1 }))
         // The state listener above clears loading once frames are actually rolling; clearing it
@@ -420,9 +468,10 @@ export function PlayerPage() {
 
       const authorization = api.authHeader()
       const hlsSource = nextPlan.mode === "hls" || nextPlan.url.includes(".m3u8")
-      if (hlsSource && video.canPlayType("application/vnd.apple.mpegurl")) {
-        video.src = nextPlan.url
-      } else if (hlsSource && Hls.isSupported()) {
+      // Prefer MSE via hls.js in browsers such as desktop Chrome. Some report a
+      // non-empty canPlayType result for HLS even though their native <video>
+      // decoder cannot play the playlist reliably.
+      if (hlsSource && Hls.isSupported()) {
         hls = new Hls({
           enableWorker: !Capacitor.isNativePlatform(),
           backBufferLength: 30,
@@ -440,6 +489,7 @@ export function PlayerPage() {
             )
             return
           }
+          hlsFailed = true
           const responseCode = data.response?.code || 0
           const serverMessage = responseCode >= 400 ? data.response?.text?.trim() : ""
           const reason = serverMessage || data.details
@@ -454,6 +504,8 @@ export function PlayerPage() {
         })
         hls.loadSource(nextPlan.url)
         hls.attachMedia(video)
+      } else if (hlsSource && video.canPlayType("application/vnd.apple.mpegurl")) {
+        video.src = nextPlan.url
       } else if (hlsSource) {
         throw new Error("This browser cannot play the transcoded stream.")
       } else {
@@ -493,6 +545,11 @@ export function PlayerPage() {
       liveChannel && !request.liveAltStream
         ? window.setTimeout(() => {
             if (cancel) return
+            // A live transcode can spend several seconds warming up, so this timer is a
+            // last resort, not a fixed hand-off. A stream that has already moved past its
+            // starting position is playing: replacing it would switch to the tuner's own
+            // encode, which this television cannot decode when it is 10-bit H.264.
+            if (positionRef.current > plannedOffset + 0.5) return
             fallback.current = true
             setRequest((current) =>
               current ? { ...current, liveAltStream: true, nonce: current.nonce + 1 } : current,
@@ -524,7 +581,10 @@ export function PlayerPage() {
   }, [prelude, request, source, trailerPlayback, userId])
 
   useEffect(() => {
+    // The player owns the remote the moment it opens. A ring left in the bar would promise a
+    // control that does not have the focus, so none is drawn until a press asks for one.
     rootRef.current?.focus()
+    rootRef.current?.querySelectorAll(".dpad-focus").forEach((el) => el.classList.remove("dpad-focus"))
   }, [id])
 
   // Back must work no matter where focus sits (it can drift to <body> when a
@@ -576,17 +636,27 @@ export function PlayerPage() {
       return
     }
     const timer = window.setTimeout(() => {
-      // The viewer is on the controls: taking them away would take the focus ring with them,
-      // and the next press would move from somewhere they cannot see.
-      const node = chromeRef.current
-      if (node && node.contains(document.activeElement)) {
-        setChrome(true)
-        return
-      }
+      // The viewer may be holding a control in the bar. It is about to become inert, so the
+      // player itself takes the focus first, and every ring in the bar is cleared: the bar can
+      // fade without the next press landing on nothing, and a bar that comes back never shows a
+      // ring on a control that does not own the focus.
+      if (chromeRef.current?.contains(document.activeElement)) rootRef.current?.focus()
+      chromeRef.current?.querySelectorAll(".dpad-focus").forEach((el) => el.classList.remove("dpad-focus"))
+      pendingFocus.current = null
       setChrome(false)
     }, 4000)
     return () => window.clearTimeout(timer)
   }, [ended, menu, paused, pointer])
+
+  // A control asked for while the bar that holds it was still inert could not take the focus then.
+  // It waits here until a commit leaves it focusable; a later request replaces it, so the newest
+  // key wins no matter how long the bar takes to paint.
+  useEffect(() => {
+    const node = pendingFocus.current
+    if (!node || !node.isConnected || node.closest("[inert]")) return
+    pendingFocus.current = null
+    applyFocus(node)
+  })
 
   /**
    * Put the remote on the popup's current row the moment it opens.
@@ -643,10 +713,8 @@ export function PlayerPage() {
   useEffect(() => {
     if (prelude || !activeSegment) {
       setPromptId(null)
-      if (!ended) setCreditsOpen(false)
       return
     }
-    if (activeSegment.Type === "Outro" && prefs.nextUp === "credits") setCreditsOpen(true)
     const key = segmentKey(activeSegment)
     const action = skipAction(activeMode, key, autoSkipped.current, dismissed.current, canSeek())
     if (action === "skip") {
@@ -659,7 +727,7 @@ export function PlayerPage() {
     setPromptId(action === "prompt" ? key : null)
     // seekTo and canSeek are recreated each render; the skipped-id set keeps this from looping.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeMode, activeSegment, ended, playerLive, prefs.nextUp, prelude])
+  }, [activeMode, activeSegment, ended, playerLive, prelude])
 
   useEffect(() => {
     if (!promptId) return
@@ -670,47 +738,9 @@ export function PlayerPage() {
     return () => window.clearTimeout(timer)
   }, [promptId])
 
-  useEffect(() => {
-    const counting = Boolean(next) && prefs.autoplayNext && prefs.nextUp !== "never" && (ended || creditsOpen) && !nextHold
-    if (!counting) {
-      setCountdown(null)
-      return
-    }
-    const streak = Number(sessionStorage.getItem("miru.autoplayStreak") || "0")
-    if (streak >= PASS_OUT) {
-      setCountdown(null)
-      return
-    }
-    if (!next) return
-    const upcoming = next
-    setCountdown(ended ? 10 : prefs.nextUpDelay)
-    const timer = window.setInterval(() => {
-      setCountdown((current) => {
-        if (current == null) {
-          window.clearInterval(timer)
-          return current
-        }
-        if (current <= 1) {
-          window.clearInterval(timer)
-          sessionStorage.setItem("miru.autoplayStreak", String(streak + 1))
-          // Replace so binge episodes never stack history; Back then returns
-          // to the details page instead of replaying the previous episode.
-          navigate(`/play/${upcoming.Id}?resume=0${restSeason ? "&rest=season" : ""}`, { replace: true })
-          return 0
-        }
-        return current - 1
-      })
-    }, 1000)
-    return () => window.clearInterval(timer)
-  }, [creditsOpen, ended, navigate, next, nextHold, prefs.autoplayNext, prefs.nextUp, prefs.nextUpDelay, restSeason])
-
   function wake() {
     setPointer((value) => value + 1)
     setChrome(true)
-  }
-
-  function touchUser() {
-    sessionStorage.setItem("miru.autoplayStreak", "0")
   }
 
   function showSeekPreview(seconds: number) {
@@ -721,7 +751,6 @@ export function PlayerPage() {
   }
 
   function toggle() {
-    touchUser()
     if (nativeEngine()) {
       if (paused) ignoreNativeFailure(nativePlayer.resume())
       else ignoreNativeFailure(nativePlayer.pause())
@@ -770,7 +799,6 @@ export function PlayerPage() {
   function seekTo(seconds: number): boolean {
     const video = videoRef.current
     if (!request) return false
-    touchUser()
     wake()
     setEnded(false)
     const next = Math.max(0, seconds)
@@ -892,6 +920,19 @@ export function PlayerPage() {
 
   function focusControl(node: HTMLElement | null) {
     if (!node) return
+    // A bar that is fading back in is inert for the commit the key that woke it belongs to, and
+    // the browser refuses focus inside it: the ring would land on a control that does not have
+    // the focus. Hold it; the effect above takes it once the bar can accept it.
+    if (node.closest("[inert]")) {
+      pendingFocus.current = node
+      return
+    }
+    pendingFocus.current = null
+    applyFocus(node)
+  }
+
+  function applyFocus(node: HTMLElement) {
+    if (!node.isConnected) return
     rootRef.current?.querySelectorAll(".dpad-focus").forEach((el) => el.classList.remove("dpad-focus"))
     node.classList.add("dpad-focus")
     // `preventScroll` keeps the page behind the player still; the popup is scrolled by hand
@@ -912,7 +953,6 @@ export function PlayerPage() {
       pick(".transport-primary button"),
       pick(".transport-secondary button"),
       pick(".skip-prompt"),
-      pick(".next-up button"),
     ].filter((row) => row.length > 0)
   }
 
@@ -1026,7 +1066,7 @@ export function PlayerPage() {
       wake()
       return
     }
-    const overlay = target.closest(".next-up, .skip-prompt")
+    const overlay = target.closest(".skip-prompt")
     if ((key === "ArrowLeft" || key === "ArrowRight") && overlay) {
       event.preventDefault()
       const current = target.closest("button")
@@ -1143,18 +1183,10 @@ export function PlayerPage() {
     setPromptId(null)
   }
 
-  function playNextNow() {
-    if (!next) return
-    sessionStorage.setItem("miru.autoplayStreak", "0")
-    navigate(`/play/${next.Id}?resume=0${restSeason ? "&rest=season" : ""}`, { replace: true })
-  }
-
   const shown = scrub ?? seekPreview?.seconds ?? position
   const pct = duration > 0 ? Math.min(100, (shown / duration) * 100) : 0
   const prompt = segments.find((segment) => segmentKey(segment) === promptId) || null
   const trick = item ? pickTrickplay(item, plan?.mediaSourceId) : null
-  const offerNext = Boolean(next) && prefs.nextUp !== "never" && (ended || creditsOpen) && !menu
-  const passout = Number(sessionStorage.getItem("miru.autoplayStreak") || "0") >= PASS_OUT
   const showChrome = chrome || paused || ended || Boolean(error)
   const artwork = item ? backdropSrc(item) || primarySrc(item, 1200) : null
   const audioOnly = item?.Type === "Audio"
@@ -1237,36 +1269,6 @@ export function PlayerPage() {
           {segmentLabel(prompt.Type)}
         </button>
       )}
-      {offerNext && next && (
-        <div className="next-up">
-          <p className="eyebrow">{passout ? "Still watching?" : "Up next"}</p>
-          <h2>
-            {episodeCode(next) ? `${episodeCode(next)}  ·  ` : ""}
-            {next.Name}
-          </h2>
-          <div className="actions">
-            <button className="btn btn-primary" type="button" onClick={playNextNow}>
-              <PlayIcon />
-              {countdown != null ? `Play in ${countdown}s` : "Play now"}
-            </button>
-            <button className="btn" type="button" onClick={() => { setNextHold(true); setCountdown(null); setCreditsOpen(false) }}>
-              Cancel
-            </button>
-          </div>
-        </div>
-      )}
-      {/*
-        The end of the last thing there is to play: a film, or the final episode of a season.
-        There is nothing to offer here - the next episode has its own panel above, and the
-        transport under it plays this one again - so this is a line of text and no control at
-        all. Nothing inside it can take the remote, which is the point: a panel that said the
-        film was over used to hold a button, and a button is a place the focus ring can stop.
-      */}
-      {ended && !menu && !next && (
-        <div className="next-up">
-          <p className="eyebrow">Finished</p>
-        </div>
-      )}
       {seekFlash && (
         <div className="seek-flash" aria-hidden="true">
           {seekFlash.direction === "back" ? <RewindIcon size={32} /> : <ForwardIcon size={32} />}
@@ -1274,8 +1276,8 @@ export function PlayerPage() {
         </div>
       )}
       <div
-        ref={chromeRef}
         className={showChrome ? "chrome" : "chrome hidden"}
+        ref={chromeRef}
         // The chrome fades out rather than unmounting, so without this its transport buttons and
         // its seek bar stay in the remote's reach while nothing is drawn: a press would move the
         // focus ring onto a control the viewer cannot see. `inert` is what the navigation engine
@@ -1503,13 +1505,6 @@ export function PlayerPage() {
       </div>
       </div>
   )
-}
-
-function sameSeason(current: Item, next: Item) {
-  const left = current.SeasonId || current.ParentId
-  const right = next.SeasonId || next.ParentId
-  if (left && right) return left === right
-  return current.ParentIndexNumber != null && next.ParentIndexNumber != null && current.ParentIndexNumber === next.ParentIndexNumber
 }
 
 function chapterName(chapters: Chapter[] | undefined, seconds: number) {

@@ -188,7 +188,9 @@ export function StageProvider({ children }: { children: ReactNode }) {
     [holdPin, hover, pin, setLook, setFullBleed],
   )
   const state = useMemo<StageState>(() => ({ pinned, hovered, fullBleed }), [fullBleed, hovered, pinned])
-  const focus = still ? pinned : held ? pinned || hovered : hovered || pinned
+  // A cinematic page with a featured title keeps that picture while the viewer browses its rows.
+  // If the hero is between slides and its pin is briefly empty, the shelf still must not take over.
+  const focus = still ? pinned : held ? pinned : hovered || pinned
   const pinnedFocus = Boolean(posterFallback && pinned && focus?.Id === pinned.Id)
   const art = focus ? focusArtwork(focus, look, pinnedFocus) : null
   const hoverDriven = Boolean(!still && hovered && focus?.Id === hovered.Id)
@@ -293,16 +295,15 @@ function StageArt({
   quick: boolean
   atmosphere: boolean
 }) {
-  const [current, setCurrent] = useState<string | null>(null)
-  const [previous, setPrevious] = useState<string | null>(null)
+  type StageFrame = { src: string; focus: { x: number; y: number }; portrait: boolean }
+  const [current, setCurrent] = useState<StageFrame | null>(null)
+  const [previous, setPrevious] = useState<StageFrame | null>(null)
   const [settled, setSettled] = useState(false)
   const [tone, setTone] = useState<[number, number, number]>([9, 9, 11])
   const [deep, setDeep] = useState<[number, number, number]>([9, 9, 11])
   const [focus, setFocus] = useState({ x: 58, y: 10 })
-  // A title with no wide artwork of its own falls back to its poster, and a portrait frame cropped
-  // to a wide screen loses the title treatment across the middle of it. The fallback is drawn whole
-  // instead, centred on the page's own ink: see `.stage-img.poster-art`.
-  const [portrait, setPortrait] = useState(false)
+  const focusRef = useRef(focus)
+  focusRef.current = focus
 
   useEffect(() => {
     if (!src) {
@@ -313,10 +314,9 @@ function StageArt({
       setTone([9, 9, 11])
       setDeep([9, 9, 11])
       setFocus({ x: 58, y: 10 })
-      setPortrait(false)
       return
     }
-    if (src === current) return
+    if (src === current?.src) return
     let cancel = false
     let applied = false
     const image = new Image()
@@ -328,23 +328,24 @@ function StageArt({
         if (retain) return
         setSettled(false)
         setPrevious(current)
-        setCurrent(src)
+        setCurrent({ src, focus: focusRef.current, portrait: false })
         return
       }
       const next = artworkTone(image)
+      const nextFocus = artworkFocus(image)
+      const nextPortrait = image.naturalWidth > 0 && image.naturalHeight > 0 && image.naturalWidth / image.naturalHeight < 1.2
       setTone(next?.tone || [9, 9, 11])
       setDeep(next?.deep || [9, 9, 11])
-      setFocus(artworkFocus(image))
-      setPortrait(image.naturalWidth > 0 && image.naturalHeight > 0 && image.naturalWidth / image.naturalHeight < 1.2)
+      setFocus(nextFocus)
       setSettled(false)
       const outgoing = current
       setPrevious(outgoing)
-      setCurrent(src)
+      setCurrent({ src, focus: nextFocus, portrait: nextPortrait })
       // The outgoing frame leaves on the end of its fade. A window that is not painting - it is
       // occluded, or the viewer asked for less motion and the stylesheet drops every transition -
       // never reports that end, so the frame is dropped on a timer as well; it is two opaque
       // pictures stacked otherwise, with the older one still mounted underneath.
-      if (outgoing) window.setTimeout(() => setPrevious((shown) => (shown === outgoing ? null : shown)), 1600)
+      if (outgoing) window.setTimeout(() => setPrevious((shown) => (shown?.src === outgoing.src ? null : shown)), 1600)
     }
     image.onload = () => apply(true)
     image.onerror = () => apply(false)
@@ -412,7 +413,17 @@ function StageArt({
   return (
     <div className={["stage", PACE_CLASS[pace], quick ? "pace-quick" : ""].filter(Boolean).join(" ")} style={tint} aria-hidden="true">
       {atmosphere && (!current || (!previous && !settled)) && <div className="stage-atmosphere" />}
-      {previous && previous !== current && <div key={previous} className="stage-img on" style={{ backgroundImage: `url("${previous}")` }} />}
+      {previous && previous.src !== current?.src && (
+        <div
+          key={previous.src}
+          className={`stage-img on${previous.portrait ? " poster-art" : ""}`}
+          style={{
+            backgroundImage: `url("${previous.src}")`,
+            "--art-focus-x": `${previous.focus.x}%`,
+            "--art-focus-y": `${previous.focus.y}%`,
+          } as CSSProperties}
+        />
+      )}
       {/*
         Once the incoming frame has finished its fade it is the only artwork on the screen: the
         outgoing one is dropped rather than left mounted underneath it. Two live full-bleed frames
@@ -421,9 +432,13 @@ function StageArt({
       */}
       {current && (
         <div
-          key={current}
-          className={[settled ? "stage-img on" : "stage-img", portrait ? "poster-art" : ""].filter(Boolean).join(" ")}
-          style={{ backgroundImage: `url("${current}")` }}
+          key={current.src}
+          className={[settled ? "stage-img on" : "stage-img", current.portrait ? "poster-art" : ""].filter(Boolean).join(" ")}
+          style={{
+            backgroundImage: `url("${current.src}")`,
+            "--art-focus-x": `${current.focus.x}%`,
+            "--art-focus-y": `${current.focus.y}%`,
+          } as CSSProperties}
           onTransitionEnd={() => setPrevious(null)}
         />
       )}

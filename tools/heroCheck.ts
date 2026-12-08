@@ -273,23 +273,27 @@ same("and one of them is not one of thems", favoriteCountLabel("movies", 1), "1 
 same("All still counts titles", favoriteCountLabel("all", 12), "12 titles")
 same("and a person is a person", favoriteCountLabel("people", 3), "3 people")
 
-/* The hero features a title, and a person is not one: a hero offering to play a person would be
-   offering something that leads nowhere. Everything else the server can send is featured, and the
-   action it offers follows from what the favorite is - played where the app plays it, opened where
-   it does not. */
+/* The hero features what the shelf holds, every kind a category can hold: a category the viewer has
+   picked is never a screen with a hole at the top. The action it offers follows from what the
+   favorite is - played where the app plays it, opened where it does not - and a person is opened on
+   their own page rather than offered a player that has nothing to play. */
 check("a film may be featured", canFeatureFavorite(movie("m", "M")))
 check("and so may a series, an episode and a collection", [
   canFeatureFavorite(series("s", "S")),
   canFeatureFavorite(episode("e", "s")),
   canFeatureFavorite(boxset("b", "B")),
 ].every(Boolean))
-check("a person is not featured", !canFeatureFavorite(person("p", "P")))
+check("and a person, so a shelf of people is featured too", canFeatureFavorite(person("p", "P")))
 check("and a favorite with no id is never featured", !canFeatureFavorite({ Name: "No id", Type: "Movie" }))
 same("a film's action is the hero's own Play", favoriteHeroAction(movie("m", "M")), null)
 same("and so is a series' and an episode's", [favoriteHeroAction(series("s", "S")), favoriteHeroAction(episode("e", "s"))], [null, null])
 same("a collection is opened rather than played", favoriteHeroAction(boxset("b", "B")), {
   href: "/item/b",
   label: "View collection",
+})
+same("and a person is opened on their own page", favoriteHeroAction(person("p", "P")), {
+  href: "/item/p",
+  label: "Open",
 })
 same("and an album is opened too", favoriteHeroAction({ Id: "a", Type: "MusicAlbum" }), {
   href: "/item/a",
@@ -326,6 +330,16 @@ for (const option of FAVORITE_CATEGORIES) {
     `a ${option.label} hero draws only from what that category shows`,
     deck.length === Math.min(pool.length, HERO_DECK_LIMIT) && deck.every((item) => pool.some((entry) => entry.Id === item.Id)),
     `${deck.length} slides from ${pool.length}`,
+  )
+}
+/* Every category is featured when it holds anything: the shelf the viewer narrowed to is the shelf
+   its hero turns through, so it is the only screen without one when it holds nothing. */
+for (const option of FAVORITE_CATEGORIES) {
+  const pool = favoritesInCategory(saved, option.id)
+  check(
+    `every ${option.label} shelf holding something is featured`,
+    pool.length > 0 && favoriteHeroDeck(pool).length > 0,
+    `${pool.length} in the category, ${favoriteHeroDeck(pool).length} in its hero`,
   )
 }
 const movieOpenings = new Set<string>()
@@ -416,6 +430,7 @@ same("a deck of three alternates through all three", turns(3, 6), [1, 2, 0, 1, 2
 const home = readFileSync("src/pages/Home.tsx", "utf8")
 const library = readFileSync("src/pages/Library.tsx", "utf8")
 const favorites = readFileSync("src/pages/Favorites.tsx", "utf8")
+const shelfSource = readFileSync("src/lib/favoriteShelf.ts", "utf8")
 const deck = readFileSync("src/lib/heroDeck.ts", "utf8")
 const hook = readFileSync("src/components/HeroDeck.ts", "utf8")
 const stage = readFileSync("src/components/Stage.tsx", "utf8")
@@ -466,13 +481,24 @@ check(
     /window\.setTimeout\(\(\) => go\(1\), CAROUSEL_DWELL_MS\)/.test(carousel) &&
     // Keyed on the slide: a press - an arrow, a dot, a swipe - changes `index` and the clock starts
     // again rather than landing a second before the turn it was already counting down to.
-    /\[go, index, slides\.length, visible\]/.test(carousel) &&
-    // A deck of one has nothing to turn to, and a window that is not on screen does not turn.
-    /if \(slides\.length < 2 \|\| !visible\) return/.test(carousel) &&
+    /\[go, index, slides\.length, trailerOpen, visible, current\?.Id\]/.test(carousel) &&
+    // A deck of one has nothing to turn to, a window that is not on screen does not turn, and a
+    // trailer over the hero holds the clock while it plays.
+    /if \(slides\.length < 2 \|\| !visible \|\| trailerOpen\) return/.test(carousel) &&
     /const go = useCallback/.test(carousel) &&
     !/useHeroRotation/.test(home) &&
     !/MOVIE_HERO_DWELL/.test(library),
   "heroDeck.ts, HeroCarousel.tsx, Home.tsx and Library.tsx",
+)
+/* A rebuilt deck is not a turn the viewer asked for: a Favorites category switching the shelf its
+   hero samples changes the featured title under a ring that may be on the category row, and taking
+   the ring back onto the new slide would pull the remote out of their hands. A turn under the ring
+   itself still moves with it, so the viewer does not lose their place inside the hero. */
+check(
+  "and a turn only takes the ring with it when the ring was on that hero",
+  /if \(!root\.current\?\.contains\(document\.activeElement\)\) return/.test(carousel) &&
+    /incoming\.focus\(\)/.test(carousel),
+  "HeroCarousel.tsx",
 )
 check(
   "and the shared beat is still the collection's and the favorite's",
@@ -522,7 +548,8 @@ check(
    several times a second and the hero would stand still. */
 check(
   "and the beat is keyed on the slide, not on the objects a rebuilt deck hands over",
-  /\}, \[canTurn, deck\.length, key, next\?\.Id, rested\]\)/.test(hook) && /\}, \[current\?\.Id\]\)/.test(carousel),
+  /}, \[beat, canTurn, deck\.length, key, next\?\.Id, rested\]\)/.test(hook) &&
+    /CAROUSEL_DWELL_MS[\s\S]{0,200}?\}, \[[^\]]*current\?\.Id[^\]]*\]\)/.test(carousel),
   "HeroDeck.ts and HeroCarousel.tsx",
 )
 check(
@@ -574,7 +601,7 @@ check(
 check(
   "and its deck is five films, one of each, in a fresh order",
   /movieHeroDeck\(result\.Items \|\| \[\], FEATURED_LIMIT\)/.test(library) &&
-    /export function movieHeroDeck\(candidates: Item\[\], limit = HERO_DECK_LIMIT\)/.test(deck) &&
+    /export function movieHeroDeck\(candidates: Item\[\], limit = HERO_DECK_LIMIT, seed\?: number\)/.test(deck) &&
     /export const FEATURED_LIMIT = 5/.test(deck),
   "Library.tsx and heroDeck.ts",
 )
@@ -756,9 +783,7 @@ check("and the grid draws what the category chose", /shown\.map\(/.test(favorite
 check(
   "Favorites samples the narrowed shelf for its hero rather than the server's own order",
   /const shown = useMemo\(\(\) => favoritesInCategory\(items, category\), \[items, category\]\)/.test(favorites) &&
-    /favoriteHeroDeck\(/.test(favorites) &&
-    /shown\.filter\(\(item\) => item\.Type === "Movie" \|\| item\.Type === "Series"\)/.test(favorites) &&
-    /FEATURED_LIMIT/.test(favorites),
+    /favoriteHeroDeck\(shown, FEATURED_LIMIT/.test(favorites),
   "Favorites.tsx",
 )
 check(
@@ -769,6 +794,18 @@ check(
 check(
   "and remembers the title the hero was showing for the next visit",
   /let lastFavoriteHero = ""/.test(favorites) && /lastFavoriteHero = heroItem\.Id/.test(favorites),
+  "Favorites.tsx",
+)
+/* The column is remounted for every screen, so opening a title and coming back - the round trip a
+   viewer makes all evening - used to put the loading screen over a shelf that was on screen a
+   second ago and read the whole of it again. The shelf that was read is kept beside the page and
+   the page paints from it on its first render, refreshing behind it. */
+check(
+  "and keeps the shelf it read beside the page, so a title and Back paints it at once",
+      /const shelf = rememberShelf\(userId, result\.Items, result\.people, askedAt\)/.test(favorites) &&
+    /const kept = keptShelf\(userId\)/.test(favorites) &&
+    /useState<Item\[\]>\(kept\?\.items \|\| \[\]\)/.test(favorites) &&
+    /useState<"loading" \| "ready" \| "error">\(kept \? "ready" : "loading"\)/.test(favorites),
   "Favorites.tsx",
 )
 check(
@@ -783,7 +820,8 @@ check(
    the first poster on the left and Up a return to the category they came from. */
 check(
   "and the row of categories is not one, so Down from a category reaches the posters under it",
-  /className="filter-row" role="group" aria-label="Favorite categories">/.test(favorites) && !/filter-row"[^>]*data-nav-flow/.test(favorites),
+  /className="filter-row" role="group" aria-label="Favorite categories"[^>]*>/.test(favorites) &&
+    !/filter-row"[^>]*data-nav-flow/.test(favorites),
   "Favorites.tsx",
 )
 check(
@@ -819,6 +857,15 @@ check(
   "Favorites.tsx",
 )
 check(
+  "and a category holding nothing says so in two words rather than explaining itself",
+  // The copy follows the chosen category, not the shelf: on a shelf with no favorites at all,
+  // Episodes still says "Nothing Saved", and only All asks for the first favorite.
+  /"Nothing Saved"/.test(favorites) &&
+    /category === "all" && items\.length === 0/.test(favorites) &&
+    !/Nothing saved under/.test(favorites),
+  "Favorites.tsx",
+)
+check(
   "and the favorite state is the server's own: the request asks for favorited items and nothing else",
   /Filters: "IsFavorite"/.test(api) &&
     /IncludeItemTypes: "Movie,Series,Episode,BoxSet,Video,MusicAlbum,Audio"/.test(api) &&
@@ -827,6 +874,37 @@ check(
   "api.ts",
 )
 check("and favoriting is never a side effect of filtering or browsing", !/setFavorite/.test(favorites) && !/setFavorite/.test(deck), "Favorites.tsx and heroDeck.ts")
+/* A favorite is written on the title's own page, which is exactly when the Favorites page is not
+   mounted: the shelf it keeps beside itself has to be pruned by the write, or the visit coming
+   back paints a card that is already gone until the read behind the paint lands. */
+check(
+  "and a favorite removed on a title's own page leaves the shelf kept beside the Favorites page",
+  /watchFavorites\(\(\{ userId, itemId, favorite \}\) => favoriteWritten\(userId, itemId, favorite\)\)/.test(shelfSource) &&
+    /const items = kept\.items\.filter\(\(item\) => item\.Id !== itemId\)/.test(shelfSource),
+  "favoriteShelf.ts",
+)
+check(
+  "and every favorite the app writes is passed on to those copies, once the server has taken it",
+  /const favoriteWatchers = new Set/.test(api) &&
+    /await jf\(`\/Users\/\$\{userId\}\/FavoriteItems\/\$\{itemId\}`/.test(api) &&
+    /queueMicrotask\(\(\) => \{/.test(api) &&
+    /for \(const watcher of favoriteWatchers\) watcher\(\{ userId, itemId, favorite \}\)/.test(api),
+  "api.ts",
+)
+check(
+  "and a removal made while the shelf is on screen leaves the grid",
+  /api\.watchFavorites\(\(\{ userId: changed, itemId, favorite \}\)/.test(favorites) &&
+    /current\.some\(\(item\) => item\.Id === itemId\) \? current\.filter\(\(item\) => item\.Id !== itemId\) : current/.test(favorites),
+  "Favorites.tsx",
+)
+check(
+  "and an answer is filtered by the write that removed it, so one already on its way cannot put the card back",
+  /const askedAt = favoriteVersion\(\)/.test(favorites) &&
+    /rememberShelf\(userId, result\.Items, result\.people, askedAt\)/.test(favorites) &&
+    /log\.set\(itemId, version\)/.test(shelfSource) &&
+    /\(removed\.get\(userId\)\?\.get\(item\.Id\) \?\? 0\) <= askedAt/.test(shelfSource),
+  "Favorites.tsx and favoriteShelf.ts",
+)
 
 /* Every action the hero offers belongs to the title it is showing: the Hero is handed the item the
    rotation is on, and its Details button is dropped when the primary action already opens it. */

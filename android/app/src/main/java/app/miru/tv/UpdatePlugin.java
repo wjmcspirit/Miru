@@ -20,8 +20,6 @@ import java.net.URL;
 
 @CapacitorPlugin(name = "Updater")
 public class UpdatePlugin extends Plugin {
-    private static final String RELEASE_PREFIX = "https://github.com/wjmcspirit/miru/releases/download/";
-
     /**
      * The staged APK lives in the app's files directory, never the cache: Android may
      * clear the cache while the TV installer is still reading the file, and a failed
@@ -44,11 +42,44 @@ public class UpdatePlugin extends Plugin {
         }
     }
 
+    /** Updates come from the Miru server on the home network, with HTTPS allowed for hosted installs. */
+    private static boolean isTrustedUpdateUrl(String address) {
+        try {
+            Uri uri = Uri.parse(address);
+            String scheme = uri.getScheme();
+            String host = uri.getHost();
+            String path = uri.getPath();
+            if (host == null || path == null || !path.endsWith("/miru.apk")) return false;
+            if ("https".equalsIgnoreCase(scheme)) return true;
+            if (!"http".equalsIgnoreCase(scheme)) return false;
+            return isLocalHost(host);
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private static boolean isLocalHost(String host) {
+        String value = host.toLowerCase(java.util.Locale.ROOT);
+        if ("localhost".equals(value) || value.endsWith(".local") || value.equals("::1") || value.startsWith("fc") || value.startsWith("fd") || value.startsWith("fe80:")) return true;
+        String[] octets = value.split("\\.");
+        if (octets.length != 4) return false;
+        try {
+            int a = Integer.parseInt(octets[0]);
+            int b = Integer.parseInt(octets[1]);
+            int c = Integer.parseInt(octets[2]);
+            int d = Integer.parseInt(octets[3]);
+            if (a < 0 || a > 255 || b < 0 || b > 255 || c < 0 || c > 255 || d < 0 || d > 255) return false;
+            return a == 10 || a == 127 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168) || (a == 169 && b == 254);
+        } catch (NumberFormatException ignored) {
+            return false;
+        }
+    }
+
     @PluginMethod
     public void install(PluginCall call) {
         String url = call.getString("url", "");
-        if (url == null || !url.startsWith(RELEASE_PREFIX) || !url.endsWith("/miru.apk")) {
-            call.reject("That update address is not a Miru release.");
+        if (url == null || !isTrustedUpdateUrl(url)) {
+            call.reject("That update address is not a trusted Miru server.");
             return;
         }
         if (getContext() == null) {

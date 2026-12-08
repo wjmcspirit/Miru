@@ -1,7 +1,7 @@
 {
   "name": "miru",
   "private": true,
-  "version": "0.2.4",
+  "version": "0.2.35",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -35,6 +35,8 @@
     "tray": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File tray/miru.ps1",
     "server:exe": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File installer/build.ps1",
     "servercheck": "esbuild tools/mediaServerCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.miru/mediaServerCheck.mjs && node node_modules/.miru/mediaServerCheck.mjs",
+    "skipcheck": "esbuild tools/skipCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.miru/skipCheck.mjs && node node_modules/.miru/skipCheck.mjs",
+    "introdbcheck": "esbuild tools/introDbCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.miru/introDbCheck.mjs && node node_modules/.miru/introDbCheck.mjs",
     "preview": "vite preview",
     "collectionmetacheck": "esbuild tools/collectionMetaCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.miru/collectionMetaCheck.mjs && node node_modules/.miru/collectionMetaCheck.mjs"
   },

@@ -116,19 +116,19 @@ export function sortLibraries(libraries: Item[]) {
  *  the viewer can move them, and turn either off. */
 export const HOME_NAV_ID = "home"
 export const FAVORITES_NAV_ID = "favorites"
+export const WORTH_NAV_ID = "worth-watching"
 
 export function isFixedNavId(id: string) {
-  return id === HOME_NAV_ID || id === FAVORITES_NAV_ID
+  return id === HOME_NAV_ID || id === FAVORITES_NAV_ID || id === WORTH_NAV_ID
 }
 
 /** One destination the rail draws, in the place the viewer gave it. */
-export type RailEntry = { kind: "home" } | { kind: "favorites" } | { kind: "library"; library: Item }
+export type RailEntry = { kind: "home" } | { kind: "favorites" } | { kind: "worth" } | { kind: "library"; library: Item }
 
 /**
  * The rail, saved. A destination the viewer has moved or hidden - Home, Favorites or a library -
- * keeps that place and state; one that has never been touched is added where it has always sat: a
- * library after the ones that have been arranged, in the order the rail used before it was ever
- * customised, Home at the top and Favorites at the bottom. A library the server no longer reports
+ * keeps that place and state; one that has never been touched is added in the default order: Home,
+ * libraries, Worth watching, then Favorites. A library the server no longer reports
  * is dropped, and one it reports twice is one entry.
  */
 export function mergeNavItems(saved: NavItemSetting[], libraries: Item[]) {
@@ -150,13 +150,17 @@ export function mergeNavItems(saved: NavItemSetting[], libraries: Item[]) {
     items.push({ id: library.Id, visible: true })
   }
   if (!seen.has(HOME_NAV_ID)) items.unshift({ id: HOME_NAV_ID, visible: true })
+  if (!seen.has(WORTH_NAV_ID)) {
+    const favoritesIndex = items.findIndex((item) => item.id === FAVORITES_NAV_ID)
+    items.splice(favoritesIndex < 0 ? items.length : favoritesIndex, 0, { id: WORTH_NAV_ID, visible: true })
+  }
   if (!seen.has(FAVORITES_NAV_ID)) items.push({ id: FAVORITES_NAV_ID, visible: true })
   return items
 }
 
 /**
- * The rail as the shell draws it: the saved order, with a hidden destination left out. Home and
- * Favorites are entries of that one list rather than fixtures at its ends, which is what lets the
+ * The rail as the shell draws it: the saved order, with a hidden destination left out. Fixed pages
+ * are entries of that one list rather than fixtures at its ends, which is what lets the
  * viewer move Favorites up or turn Home off.
  */
 export function railEntries(libraries: Item[], saved: NavItemSetting[]): RailEntry[] {
@@ -172,6 +176,10 @@ export function railEntries(libraries: Item[], saved: NavItemSetting[]): RailEnt
       entries.push({ kind: "favorites" })
       continue
     }
+    if (entry.id === WORTH_NAV_ID) {
+      entries.push({ kind: "worth" })
+      continue
+    }
     const library = byId.get(entry.id)
     if (library) entries.push({ kind: "library", library })
   }
@@ -179,7 +187,7 @@ export function railEntries(libraries: Item[], saved: NavItemSetting[]): RailEnt
 }
 
 function freshRow(id: string): HomeRowSetting {
-  const builtIn = id === "continue" || id === "next"
+  const builtIn = id === "continue"
   // No size of its own: a row that has never been sized for itself follows the one shared poster
   // size, so a fresh install is Medium everywhere and changing the size anywhere moves the rows
   // that have not been sized individually.
@@ -223,7 +231,7 @@ export function mergeHomeRows(saved: HomeRowSetting[], libraryIds: string[]) {
   // The worth watching shelf is a row of the screen like the others, so it can be moved or hidden
   // with them. It comes after the libraries because that is where the films it draws from have
   // always been offered, and it draws nothing at all when the library cannot fill it.
-  const known = new Set(["continue", "next", ...libraryIds.map(libraryRowId), "worth"])
+  const known = new Set(["continue", ...libraryIds.map(libraryRowId), "worth"])
   const ordered: HomeRowSetting[] = []
   const seen = new Set<string>()
   for (const row of saved) {
@@ -241,7 +249,6 @@ export function mergeHomeRows(saved: HomeRowSetting[], libraryIds: string[]) {
 
 export function sectionTitle(id: string, views: Item[]) {
   if (id === "continue") return "Continue watching"
-  if (id === "next") return "Next up"
   if (id === "worth") return "Worth watching"
   const view = views.find((entry) => libraryRowId(entry.Id) === id)
   return view ? latestTitle(view) : "Row"

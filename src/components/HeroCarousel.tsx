@@ -50,6 +50,7 @@ export function HeroCarousel({
   const [index, setIndex] = useState(0)
   const [leaving, setLeaving] = useState<number | null>(null)
   const [drag, setDrag] = useState(0)
+  const [trailerOpen, setTrailerOpen] = useState(false)
   const root = useRef<HTMLElement>(null)
   const pager = useRef<HTMLDivElement>(null)
   const dragStart = useRef<{ x: number; y: number; live: boolean } | null>(null)
@@ -60,6 +61,12 @@ export function HeroCarousel({
   // in that same place takes the focus instead of the ring falling off the page.
   const at = useRef(-1)
   const leavingTimer = useRef(0)
+  const onTrailerRef = useRef(onTrailer)
+  onTrailerRef.current = onTrailer
+  const handleTrailer = useCallback((open: boolean) => {
+    setTrailerOpen(open)
+    onTrailerRef.current(open)
+  }, [])
   const last = Math.max(slides.length - 1, 0)
   const current = slides[Math.min(index, last)] || null
 
@@ -103,15 +110,17 @@ export function HeroCarousel({
 
   // The beat: every cinematic hero turns itself over, and every change of slide restarts the clock -
   // the viewer's own press as much as the beat's turn, so a press never lands a second before the
-  // next one. Held while the app is not on screen (`usePageVisible`): a carousel that has been
-  // running in a background tab comes back on a slide nobody chose. A deck of one has nothing to
-  // turn to, so it stands still and the controls around it are not drawn.
+  // next one. A rebuilt deck that lands a different title at the same index is a new slide and
+  // restarts the clock too; one that still shows the same title does not. Held while the app is
+  // not on screen (`usePageVisible`): a carousel that has been running in a background tab comes
+  // back on a slide nobody chose. A deck of one has nothing to turn to, so it stands still and the
+  // controls around it are not drawn.
   const visible = usePageVisible()
   useEffect(() => {
-    if (slides.length < 2 || !visible) return
+    if (slides.length < 2 || !visible || trailerOpen) return
     const timer = window.setTimeout(() => go(1), CAROUSEL_DWELL_MS)
     return () => window.clearTimeout(timer)
-  }, [go, index, slides.length, visible])
+  }, [go, index, slides.length, trailerOpen, visible, current?.Id])
 
   // The Previous and Next controls own the sideways press while they hold focus.
   useLayoutEffect(() => {
@@ -134,6 +143,11 @@ export function HeroCarousel({
   useLayoutEffect(() => {
     const place = at.current
     if (place < 0) return
+    // Only a slide that turns under the ring takes the ring with it. A deck that is rebuilt while
+    // the viewer is elsewhere on the page - a Favorites category switching the shelf its hero
+    // samples - changes the featured title too, and that is not a turn they asked for: the remote
+    // stays where they left it.
+    if (!root.current?.contains(document.activeElement)) return
     const controls = controlsOf(Math.min(index, last))
     const incoming = controls[Math.min(place, controls.length - 1)]
     if (!incoming) return
@@ -248,7 +262,7 @@ export function HeroCarousel({
                     // A film's own copy has no eyebrow of its own; the feature says what it is,
                     // because the viewer is choosing between a film and a show.
                     face={{ item, eyebrow: cinema && item.Type === "Movie" ? "Movie" : undefined }}
-                    onTrailer={onTrailer}
+                    onTrailer={handleTrailer}
                   />
                 )}
               </article>

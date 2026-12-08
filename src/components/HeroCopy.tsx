@@ -59,9 +59,11 @@ export function HeroCopy({
   const series = item.Type === "Series"
   const episode = item.Type === "Episode"
   // A collection, an album, a playlist and a photo album are not played but opened: a hero that
-  // featured one and offered to play it would be offering something that leads nowhere. Every
-  // other title - a film, a series, an episode, a video - has a playback page of its own.
-  const openable = item.Type === "BoxSet" || item.Type === "MusicAlbum" || item.Type === "Playlist" || item.Type === "PhotoAlbum"
+  // featured one and offered to play it would be offering something that leads nowhere. A person is
+  // the same answer - their page is a filmography, not something to play - so a person a shelf
+  // features is opened on that page. Every other title - a film, a series, an episode, a video - has
+  // a playback page of its own.
+  const openable = item.Type === "BoxSet" || item.Type === "MusicAlbum" || item.Type === "Playlist" || item.Type === "PhotoAlbum" || item.Type === "Person"
   const freshEpisode = presentation === "new-episode" && episode
   const href = playHref || (series || openable ? `/item/${item.Id}` : `/play/${item.Id}?resume=1`)
   // The same rule every other screen asks: a title is something to carry on with only while
@@ -110,7 +112,7 @@ export function HeroCopy({
           episode all sit in the same space, so nothing under them moves when the hero turns
           to a title the server describes at a different length. */}
       <div className="hero-title">
-        <TitleLogo item={item} />
+        <TitleLogo key={item.Id} item={item} />
       </div>
       <p className="hero-episode">{under}</p>
       {/* The line states what the title is, not what it is like. Its genres are drawn as doors on

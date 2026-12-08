@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { useSearchParams } from "react-router-dom"
-import { CARD_SIZES, CARD_STYLES, FAVORITES_NAV_ID, HOME_NAV_ID, isFixedNavId, libraryRowId, mergeHomeRows, mergeNavItems, rowSize, sectionTitle } from "../lib/homeLayout"
+import { CARD_SIZES, CARD_STYLES, FAVORITES_NAV_ID, HOME_NAV_ID, WORTH_NAV_ID, isFixedNavId, libraryRowId, mergeHomeRows, mergeNavItems, rowSize, sectionTitle } from "../lib/homeLayout"
 import type { HomeCardSize, HomeCardStyle, HomeDensity, HomeRowSetting, HomeStyle, NavItemSetting } from "../lib/types"
 import { usePrefs, useSession } from "../session"
 import { Choice, MoveControl, Switch, type Option } from "./SettingsControls"
@@ -61,7 +61,7 @@ const TABS: { id: LayoutTab; label: string; hint: string }[] = [
   {
     id: "appearance",
     label: "Appearance",
-    hint: "The size and shape every screen draws with: these are global, and Home, libraries, Favorites, seasons and Search all follow them.",
+    hint: "The default size and shape for browsing throughout Miru. Home rows can each use their own shape.",
   },
   {
     id: "navigation",
@@ -186,7 +186,7 @@ function HomeExperience({ sizes, onSizes }: { sizes: boolean; onSizes: (next: bo
         <h3>Home rows</h3>
         <p className="hint">
           {ready
-            ? "Every row Home can draw, in the order it draws them. The arrows move a row; changing its shape or switching it off never does."
+            ? "Choose Poster or Landscape for each row independently. The arrows reorder rows; a shape change affects only that row."
             : "Your home rows appear once the server's libraries load."}
         </p>
         <div className="row-list">
@@ -244,7 +244,7 @@ function HomeExperience({ sizes, onSizes }: { sizes: boolean; onSizes: (next: bo
   )
 }
 
-/** The poster size, the library shape and the row spacing: one set of values for every screen. */
+/** The poster size and default card shape used throughout Miru. */
 function AppearanceSettings() {
   const { prefs, setPrefs } = usePrefs()
   const label = CARD_SIZES.find((size) => size.id === prefs.posterSize)?.label || "Medium"
@@ -258,11 +258,11 @@ function AppearanceSettings() {
           <Choice label="Poster size" value={prefs.posterSize} options={SIZES} onChange={(posterSize) => setPrefs({ posterSize })} />
         </SettingsLine>
         <SettingsLine
-          title="Library layout"
-          hint="The shape a library opens in: posters, or landscape stills. A library's own View menu can still change it for that library alone."
+          title="Default card shape"
+          hint="Poster or Landscape applies to library grids, Search, Favorites, seasons and related titles. Home rows use the individual choices above."
         >
           <Choice
-            label="Library layout"
+            label="Default card shape"
             value={prefs.libraryStyle}
             options={SHAPES}
             onChange={(libraryStyle) => setPrefs({ libraryStyle })}
@@ -359,6 +359,7 @@ function useNavItems() {
   /** What the rail calls a destination: the two it always had, or the library's own name. */
   function title(id: string) {
     if (id === HOME_NAV_ID) return "Home"
+    if (id === WORTH_NAV_ID) return "Worth watching"
     if (id === FAVORITES_NAV_ID) return "Favorites"
     return libraries.find((library) => library.Id === id)?.Name || "Library"
   }

@@ -101,7 +101,6 @@ interface CachedRead {
 // mutation clears it so watched status and resume positions stay fresh.
 const readCache = new Map<string, CachedRead>()
 const READ_FRESH_MS = 30_000
-const READ_STALE_MS = 5 * 60_000
 const READ_MAX_ENTRIES = 300
 let readGeneration = 0
 
@@ -119,33 +118,28 @@ function cacheableRead(path: string, init?: RequestInit) {
   return Boolean(getToken())
 }
 
-async function refresh<T>(path: string, init?: RequestInit) {
-  const generation = readGeneration
-  try {
-    const data = await request<T>(path, init)
-    // A mutation during the refresh invalidates this response.
-    if (generation !== readGeneration) return
-    readCache.set(path, { at: Date.now(), data })
-  } catch {
-    // Keep serving the stale copy when revalidation fails.
-  }
-}
-
 export async function jf<T>(path: string, init?: RequestInit): Promise<T> {
   const cacheable = cacheableRead(path, init)
+  let stale: CachedRead | undefined
   if (cacheable) {
     const hit = readCache.get(path)
     if (hit) {
       const age = Date.now() - hit.at
       if (age <= READ_FRESH_MS) return hit.data as T
-      if (age <= READ_STALE_MS) {
-        void refresh(path, init)
-        return hit.data as T
-      }
+      // The old background refresh only updated this map, leaving mounted pages stale.
+      // Revalidate expired library responses before returning them to the screen.
+      stale = hit
     }
   }
   const generation = readGeneration
-  const data = await request<T>(path, init)
+  let data: T
+  try {
+    data = await request<T>(path, init)
+  } catch (error) {
+    // Keep already loaded shelves usable while the server is offline; the next visit retries.
+    if (stale) return stale.data as T
+    throw error
+  }
   if (cacheable) {
     // Skip caching if a mutation happened while this read was in flight.
     if (generation === readGeneration) {
@@ -364,6 +358,15 @@ export async function guidePrograms(userId: string, start: Date, end: Date, chan
   }
 }
 
+/**
+ * The hours the tuner's guide holds. Miru Server answers with the first start and last end it
+ * read from Tunarr, which is a rolling window rather than a schedule of past days - the guide
+ * uses it to keep its own controls inside the listings that exist.
+ */
+export async function guideRange() {
+  return jf<{ Start?: string; End?: string }>("/LiveTv/Guide").catch(() => ({ Start: "", End: "" }))
+}
+
 export function recordings(userId: string) {
   const params = new URLSearchParams({
     userId,
@@ -512,7 +515,7 @@ export function recentTitles(userId: string, limit = 12) {
  * rows above the shelf, by id, so no title is offered twice. `seed` pins one Home load's selection,
  * so the cards turn over when the screen is reopened but stay still while it is being read.
  */
-export function worthWatching(userId: string, options: { limit?: number; exclude?: string[]; seed?: string } = {}) {
+export function worthWatching(userId: string, options: { limit?: number; exclude?: string[]; seed?: string; all?: boolean } = {}) {
   const params = new URLSearchParams({
     Limit: String(options.limit ?? 20),
     Fields: `${CARD_FIELDS},Genres,CommunityRating`,
@@ -521,6 +524,7 @@ export function worthWatching(userId: string, options: { limit?: number; exclude
   })
   if (options.exclude?.length) params.set("ExcludeIds", options.exclude.join(","))
   if (options.seed) params.set("Seed", options.seed)
+  if (options.all) params.set("All", "1")
   return jf<ItemList & { Threshold?: number | null }>(`/Users/${userId}/Items/Worth?${params}`)
 }
 
@@ -981,7 +985,12 @@ export async function favorites(userId: string): Promise<Favorites> {
   })
   const [items, people] = await Promise.all([
     jf<ItemList>(`/Users/${userId}/Items?${params}`),
-    favoritePeople(userId).catch(() => null),
+    peopleKnownMissing
+      ? Promise.resolve(null)
+      : favoritePeople(userId).catch(() => {
+          peopleKnownMissing = true
+          return null
+        }),
   ])
   return { Items: [...(items.Items || []), ...(people?.Items || [])], people: people !== null }
 }
@@ -994,6 +1003,15 @@ export async function favorites(userId: string): Promise<Favorites> {
  * one with the user data that says so. It is Jellyfin 10.9 and later - an older server answers
  * with an error, which `favorites` reads as "this server has no people to offer".
  */
+/**
+ * Whether this server has already refused to answer for people in this run of the app.
+ *
+ * The refusal is an answer: Miru has no favorite people, and Jellyfin older than 10.9 has no such
+ * endpoint. Asking again on every visit would put a request that cannot succeed on the path of a
+ * screen the viewer opens all evening, and a 404 in the console that means nothing is wrong.
+ */
+let peopleKnownMissing = false
+
 export function favoritePeople(userId: string) {
   const params = new URLSearchParams({
     userId,
@@ -1055,8 +1073,48 @@ export function channels(userId: string) {
   return jf<ItemList>(`/LiveTv/Channels?userId=${userId}&Fields=${CARD_FIELDS}`)
 }
 
-export function setFavorite(userId: string, itemId: string, favorite: boolean) {
-  return jf(`/Users/${userId}/FavoriteItems/${itemId}`, { method: favorite ? "POST" : "DELETE" })
+/** A favorite the app has just written: whose it is, which item, and the flag's new value. */
+export interface FavoriteChange {
+  userId: string
+  itemId: string
+  favorite: boolean
+}
+
+/**
+ * The listeners that keep every other copy of a favorite in step with the server's.
+ *
+ * A favorite is one flag on one item, and the screens that draw it do not all read it from the
+ * server: a hero keeps the pressed button's own answer, an episode row maps each episode, and the
+ * Favorites page keeps the shelf it last read beside itself so a title opened and closed again
+ * paints at once. A write has to reach those copies, or a shelf the viewer comes back to draws the
+ * card that was just removed until the read behind the paint lands.
+ */
+const favoriteWatchers = new Set<(change: FavoriteChange) => void>()
+
+/** Watch every favorite the app writes, whichever screen writes it. Returns the way to stop. */
+export function watchFavorites(watcher: (change: FavoriteChange) => void) {
+  favoriteWatchers.add(watcher)
+  return () => {
+    favoriteWatchers.delete(watcher)
+  }
+}
+
+/**
+ * Write one item's favorite, then tell every other copy of it.
+ *
+ * Jellyfin applies a favorite to the one item it names, so every button that offers one - a
+ * title's page, a season's episode row, a hero - comes through here, and each answer is passed on
+ * to the watchers above. `jf` has already cleared the read cache on the way through, as every
+ * non-GET does, so the next read of a shelf is the server's own answer. A write the server refuses
+ * tells nobody: the screen that made the press reports its own error and leaves the flag as it was.
+ */
+export async function setFavorite(userId: string, itemId: string, favorite: boolean) {
+  await jf(`/Users/${userId}/FavoriteItems/${itemId}`, { method: favorite ? "POST" : "DELETE" })
+  // The answer is the server's, so the other copies are told outside the promise the caller
+  // awaits: a listener that fails must not turn a favorite already written into a refused one.
+  queueMicrotask(() => {
+    for (const watcher of favoriteWatchers) watcher({ userId, itemId, favorite })
+  })
 }
 
 /**
@@ -1319,6 +1377,8 @@ export interface PlaybackPlan {
   url: string
   mode: "direct" | "remux" | "hls"
   mimeType?: string
+  /** Live TV only: which of the channel's two streams this plan hands the player. */
+  liveStream?: "transcode" | "direct"
   offsetTicks: number
   subtitles: SubtitleChoice[]
   audio: AudioChoice[]
@@ -1424,11 +1484,18 @@ function liveStreamMode(source: MediaSource, url: string): PlaybackPlan["mode"] 
   return isLiveHls(source, url) ? "hls" : "remux"
 }
 
+/**
+ * The mime ExoPlayer's DefaultMediaSourceFactory maps to HLS. The common
+ * `application/vnd.apple.mpegurl` spelling is *not* recognised by it, and a playlist handed to it
+ * that way is read as a progressive file instead, which no extractor can open.
+ */
+const HLS_MIME = "application/x-mpegURL"
+
 function playbackMimeType(url: string, mode: PlaybackPlan["mode"], source?: MediaSource) {
-  if (mode === "hls") return "application/vnd.apple.mpegurl"
+  if (mode === "hls") return HLS_MIME
   const lower = url.toLowerCase()
   if (lower.includes(".m3u8") || source?.TranscodingSubProtocol?.toLowerCase() === "hls") {
-    return "application/vnd.apple.mpegurl"
+    return HLS_MIME
   }
   if (lower.includes(".ts") || lower.includes("mpegts")) return "video/mp2t"
   if (lower.includes(".mp4") || lower.includes(".m4v")) return "video/mp4"
@@ -1443,7 +1510,9 @@ function liveDirectPlan(
   playSessionId: string | undefined,
 ): { url: string; mode: PlaybackPlan["mode"]; mimeType?: string } {
   const url = liveDirectStreamUrl(itemId, source, playSessionId)
-  const mode = "remux" as const
+  // Tunarr's proxy returns an HLS manifest and rewritten segments even though the proxy URL has
+  // no .m3u8 suffix. Always send it through hls.js / the platform HLS source, not raw video.
+  const mode = source.DirectStreamUrl?.startsWith("/Tunarr/Stream/") ? "hls" : "remux"
   return { url, mode, mimeType: playbackMimeType(url, mode, source) }
 }
 
@@ -1470,16 +1539,24 @@ function liveChannelPlan(
   maxBitrate: number,
   alternateStream: boolean,
   native: boolean,
-): { url: string; mode: PlaybackPlan["mode"]; mimeType?: string } {
+): { url: string; mode: PlaybackPlan["mode"]; mimeType?: string; liveStream: "transcode" | "direct" } {
+  // Tunarr's HTTP endpoint is a tuner transport, not a browser/player-ready file: it carries the
+  // channel's own encode, which some tuners deliver as 10-bit H.264 that a television cannot
+  // decode. So a Tunarr channel starts on Miru's HLS transcode and *stays* on it: a retry asks the
+  // server for the same 8-bit H.264 encode again (a cold ffmpeg can serve an empty playlist on the
+  // first ask) instead of handing the raw stream to a player that may only fail on it.
+  if (source.DirectStreamUrl?.startsWith("/Tunarr/Stream/")) {
+    return { ...liveTranscodePlan(itemId, source, playSessionId, maxBitrate), liveStream: "transcode" }
+  }
   // TV: tuner MPEG-TS via LiveStreamFiles first; HLS transcode on retry (matches Jellyfin/Wholphin).
   if (native) {
     return alternateStream
-      ? liveTranscodePlan(itemId, source, playSessionId, maxBitrate)
-      : liveDirectPlan(itemId, source, playSessionId)
+      ? { ...liveTranscodePlan(itemId, source, playSessionId, maxBitrate), liveStream: "transcode" }
+      : { ...liveDirectPlan(itemId, source, playSessionId), liveStream: "direct" }
   }
   return alternateStream
-    ? liveDirectPlan(itemId, source, playSessionId)
-    : liveTranscodePlan(itemId, source, playSessionId, maxBitrate)
+    ? { ...liveDirectPlan(itemId, source, playSessionId), liveStream: "direct" }
+    : { ...liveTranscodePlan(itemId, source, playSessionId, maxBitrate), liveStream: "transcode" }
 }
 
 export async function openPlayback(options: {
@@ -1546,6 +1623,7 @@ export async function openPlayback(options: {
       url: stream.url,
       mode: stream.mode,
       mimeType: stream.mimeType,
+      liveStream: stream.liveStream,
       offsetTicks: 0,
       subtitles: subtitleChoices(options.itemId, source),
       audio: audioChoices(source),

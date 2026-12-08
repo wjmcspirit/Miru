@@ -20,9 +20,8 @@ export function resolveSeason(seasons: Item[] | null, wanted: string) {
 
 /**
  * Where a season begins: the episode already in progress, otherwise the first episode the
- * viewer has not watched, otherwise the first episode. That is the rule Next Up applies to a
- * whole series, scoped to one season, so playing a season continues where the viewer stopped
- * instead of restarting it.
+ * viewer has not watched, otherwise the first episode. This gives playback a useful opening
+ * position when the viewer chooses to play a whole season.
  *
  * The list is walked in the order the server returned it, which is Jellyfin's own episode
  * order, so a season is never played out of order by this app.

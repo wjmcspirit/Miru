@@ -3,17 +3,32 @@ import { Capacitor } from "@capacitor/core"
 import { useEffect, useLayoutEffect } from "react"
 import { useLocation, useNavigate, useNavigationType } from "react-router-dom"
 import { useLocalProxy } from "../lib/media"
-import { backHeld, clearSeats, focusables, isBackKey, isTextField, landingControl, landOn, moveFocus, noteRoute, openAtTop, remoteKey, resetFocusState, restoreSeat, takeBack, trackSeats } from "../lib/remote"
+import { warmAround } from "../lib/images"
+import { backHeld, clearSeats, focusables, isBackKey, isTextField, landingControl, landOn, moveFocus, noteRoute, openAtTop, pageIsDrawing, remoteKey, resetFocusState, restoreRemoteFocus, restoreSeat, takeBack, trackSeats } from "../lib/remote"
 import { useSession } from "../session"
 
 const ARROWS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"])
 /**
- * How long a landing keeps looking for the page's own content, in 60ms looks: about two and a
- * half seconds, which is longer than a title page's two reads from a server on the same
- * network. It stops the moment the content is drawn, so the wait is only ever paid by a page
- * that is slow - and never by a page that has content already.
+ * How long a landing keeps looking for a page's own content once that page has stopped drawing, in
+ * 60ms looks: about two and a half seconds, which is enough for a row that arrives a frame or two
+ * after the read it belongs to. A page that is still drawing has no count against it at all - see
+ * `land` - so a read that runs long is waited for however long it takes. It stops the moment the
+ * content is drawn, so the wait is only ever paid by a page that is slow - and never by a page that
+ * has content already.
  */
 const LAND_LOOKS = 40
+/**
+ * The control the landing has parked the remote on while its page had nothing of its own to offer:
+ * the navigation rail, as a rule.
+ *
+ * It outlives one run of the landing's effect deliberately. A screen can mount twice - React mounts
+ * a screen twice in development - or run the same pass again, and the second run used to read the
+ * rail the first one had parked on as a focus the page had placed itself: it gave up, and a library
+ * opened cold was left on the navigation with its cards or its guide drawn underneath. A control
+ * the landing parked on is the landing's own until it takes the page's content or the viewer
+ * presses anything, and both of those forget the hold.
+ */
+let held: HTMLElement | null = null
 
 function stepSelect(select: HTMLSelectElement, delta: number) {
   const next = select.selectedIndex + delta
@@ -83,8 +98,6 @@ export function RemoteNav() {
     let cancelled = false
     let attempts = 0
     let timer = 0
-    /** The control the landing is holding the remote on, while the viewer has not moved it. */
-    let held: HTMLElement | null = null
     /** A press of the viewer's own: the page is no longer the one choosing where focus goes. */
     const takenOver = () => {
       held = null
@@ -109,8 +122,14 @@ export function RemoteNav() {
     const land = () => {
       if (cancelled) return
       const current = document.activeElement
-      // Stop if the viewer or the page already moved focus somewhere of its own.
+      // Stop if the viewer or the page already moved focus somewhere of its own. A control the
+      // landing itself parked on is neither, including when an earlier run of this landing is what
+      // parked there: the hold above is the whole reason a cold load gets off the rail.
       if (current instanceof HTMLElement && current !== document.body && current !== held) return
+      // The hold is where the landing last left the remote. If the remote is not there any more -
+      // the screen that held it was replaced - the rail is taken up again rather than the column
+      // left with nothing, because a press that lands on the body is a press the app never sees.
+      if (held && held !== current) held = null
       const items = focusables()
       const content = landingControl(items)
       if (content) {
@@ -124,6 +143,12 @@ export function RemoteNav() {
         held = items[0]
         landOn(items[0])
       }
+      // A page still reading something of its own can draw the row the viewer came for at any
+      // moment, and a library read on a slow network outlasts any count of looks: while it says it
+      // is drawing, the count starts again. Once it has finished, a short while longer covers a row
+      // that arrives a frame after it - and an empty page that never draws is given up on rather
+      // than looked at for the life of the app.
+      if (pageIsDrawing()) attempts = 0
       if (attempts < LAND_LOOKS) {
         attempts += 1
         timer = window.setTimeout(land, 60)
@@ -171,6 +196,54 @@ export function RemoteNav() {
       void handle.then((listener) => listener.remove())
     }
   }, [location.pathname, navigate])
+
+  /**
+   * The television's screensaver takes the picture and gives it back: Android's WebView drops the
+   * control the page had focused when it loses and regains focus (Chromium bug 41379383), and the
+   * remote then has nowhere to move from - every press does nothing, so the app looks frozen, until
+   * it is restarted. Land the remote on the screen's own control the moment the app is back, the
+   * same landing a screen gets when it opens.
+   *
+   * The page is still the size it was while the screensaver was up for a frame or two, and a
+   * television measures its controls again as the window comes back, so the look is repeated for a
+   * moment instead of being given up on before the screen has drawn.
+   */
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return
+    let timer = 0
+    let looks = 0
+    // Capacitor repeats the last app state to a listener that has just been added, so only a
+    // state that really was away and has come back counts: a launch is not a return.
+    let away = false
+    const look = () => {
+      if (restoreRemoteFocus()) return
+      looks += 1
+      if (looks < 20) timer = window.setTimeout(look, 120)
+    }
+    const restore = () => {
+      window.clearTimeout(timer)
+      looks = 0
+      timer = window.setTimeout(look, 80)
+    }
+    const onVisible = () => {
+      if (!document.hidden) restore()
+    }
+    document.addEventListener("visibilitychange", onVisible)
+    const handle = NativeApp.addListener("appStateChange", ({ isActive }) => {
+      if (!isActive) {
+        away = true
+        return
+      }
+      if (!away) return
+      away = false
+      restore()
+    })
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener("visibilitychange", onVisible)
+      void handle.then((listener) => listener.remove())
+    }
+  }, [])
 
   useEffect(() => {
     if (Capacitor.isNativePlatform()) return
@@ -244,6 +317,20 @@ export function RemoteNav() {
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
   }, [location.pathname, navigate])
+
+  // The picture under the ring starts with the press, not with the browser's own lazy margin. A
+  // card's artwork is `loading="lazy"`, and a television on a slow link can show the placeholder
+  // filling in under the ring because the request began only once the card was near the screen;
+  // `warmAround` asks for it - and for the two beside it once the ring stops - so a step along a
+  // row lands on a picture that is already on its way.
+  useEffect(() => {
+    function onFocus(event: FocusEvent) {
+      const target = event.target
+      if (target instanceof HTMLElement) warmAround(target)
+    }
+    document.addEventListener("focusin", onFocus, true)
+    return () => document.removeEventListener("focusin", onFocus, true)
+  }, [])
 
   return null
 }

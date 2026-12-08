@@ -2,6 +2,7 @@ import { promises as fs } from "node:fs"
 import net from "node:net"
 import path from "node:path"
 import { createMediaServer, type MediaServer } from "./mediaServer"
+import { createLibraryWatch, type LibraryWatch } from "./libraryWatch"
 import {
   adoptLegacyHome,
   candidatePorts,
@@ -66,6 +67,7 @@ export async function startServer(options: StartOptions = {}): Promise<void> {
     })
 
   let started: MediaServer | null = null
+  let libraryWatch: LibraryWatch | null = null
   for (const port of ports) {
     if (await answered(port)) {
       console.log(`Port ${port} is already used by something else, trying another.`)
@@ -89,6 +91,7 @@ export async function startServer(options: StartOptions = {}): Promise<void> {
           save: async (next) => {
             state.config = next
             await saveConfig(next)
+            if (next.folders) libraryWatch?.setRoots(next.folders)
           },
         },
         verifyPassword: (given) => passwordMatches(state.config, given),
@@ -105,6 +108,17 @@ export async function startServer(options: StartOptions = {}): Promise<void> {
     console.error("Every port from 8096 to 8100 is taken. Close whatever is using them and start again.")
     process.exit(1)
   }
+
+  libraryWatch = createLibraryWatch(
+    async () => {
+      if (!started) return
+      console.log("Media folders changed; refreshing the library.")
+      await started.rescan()
+      console.log(`Library ready: ${started.stats().items} titles.`)
+    },
+    (message) => console.log(message),
+  )
+  libraryWatch.setRoots(fromEnvironment.length > 0 ? fromEnvironment : state.config.folders)
 
   if (started.port !== state.config.port) {
     state.config = { ...state.config, port: started.port }
@@ -123,6 +137,7 @@ export async function startServer(options: StartOptions = {}): Promise<void> {
   if (!hasPassword(state.config) && network.length > 0) console.log("No password is set: anyone on your network can watch. Set one in the dashboard.")
 
   const stop = () => {
+    libraryWatch?.close()
     void started?.close().then(() => process.exit(0))
   }
   process.on("SIGINT", stop)

@@ -169,6 +169,12 @@ interface Options {
   /** The library's items, keyed by id. A function, so a rescan is picked up without rewiring. */
   entries: () => Map<string, LibraryEntry>
   log: (message: string) => void
+  /**
+   * Draw the copy of a downloaded picture the app draws it at, in the background. `mediaServer`
+   * answers with its own art cache: the manager downloads the provider's original, which can be
+   * eight thousand pixels wide, and the first page to show it must not wait on an encoder.
+   */
+  warmArt?: (file: string) => void
 }
 
 const TEXT_LIMIT = 4000
@@ -269,6 +275,8 @@ export function createLibraryMeta(options: Options) {
    */
   const providerFacts = new Map<string, MetaDetails>()
   let factsAsked = false
+  /** The walk that is filling the overlay right now, so a second caller waits for that same one. */
+  let factsRun: Promise<void> | null = null
 
   /** Read one title's stored answer into the overlay, or drop it when the provider has none. */
   async function rememberFacts(entry: LibraryEntry) {
@@ -291,19 +299,45 @@ export function createLibraryMeta(options: Options) {
    * Asking twice is free: the provider memoises what it has read, and a second pass only walks the
    * map it has already filled.
    */
+  /**
+   * Forget every provider answer, so the next walk reads the library as it is now.
+   *
+   * A scan rebuilds the library, and an answer read for the old one can be stale or missing
+   * altogether - a film the scan has just added has none. The map is emptied here and refilled by
+   * the walk the scan starts, which is what keeps a later Rating sort reading the scores the app
+   * shows rather than the ones the previous library had.
+   */
+  function forgetFacts() {
+    providerFacts.clear()
+    factsAsked = false
+    factsRun = null
+  }
+
   async function warmFacts() {
+    // A caller that needs the whole overlay - a list sorted by a rating, say - has to be able to
+    // wait for the walk rather than take a half-filled map: the pass already running is the one it
+    // waits for, and a second walk is never started beside it.
+    if (factsRun) return factsRun
     if (factsAsked && providerFacts.size > 0) return
     factsAsked = true
-    const wanted = [...options.entries().values()].filter(candidate)
-    let index = 0
-    const workers = Array.from({ length: 12 }, async () => {
-      while (index < wanted.length) {
-        const entry = wanted[index]
-        index += 1
-        await rememberFacts(entry)
-      }
-    })
-    await Promise.all(workers)
+    const pass = (async () => {
+      const wanted = [...options.entries().values()].filter(candidate)
+      let index = 0
+      const workers = Array.from({ length: 12 }, async () => {
+        while (index < wanted.length) {
+          const entry = wanted[index]
+          index += 1
+          await rememberFacts(entry)
+        }
+      })
+      await Promise.all(workers)
+    })()
+    factsRun = pass
+    try {
+      await pass
+    } finally {
+      factsRun = null
+    }
   }
 
   async function readStored<T>(file: string, fallback: T): Promise<T> {
@@ -315,11 +349,32 @@ export function createLibraryMeta(options: Options) {
     }
   }
 
+  /**
+   * Write a store through a temporary file, one write at a time per file.
+   *
+   * Two writers of one store - a metadata job and the wordmark fill, say - would otherwise share a
+   * temporary name and each rename the other's half-written file, and the older snapshot would
+   * land last and take a record with it. Writes to one file are queued, and each has a name of its
+   * own, so the file that is renamed into place is always the one just written.
+   */
+  const writing = new Map<string, Promise<void>>()
   async function writeStored(file: string, value: unknown) {
-    await fs.mkdir(path.dirname(file), { recursive: true })
-    const temporary = `${file}.tmp`
-    await fs.writeFile(temporary, JSON.stringify(value), "utf8")
-    await fs.rename(temporary, file).catch(() => {})
+    const body = JSON.stringify(value)
+    const previous = writing.get(file) || Promise.resolve()
+    const run = previous.then(async () => {
+      await fs.mkdir(path.dirname(file), { recursive: true })
+      const temporary = `${file}.${process.pid}-${Math.random().toString(36).slice(2, 8)}.tmp`
+      await fs.writeFile(temporary, body, "utf8")
+      await fs.rename(temporary, file).catch(() => {})
+    })
+    // The queue holds a promise that never rejects, so one failed write does not silence the next.
+    const settled = run.catch(() => {})
+    writing.set(file, settled)
+    try {
+      await run
+    } finally {
+      if (writing.get(file) === settled) writing.delete(file)
+    }
   }
 
   async function load() {
@@ -475,6 +530,24 @@ export function createLibraryMeta(options: Options) {
   /** The file to serve for a chosen poster, backdrop or logo, or null to fall back to the library's own. */
   function chosenFile(itemId: string, kind: "poster" | "backdrop" | "logo") {
     return artwork[itemId]?.[kind]?.file || null
+  }
+
+  /**
+   * Forget a wordmark whose file is gone.
+   *
+   * A record outlives the file it names - a cache folder emptied, a copy deleted by hand - and a
+   * title that still advertises one asks for a picture that can never be drawn, so the name is
+   * shown over a broken wordmark for good. Dropping the record lets the app draw the name, and
+   * lets the next fill download the wordmark again.
+   */
+  async function forgetLogo(itemId: string) {
+    const record = artwork[itemId]
+    if (!record?.logo) return
+    const next: ArtworkRecord = { ...record }
+    delete next.logo
+    if (Object.keys(next).length === 0) delete artwork[itemId]
+    else artwork[itemId] = next
+    await writeStored(artworkFile, artwork)
   }
 
   /**
@@ -899,11 +972,98 @@ export function createLibraryMeta(options: Options) {
       for (const other of [".jpg", ".jpeg", ".png", ".webp"]) {
         if (other !== extension) await fs.rm(path.join(artDir, `${itemId}-${kind}${other}`), { force: true }).catch(() => {})
       }
+      // A wordmark is drawn at the size the app shows it at as soon as it is downloaded: the
+      // provider's original is often many megabytes of PNG, and the first page to show the title
+      // would otherwise wait on an encoder to produce the copy the page actually draws.
+      if (kind === "logo") options.warmArt?.(target)
     }
     if (Object.keys(record).length === 0) delete artwork[itemId]
     else artwork[itemId] = record
     await writeStored(artworkFile, artwork)
     return imagesFor(entry)
+  }
+
+  /** How many wordmarks are fetched at once when the library is missing some. */
+  const LOGO_WORKERS = 3
+
+  /**
+   * Every downloaded wordmark, newest first, for the art cache to draw its copy of each.
+   *
+   * Newest first because the titles most likely to be opened - and to be featured by a hero - are
+   * the ones added last: the pass draws those before it works back through the library.
+   */
+  async function logoFiles(): Promise<string[]> {
+    await load()
+    const found: { file: string; at: string }[] = []
+    for (const record of Object.values(artwork)) {
+      if (record.logo?.file) found.push({ file: record.logo.file, at: record.logo.at || "" })
+    }
+    found.sort((a, b) => b.at.localeCompare(a.at))
+    return found.map((entry) => entry.file)
+  }
+
+  /**
+   * Fill in the wordmarks the library is missing.
+   *
+   * A logo arrives with the artwork job, and that job only visits what its scope names: a library
+   * whose posters and backdrops were fetched before wordmarks were drawn keeps its name in type for
+   * every title the job had already finished with - which can be most of a show library. A matched
+   * title with no wordmark is asked for one here, a few at a time, and nothing else is fetched for
+   * it. Asking twice costs nothing: a title that has one is not in the list.
+   */
+  let logosRun: Promise<void> | null = null
+  function warmLogos(): Promise<void> | null {
+    if (logosRun) return logosRun
+    if (!options.metadata.configured()) return null
+    if (job && (job.status === "running" || job.status === "paused")) return null
+    const pass = (async () => {
+      await load()
+      const wanted: LibraryEntry[] = []
+      for (const entry of options.entries().values()) {
+        if (!candidate(entry) || entry.item.ImageTags?.Logo) continue
+        const record = artwork[entry.item.Id]?.logo
+        if (record) {
+          // A record whose file is gone is not a wordmark: it is withdrawn here, and the title is
+          // asked for one again below, rather than advertising a picture that can only fail.
+          const present = await fs.access(record.file).then(
+            () => true,
+            () => false,
+          )
+          if (present) continue
+          await forgetLogo(entry.item.Id)
+        }
+        wanted.push(entry)
+      }
+      let index = 0
+      const workers = Array.from({ length: LOGO_WORKERS }, async () => {
+        while (index < wanted.length) {
+          // A job that starts while this pass runs owns artwork from that moment: it downloads
+          // what its scope names, and two writers of one file would lose one of the two.
+          if (job && (job.status === "running" || job.status === "paused")) return
+          const entry = wanted[index]
+          index += 1
+          try {
+            const match = await options.metadata.knownMatch(metaItemOf(entry))
+            if (!match) continue
+            const images = await options.metadata.images(match)
+            // Only a format a browser paints: the provider also lists SVG wordmarks, and an
+            // `<img>` in the app cannot draw those.
+            const logo = images.logos.find((image) => /\.(png|jpe?g|webp)$/i.test(image.path))
+            if (!logo) continue
+            await chooseArtwork(entry, "logo", logo.path)
+          } catch {
+            // A title with no answer keeps its name in type; the next pass asks again.
+          }
+        }
+      })
+      await Promise.all(workers)
+    })()
+    logosRun = pass
+    const finished = pass.catch(() => {})
+    void finished.finally(() => {
+      if (logosRun === pass) logosRun = null
+    })
+    return pass
   }
 
   // ---------------------------------------------------------------- bulk jobs
@@ -1055,6 +1215,11 @@ export function createLibraryMeta(options: Options) {
         job.endedAt = new Date().toISOString()
       }
       await saveJob()
+      // A job that ran to the end is where a wordmark becomes possible for a title it matched, and
+      // a job that only fetched posters and backdrops leaves it in its name - so the titles still
+      // missing one are asked for it now, rather than at the next scan. A cancelled or interrupted
+      // job is not a reason to start a download nobody asked for.
+      if (job.status === "done") void warmLogos()
     } finally {
       running.busy = false
     }
@@ -1179,6 +1344,10 @@ export function createLibraryMeta(options: Options) {
     control,
     refreshOne,
     warmFacts,
+    forgetFacts,
+    warmLogos,
+    logoFiles,
+    forgetLogo,
     enrichSeries,
     warmSeries,
     warmSeasons,

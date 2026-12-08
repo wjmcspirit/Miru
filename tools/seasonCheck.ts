@@ -459,7 +459,7 @@ check(
 )
 check(
   "the show is the title the banner names, from the show's own record or from the season's",
-  page.includes('{series ? <TitleLogo item={series} /> : <h1>{season?.SeriesName || item.Name || "Untitled"}</h1>}'),
+  page.includes('{series ? <TitleLogo key={series.Id} item={series} /> : <h1>{season?.SeriesName || item.Name || "Untitled"}</h1>}'),
   "Item.tsx",
 )
 check(

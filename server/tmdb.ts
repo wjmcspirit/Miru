@@ -81,6 +81,7 @@ export interface MetaPerson {
   /** Acting, Directing, Writing - the provider's own wording. */
   department?: string
   profile?: string
+  profileImages?: string[]
   credits: MetaPersonCredit[]
   /** The most prominent credits, which is the row a profile opens with. */
   knownFor: MetaPersonCredit[]
@@ -365,6 +366,7 @@ interface CrewAnswer {
 interface PersonCreditAnswer {
   id: number
   media_type?: string
+  genre_ids?: number[]
   title?: string
   name?: string
   character?: string
@@ -384,6 +386,10 @@ interface PersonAnswer {
   known_for_department?: string
   profile_path?: string | null
   combined_credits?: { cast?: PersonCreditAnswer[] }
+}
+
+interface PersonImagesAnswer {
+  profiles?: { file_path?: string | null; vote_average?: number; width?: number }[]
 }
 
 interface SeasonAnswer {
@@ -751,7 +757,7 @@ export function createMetadata(options: Options) {
    * the provider's fact about a career, not a promise that the title can be played - and the
    * server matches it against the remembered matches before the page ever sees it.
    */
-  function personOf(answer: PersonAnswer): MetaPerson {
+  function personOf(answer: PersonAnswer, profileImages: string[] = []): MetaPerson {
     const seen = new Set<string>()
     const credits: MetaPersonCredit[] = []
     const rows = (answer.combined_credits?.cast || []).slice().sort((a, b) => (b.popularity || 0) - (a.popularity || 0))
@@ -773,6 +779,11 @@ export function createMetadata(options: Options) {
         popularity: credit.popularity || 0,
       })
     }
+    // TMDb mixes talk shows into a person's combined TV credits. Keep the full filmography
+    // available, but limit the prominent "Known for" shelf to films and scripted TV credits.
+    const knownForKeys = new Set(rows
+      .filter((credit) => credit.media_type === "movie" || (credit.media_type === "tv" && !credit.genre_ids?.includes(10767)))
+      .map((credit) => `${credit.media_type}:${credit.id}`))
     return {
       id: String(answer.id),
       name: answer.name || "",
@@ -782,17 +793,28 @@ export function createMetadata(options: Options) {
       placeOfBirth: answer.place_of_birth || undefined,
       department: answer.known_for_department || undefined,
       profile: answer.profile_path ? `${IMAGE}/w342${answer.profile_path}` : undefined,
+      profileImages,
       credits,
-      knownFor: credits.slice(0, 12),
+      knownFor: credits.filter((credit) => knownForKeys.has(`${credit.kind}:${credit.tmdbId}`)).slice(0, 12),
     }
   }
 
   async function personById(id: string): Promise<MetaPerson | null> {
     if (!/^\d+$/.test(id)) return null
-    const answer = await cached<PersonAnswer>(`person:${id}`, DETAIL_TTL, () =>
-      api<PersonAnswer>(`/person/${id}`, { append_to_response: "combined_credits" }),
-    )
-    return personOf(answer)
+    const [answer, images] = await Promise.all([
+      cached<PersonAnswer>(`person:${id}`, DETAIL_TTL, () =>
+        api<PersonAnswer>(`/person/${id}`, { append_to_response: "combined_credits" }),
+      ),
+      cached<PersonImagesAnswer>(`person-images:${id}`, DETAIL_TTL, () =>
+        api<PersonImagesAnswer>(`/person/${id}/images`).catch(() => ({ profiles: [] })),
+      ),
+    ])
+    const profileImages = (images.profiles || [])
+      .filter((image) => image.file_path && image.file_path !== answer.profile_path)
+      .sort((a, b) => (b.vote_average || 0) - (a.vote_average || 0) || (b.width || 0) - (a.width || 0))
+      .slice(0, 8)
+      .map((image) => `${IMAGE}/w342${image.file_path}`)
+    return personOf(answer, profileImages)
   }
 
   /**

@@ -8,6 +8,8 @@ export interface NativePlaybackState {
   ended: boolean
   rendered?: boolean
   error?: string
+  /** The token the player that sent this report was started with. */
+  session?: string
 }
 
 interface NativePlayerPlugin {
@@ -17,6 +19,8 @@ interface NativePlayerPlugin {
     headers: Record<string, string>
     subtitleUrl?: string
     mimeType?: string
+    /** Echoed back on every report, so a report from a replaced player can be recognised. */
+    session?: string
   }): Promise<void>
   pause(): Promise<void>
   resume(): Promise<void>

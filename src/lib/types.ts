@@ -105,6 +105,8 @@ export interface Item {
   Type?: string
   MediaType?: string
   Overview?: string
+  /** Episode title from an XMLTV programme's <sub-title> field. */
+  EpisodeTitle?: string
   ProductionYear?: number
   PremiereDate?: string
   DateCreated?: string
@@ -131,6 +133,11 @@ export interface Item {
   SeasonId?: string
   ChannelId?: string
   ChannelName?: string
+  /** The channel's dial position, as the tuner lists it (guide channels carry it). */
+  ChannelNumber?: string
+  /** A guide listing's own season and episode numbers, where the tuner supplies them. */
+  SeasonNumber?: number
+  EpisodeNumber?: number
   StartDate?: string
   ParentId?: string
   SeasonName?: string
@@ -253,6 +260,8 @@ export interface LibraryView {
   letter: string
 }
 
+export type ManageView = "grid" | "list"
+
 export interface Preferences {
   showTitles: boolean
   preferLogos: boolean
@@ -260,9 +269,6 @@ export interface Preferences {
   showClock: boolean
   signInAutomatically: boolean
   themeMusic: boolean
-  autoplayNext: boolean
-  nextUp: "end" | "credits" | "never"
-  nextUpDelay: number
   pauseWithOneClick: boolean
   resumeRewind: number
   skipBack: number
@@ -292,6 +298,12 @@ export interface Preferences {
   homeRows: HomeRowSetting[]
   navItems: NavItemSetting[]
   libraryStyle: HomeCardStyle
+  /**
+   * How the Metadata screen lays its titles out: a wall of posters to read at a glance, or the
+   * compact rows that keep every action beside its title. Saved with the rest of the preferences,
+   * so the screen opens the way the viewer last left it.
+   */
+  manageView: ManageView
   /**
    * THE poster and artwork size: what every grid and every row that has not been sized for itself
    * draws with. One value for the whole app, saved with the rest of the preferences, so a viewer

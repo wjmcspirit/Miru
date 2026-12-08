@@ -36,12 +36,23 @@ export const LIBRARY_FILTERS: { id: string; label: string }[] = [
 /** What a library's toolbar shows when nothing has been saved for it. */
 export const DEFAULT_LIBRARY_VIEW: LibraryView = { sort: "SortName", order: "Ascending", filter: "", letter: "" }
 
+/** What a library's view becomes when the viewer changes it: the defaults, its own view, then the patch. */
+export function mergeLibraryView(view: LibraryView | undefined, patch: Partial<LibraryView>): LibraryView {
+  return { ...DEFAULT_LIBRARY_VIEW, ...view, ...patch }
+}
+
 /** Every sort this build can ask for, including the one only a show library offers. */
 const EVERY_LIBRARY_SORT: { id: string; label: string }[] = [...LIBRARY_SORTS, { id: EPISODE_SORT, label: "Recently added episodes" }]
 
-/** The Sort menu's options for a library: a show library also lists its newest episodes. */
+/**
+ * The Sort menu's options for a library: a show library also lists its newest episodes, and a
+ * library of collections is never offered Rating - a collection has no score of its own, so that
+ * sort could only hand the list back in the order it arrived in while the menu said otherwise.
+ */
 export function librarySorts(collectionType?: string) {
-  return collectionType === "tvshows" ? EVERY_LIBRARY_SORT : LIBRARY_SORTS
+  if (collectionType === "tvshows") return EVERY_LIBRARY_SORT
+  if (collectionType === "boxsets") return LIBRARY_SORTS.filter((option) => option.id !== "CommunityRating")
+  return LIBRARY_SORTS
 }
 
 /**

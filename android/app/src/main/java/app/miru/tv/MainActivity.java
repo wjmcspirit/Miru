@@ -6,6 +6,7 @@ import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.KeyEvent;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.ViewGroup;
@@ -37,6 +38,30 @@ public class MainActivity extends BridgeActivity {
     /** True once the poster-suppressing chrome client is on the WebView. */
     private boolean videoPosterSuppressed = false;
 
+    /** Route television D-pad events through the WebView even when Android leaves native focus elsewhere. */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        int keyCode = event.getKeyCode();
+        if (keyCode == KeyEvent.KEYCODE_DPAD_UP
+                || keyCode == KeyEvent.KEYCODE_DPAD_DOWN
+                || keyCode == KeyEvent.KEYCODE_DPAD_LEFT
+                || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+                || keyCode == KeyEvent.KEYCODE_DPAD_CENTER
+                || keyCode == KeyEvent.KEYCODE_ENTER
+                || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER) {
+            Bridge bridge = getBridge();
+            WebView webView = bridge == null ? null : bridge.getWebView();
+            if (webView != null) {
+                if (!webView.hasFocus()) webView.requestFocus();
+                // Only a press the page actually took is swallowed here. A press it ignored has
+                // to fall through to the rest of the window, or a WebView that comes back from
+                // the screensaver without its input state leaves the remote with no effect at
+                // all - which is exactly what a frozen Miru looks like.
+                if (webView.dispatchKeyEvent(event)) return true;
+            }
+        }
+        return super.dispatchKeyEvent(event);
+    }
     @Override
     public void onCreate(Bundle savedInstanceState) {
         // The launcher heals before it hands over, and reports a launch that died early
@@ -65,15 +90,48 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
+        WebView webView = getBridge() == null ? null : getBridge().getWebView();
+        if (webView != null) {
+            // Capacitor forwards the activity lifecycle to its plugins, but does not resume
+            // the Android WebView itself. Hisense suspends the WebView surface when Home or
+            // the screensaver takes focus; explicitly resume it before restoring D-pad focus.
+            webView.onResume();
+            webView.resumeTimers();
+            webView.invalidate();
+        }
         fillScreen();
         prepareWebView();
         suppressVideoPoster();
     }
 
     @Override
+    public void onPause() {
+        WebView webView = getBridge() == null ? null : getBridge().getWebView();
+        if (webView != null) {
+            // Pair the resume above so TV backgrounding cannot leave a suspended surface or
+            // JavaScript timers behind when Android brings the same task back.
+            webView.onPause();
+            webView.pauseTimers();
+        }
+        super.onPause();
+    }
+
+    @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) fillScreen();
+        if (!hasFocus) return;
+        fillScreen();
+        prepareWebView();
+        // The window is still being handed its focus while this callback runs, so a focus request
+        // made inside it can be dropped. A WebView that comes back from the television's
+        // screensaver without native focus takes the remote's D-pad presses with it, so ask again
+        // once the window has settled - which is where the focus sticks.
+        final WebView webView = getBridge() == null ? null : getBridge().getWebView();
+        if (webView != null) {
+            webView.post(() -> {
+                if (webView.hasWindowFocus() && !webView.hasFocus()) webView.requestFocus();
+            });
+        }
     }
 
     private void fillScreen() {

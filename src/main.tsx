@@ -10,16 +10,14 @@ import "./styles.css"
 
 declare global {
   interface Window {
-    /** Applies Miru's television scaling. Defined by index.html so it is in force for the
-        first paint; see the comment there. */
+    /** Selects the handheld or television layout. Defined by index.html for first paint. */
     miruFitTelevision?: () => void
   }
 }
 
 /**
- * index.html applies the television scaling in the document head, ahead of the first paint,
- * so the boot splash is never drawn at its un-scaled size and the logo does not jump. The
- * WebView is resized a moment after the page loads on some televisions, so it is re-run here.
+ * index.html selects the handheld or television layout in the document head, ahead of the first
+ * paint. The WebView is resized a moment after the page loads on some televisions, so it is re-run.
  */
 function fitTelevision() {
   const apply = window.miruFitTelevision

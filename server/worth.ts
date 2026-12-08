@@ -81,6 +81,8 @@ export interface WorthOptions {
   limit?: number
   /** Item ids already on the screen: a title is never offered twice. */
   exclude?: Iterable<string>
+  /** Return every eligible title in rating order for the dedicated browse page. */
+  all?: boolean
 }
 
 /** The cache the index is built from, and the library it is built for. */
@@ -177,6 +179,18 @@ export function selectWorth(films: WorthFilm[], options: WorthOptions): WorthSel
   // title with no score has nothing to prove it is worth watching tonight.
   const usable = films.filter(isRatedTitle).filter((film) => !excluded.has(film.id))
   const pool = usable.filter((film) => film.rating >= WORTH_MIN_RATING)
+  if (options.all) {
+    const ordered = [...pool].sort((a, b) => b.rating - a.rating || a.entry.item.Name.localeCompare(b.entry.item.Name))
+    return {
+      picks: ordered.map((film) => ({
+        entry: film.entry,
+        rating: film.rating,
+        genre: primaryGenre(film),
+        genres: [...film.genres],
+      })),
+      threshold: pool.length ? WORTH_MIN_RATING : null,
+    }
+  }
   if (pool.length < WORTH_MIN_ROW || limit < WORTH_MIN_ROW) return { picks: [], threshold: null }
   const ranked = seededOrder(pool, options.seed)
   const target = Math.min(limit, ranked.length)

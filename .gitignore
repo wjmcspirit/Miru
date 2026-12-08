@@ -6,6 +6,7 @@ android/keystore.properties
 android/*.jks
 android/app/release
 *.apk
+*.msi
 # Screenshots and logs captured from a television by tools/tv.ps1. They are test output, not
 # source: they are large, they are machine-specific, and they are never worth committing.
 test-results/
@@ -19,3 +20,9 @@ media/
 # The built Windows server and its installer: the executable carries a Node runtime and the msi
 # wraps it, so both are build output rather than source.
 installer/dist/
+# Old installers, APKs and logs kept while checking a release by hand.
+work/
+# Screenshots captured while checking the interface: test output, not source.
+.miru-shots/
+/item-band-*.png
+/tmp-*.png

@@ -16,8 +16,10 @@
  * Run it with `npm run check`. It is a harness, not a suite: delete it when the project grows
  * a real test runner.
  */
-import { DEFAULT_LIBRARY_VIEW, EPISODE_SORT, librarySorts, normalizeLibraryViews, savedLibraryView } from "../src/lib/libraryView"
-import { loadPrefs, savePrefs } from "../src/lib/storage"
+import { readFileSync } from "node:fs"
+import { DEFAULT_LIBRARY_VIEW, EPISODE_SORT, librarySorts, mergeLibraryView, normalizeLibraryViews, savedLibraryView } from "../src/lib/libraryView"
+import { favoriteVersion, favoriteWritten, keptShelf, rememberShelf } from "../src/lib/favoriteShelf"
+import { loadPrefs, updatePrefs, watchPrefs } from "../src/lib/storage"
 import { libraryToolNeighbor, libraryTools } from "../src/lib/toolMenu"
 import { rowSize } from "../src/lib/homeLayout"
 import { moveFocus, ownArrows } from "../src/lib/remote"
@@ -26,6 +28,7 @@ import { audioOptions, subtitleOptions } from "../src/lib/playerMenu"
 import type { Item, LibraryView, Preferences } from "../src/lib/types"
 
 const PREFS_KEY = "miru.prefs"
+const SKIP_SCHEMA_KEY = "miru.skipSchema"
 
 let failures = 0
 
@@ -66,7 +69,14 @@ function reset(raw?: string) {
 }
 
 function view(patch: Partial<LibraryView>): LibraryView {
-  return { ...DEFAULT_LIBRARY_VIEW, ...patch }
+  return mergeLibraryView(undefined, patch)
+}
+
+/** What a library's toolbar does when the viewer changes it: one view, merged under the store. */
+function saveView(id: string, patch: Partial<LibraryView>) {
+  updatePrefs((current) => ({
+    libraryViews: { ...current.libraryViews, [id]: mergeLibraryView(current.libraryViews[id], patch) },
+  }))
 }
 
 /** Walking the toolbar: Left and Right move between menus, and stop at both ends. */
@@ -101,7 +111,7 @@ function checkPosterSize() {
 
   for (const chosen of ["small", "large"] as const) {
     reset()
-    savePrefs({ ...loadPrefs(), posterSize: chosen })
+    updatePrefs({ posterSize: chosen })
     same(`a saved ${chosen} is restored`, loadPrefs().posterSize, chosen)
     same(`and loading it again still says ${chosen}`, loadPrefs().posterSize, chosen)
   }
@@ -140,6 +150,23 @@ function checkPosterSize() {
   same("and a row size this build does not know is dropped, not guessed at", rows[2].size, undefined)
 }
 
+/**
+ * The Metadata screen's saved layout. A fresh store opens on the list - the screen's original,
+ * action-first arrangement - and the viewer's choice is what every later visit reads back. A value
+ * this build cannot use is the list rather than a blank screen.
+ */
+function checkManageView() {
+  reset()
+  same("the Metadata screen opens as a list on a fresh install", loadPrefs().manageView, "list")
+  updatePrefs({ manageView: "grid" })
+  same("a chosen grid survives a reload", loadPrefs().manageView, "grid")
+  updatePrefs({ manageView: "list" })
+  same("and so does a chosen list", loadPrefs().manageView, "list")
+  reset(JSON.stringify({ manageView: "wall", showClock: false }))
+  same("a layout this build does not know falls back to the list", loadPrefs().manageView, "list")
+  same("and the rest of the store is still what was saved", loadPrefs().showClock, false)
+}
+
 /** The values a launch reads back are the values the app wrote. */
 function checkPersistence() {
   reset()
@@ -160,19 +187,39 @@ function checkPersistence() {
       shows: view({ sort: EPISODE_SORT, letter: "M" }),
     },
   }
-  savePrefs(chosen)
+  updatePrefs(chosen)
   const reloaded = loadPrefs()
   same("the shape that was chosen survives a reload", reloaded.libraryStyle, "landscape")
   same("the poster size that was chosen survives a reload", reloaded.posterSize, "large")
   same("a library's sort survives a reload", reloaded.libraryViews.movies, chosen.libraryViews.movies)
   same("a library's A-Z letter survives a reload", reloaded.libraryViews.shows, chosen.libraryViews.shows)
 
-  // What session.tsx does when one control changes: a patch over the preferences in hand.
-  savePrefs({ ...reloaded, posterSize: "small" })
+  // What session.tsx does when one control changes: only the changed key is sent, and the
+  // document it is merged under is the one in storage.
+  updatePrefs({ posterSize: "small" })
   const patched = loadPrefs()
   same("changing one preference does not put the shape back", patched.libraryStyle, "landscape")
   same("changing one preference does not put a library's sort back", patched.libraryViews.movies.sort, "ProductionYear")
   same("changing one preference does not drop a library's letter", patched.libraryViews.shows.letter, "M")
+
+  // Two windows of the app are a normal way to watch - the tray opens a tab for each click - and a
+  // window opened before the viewer sorted a library changes only the setting it holds. That patch
+  // is merged under the sort the other window saved, never written over it.
+  saveView("movies", { sort: "CommunityRating" })
+  updatePrefs({ posterSize: "medium" })
+  const afterOtherWindow = loadPrefs()
+  same(
+    "a window's change does not put a library's sort back",
+    afterOtherWindow.libraryViews.movies?.sort,
+    "CommunityRating",
+  )
+  same("and the change it did make is kept", afterOtherWindow.posterSize, "medium")
+  same(
+    "and the view it was changing keeps its own order and filter",
+    [afterOtherWindow.libraryViews.movies?.order, afterOtherWindow.libraryViews.movies?.filter],
+    ["Descending", "IsFavorite"],
+  )
+  same("and another library's view is still there", afterOtherWindow.libraryViews.shows?.letter, "M")
 
   reset(
     JSON.stringify({
@@ -230,6 +277,10 @@ function checkOpeningView() {
     ["SortName", "DateCreated", "PremiereDate", "CommunityRating", "ProductionYear", EPISODE_SORT],
   )
   same("a library that is not shows is not offered the newest-episodes sort", librarySorts("movies").some((option) => option.id === EPISODE_SORT), false)
+  same("a library of collections is not offered Rating, which its items cannot answer", librarySorts("boxsets").some((option) => option.id === "CommunityRating"), false)
+  same("and every other library is", librarySorts("movies").some((option) => option.id === "CommunityRating"), true)
+  same("a Rating left saved for a library of collections opens on the title sort", savedLibraryView(view({ sort: "CommunityRating", order: "Descending" }), "boxsets").sort, "SortName")
+  same("and the direction it was left in is kept", savedLibraryView(view({ sort: "CommunityRating", order: "Descending" }), "boxsets").order, "Descending")
 }
 
 /**
@@ -242,8 +293,21 @@ function checkOpeningView() {
 function checkMenuOwnsTheSidewaysPress() {
   class FakeNode {
     parentElement: FakeNode | null
+    className = ""
     constructor(parent: FakeNode | null = null) {
       this.parentElement = parent
+    }
+    /** The one method the focus code asks of an element: the band it belongs to, if any. */
+    closest(selector: string): FakeNode | null {
+      const wanted = selector
+        .split(",")
+        .map((part) => part.trim().replace(/^\./, ""))
+        .filter(Boolean)
+      for (let node: FakeNode | null = this; node; node = node.parentElement) {
+        const classes = new Set(node.className.split(/\s+/).filter(Boolean))
+        if (wanted.some((name) => classes.has(name))) return node
+      }
+      return null
     }
   }
   ;(globalThis as unknown as { HTMLElement: typeof HTMLElement }).HTMLElement = FakeNode as unknown as typeof HTMLElement
@@ -255,6 +319,9 @@ function checkMenuOwnsTheSidewaysPress() {
     activeElement: option,
     body,
     querySelectorAll: () => [],
+    // The focus code looks for one overlay at a time by selector (a toolbar menu, an open dialog).
+    // None is open in this stand-in.
+    querySelector: () => null,
   } as unknown as Document
 
   const asked: string[] = []
@@ -291,6 +358,52 @@ function checkFavoritePages() {
   same("a playlist's page does not", canFavorite(view("Playlist")), false)
   same("a channel's page does not", canFavorite(view("TvChannel")), false)
   same("and a title the server did not type does not", canFavorite({ Id: "x" }), false)
+}
+
+/**
+ * The shelf Favorites keeps between visits, and what a favorite write does to it.
+ *
+ * A press is made on the title's own page, where the Favorites page is not mounted, and an answer
+ * that page asked for before the press can land after it. The shelf, the answer and the visit
+ * coming back all have to agree the title is gone - and a title put back has to be visible again.
+ */
+function checkFavoriteShelf() {
+  const film = (Id: string): Item => ({ Id, Name: Id })
+  const askedAt = favoriteVersion()
+  rememberShelf("shelf-user", [film("a"), film("b")], false, askedAt)
+  same("the shelf a visit read is kept for the next one", keptShelf("shelf-user")?.items.map((item) => item.Id), ["a", "b"])
+
+  favoriteWritten("shelf-user", "b", false)
+  same("a favorite removed on a title's own page leaves the kept shelf", keptShelf("shelf-user")?.items.map((item) => item.Id), ["a"])
+  same(
+    "and an answer asked for before the press cannot put it back",
+    rememberShelf("shelf-user", [film("a"), film("b")], false, askedAt).items.map((item) => item.Id),
+    ["a"],
+  )
+  same(
+    "while an answer asked for after the press is the server's own word",
+    rememberShelf("shelf-user", [film("a"), film("b")], false, favoriteVersion()).items.map((item) => item.Id),
+    ["a", "b"],
+  )
+
+  favoriteWritten("shelf-user", "b", true)
+  same(
+    "and a favorite put back is not hidden by the removal",
+    rememberShelf("shelf-user", [film("a"), film("b")], false, askedAt).items.map((item) => item.Id),
+    ["a", "b"],
+  )
+
+  const otherAt = favoriteVersion()
+  rememberShelf("other-user", [film("a"), film("b")], true, otherAt)
+  favoriteWritten("shelf-user", "a", false)
+  same("a removal belongs to the account it was made for", keptShelf("other-user")?.items.map((item) => item.Id), ["a", "b"])
+  same("and the account it was made for loses it", keptShelf("shelf-user")?.items.map((item) => item.Id), ["b"])
+  same("with the people answer it was kept with", keptShelf("other-user")?.people, true)
+  same(
+    "and it does not filter another account's answer asked for before it",
+    rememberShelf("other-user", [film("a"), film("b")], true, otherAt).items.map((item) => item.Id),
+    ["a", "b"],
+  )
 }
 
 /**
@@ -375,14 +488,81 @@ function checkPlayerMenus() {
 }
 
 
+/** An upgrade that cannot be written is not lost: this launch runs on it, and the next retries. */
+function checkFailedUpgrade() {
+  reset(
+    JSON.stringify({
+      libraryStyle: "landscape",
+      libraryViews: { movies: view({ sort: "ProductionYear", order: "Descending" }) },
+      skip: { Intro: "ask", Outro: "ask", Recap: "ask", Preview: "off", Commercial: "ask" },
+    }),
+  )
+  const realSetItem = localStorage.setItem
+  let fail = true
+  localStorage.setItem = (key: string, value: string) => {
+    if (key === PREFS_KEY && fail) {
+      fail = false
+      throw new Error("quota")
+    }
+    realSetItem(key, value)
+  }
+  const first = loadPrefs()
+  localStorage.setItem = realSetItem
+  same("an upgrade that cannot be written still runs this launch", first.skip.Intro, "auto")
+  same("and the store keeps the document it had", JSON.parse(localStorage.getItem(PREFS_KEY) || "{}").skip.Intro, "ask")
+  same("and the schema is left unmarked for the next launch", localStorage.getItem(SKIP_SCHEMA_KEY), null)
+  const retried = loadPrefs()
+  same("the next launch writes the upgrade", retried.skip.Intro, "auto")
+  same("and keeps the view it upgraded beside", retried.libraryViews.movies?.sort, "ProductionYear")
+  same("and marks the schema", localStorage.getItem(SKIP_SCHEMA_KEY), "3")
+}
+
+/** One document, one write path: a second writer is how the two-window bug came back before. */
+function checkOneWritePath() {
+  const storage = readFileSync("src/lib/storage.ts", "utf8")
+  check(
+    "the preferences document has one write path",
+    (storage.match(/localStorage\.setItem\(PREFS/g) || []).length === 1 &&
+      !/savePrefs|storedLibraryViews/.test(storage),
+    "storage.ts",
+  )
+}
+
+/** A window takes up a change another window made, instead of writing its own older copy back. */
+function checkOtherWindows() {
+  const listeners = new Map<string, (event: { key: string | null }) => void>()
+  const holder = globalThis as unknown as { window?: unknown }
+  const had = holder.window
+  holder.window = {
+    addEventListener: (type: string, listener: (event: { key: string | null }) => void) => void listeners.set(type, listener),
+    removeEventListener: (type: string) => void listeners.delete(type),
+  }
+  let adopted = 0
+  const stop = watchPrefs(() => {
+    adopted += 1
+  })
+  listeners.get("storage")?.({ key: "miru.prefs" })
+  same("a preference written in another window is taken up here", adopted, 1)
+  listeners.get("storage")?.({ key: "miru.token" })
+  same("a change to something that is not a preference is not", adopted, 1)
+  stop()
+  same("and a window that closes stops listening", listeners.has("storage"), false)
+  holder.window = had
+}
+
 installStore()
 checkToolbarWalk()
 checkPosterSize()
+checkManageView()
 checkPersistence()
+checkFailedUpgrade()
 checkOpeningView()
 checkMenuOwnsTheSidewaysPress()
 checkFavoritePages()
+checkFavoriteShelf()
 checkWatchedPages()
 checkPlayerMenus()
+checkOneWritePath()
+checkOtherWindows()
 console.log(failures === 0 ? "\nAll checks passed." : `\n${failures} check(s) failed.`)
 if (failures > 0) throw new Error(`${failures} check(s) failed`)

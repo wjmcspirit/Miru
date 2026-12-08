@@ -28,6 +28,15 @@ export function HeartIcon(props: IconProps) {
   )
 }
 
+export function WorthIcon(props: IconProps) {
+  return (
+    <Base {...props}>
+      <path d="m12 3 1.5 5.5L19 10l-5.5 1.5L12 17l-1.5-5.5L5 10l5.5-1.5L12 3z" />
+      <path d="m19 15 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15zM5 3l.7 1.8L7.5 5.5l-1.8.7L5 8l-.7-1.8L2.5 5.5l1.8-.7L5 3z" />
+    </Base>
+  )
+}
+
 export function SearchIcon(props: IconProps) {
   return (
     <Base {...props}>
@@ -289,6 +298,15 @@ export function ViewIcon(props: IconProps) {
       <rect x="13" y="4" width="7" height="7" rx="1.2" />
       <rect x="4" y="13" width="7" height="7" rx="1.2" />
       <rect x="13" y="13" width="7" height="7" rx="1.2" />
+    </Base>
+  )
+}
+
+export function ListIcon(props: IconProps) {
+  return (
+    <Base {...props}>
+      <path d="M9 6h11M9 12h11M9 18h11" />
+      <path d="M4 6h2M4 12h2M4 18h2" />
     </Base>
   )
 }

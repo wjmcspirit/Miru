@@ -14,7 +14,6 @@ import {
 } from "../lib/format"
 import { backdropSrc } from "../lib/images"
 import { itemCardHref } from "../lib/seasons"
-import { followingEpisodes } from "../lib/watch"
 import { FEATURED_LIMIT, featuredTitles } from "../lib/heroDeck"
 import {
   isLiveTvLibrary,
@@ -39,7 +38,6 @@ interface LatestRow {
  */
 interface WorthRow {
   items: Item[]
-  href?: string
 }
 
 /** How many titles a browse row draws: enough to walk, few enough to stay one strip. */
@@ -65,7 +63,6 @@ export function HomePage() {
   const { userId, userName, refreshLibraries } = useSession()
   const { prefs } = usePrefs()
   const [resumeItems, setResumeItems] = useState<Item[]>([])
-  const [upcomingItems, setUpcomingItems] = useState<Item[]>([])
   const [rows, setRows] = useState<LatestRow[]>([])
   /** The worth watching shelf, with the library its heading opens when the shelf is all one kind. */
   const [worthRow, setWorthRow] = useState<WorthRow | null>(null)
@@ -76,8 +73,8 @@ export function HomePage() {
   const worthSeed = useRef("")
   if (!worthSeed.current) worthSeed.current = newWorthSeed()
 
-  function load() {
-    setStatus("loading")
+  function load(quiet = false) {
+    if (!quiet) setStatus("loading")
     const run = async () => {
       const library = await api.views(userId)
       const homeViews = (library.Items || []).filter((view) => !isLiveTvLibrary(view))
@@ -86,9 +83,8 @@ export function HomePage() {
       // succeeded, so the list is handed over rather than asked for a second time: the rail
       // recovers with Home, including when the viewer presses Retry here.
       void refreshLibraries(library.Items || [])
-      const [resumeList, playedList, latestRows] = await Promise.all([
+      const [resumeList, latestRows] = await Promise.all([
         settle(api.resume(userId), { Items: [] }),
-        settle(api.playedEpisodes(userId), { Items: [] }),
         Promise.all(
           homeViews.map(async (view) => ({
             view,
@@ -97,22 +93,25 @@ export function HomePage() {
         ),
       ])
       const progress = continueWatching(resumeList.Items || [])
-      const following = await followingEpisodes(userId, playedList.Items || [], progress)
-      // Home's featured carousel: the five most recently added films and series, newest first.
-      // A few more than five are asked for so the same filter the screen always uses - films and
-      // series, each once - chooses the five from a list the server already ordered.
-      const recent = await settle(api.recentTitles(userId, FEATURED_LIMIT * 3), { Items: [] as Item[] })
-      const featuredNow = featuredTitles(recent.Items || [])
       const moviesView = homeViews.find(isMovieLibrary)
       const showsView = homeViews.find(isShowLibrary)
-      // A show's poster is the row's artwork, so it has to know the show rather than the episode.
-      // The series list is already the one this screen used for browsing; here it supplies the
-      // poster tag the episode response does not always carry.
-      const recentShows = showsView
-        ? await settle(api.seriesByRecentEpisodes(userId, showsView.Id, undefined, HOME_ROW_LIMIT), {
-            Items: [] as Item[],
-          })
-        : { Items: [] as Item[] }
+      // Get the usable Home on screen as soon as its shelves are ready. Featured titles,
+      // series artwork lookup, and the optional recommendation shelf are follow-up work;
+      // waiting for them made a local server feel like a remote service on every cold launch.
+      setResumeItems(resumeList.Items || [])
+      setRows(latestRows)
+      setStatus("ready")
+
+      // These reads do not depend on each other, so do them together while the first shelves
+      // are already usable. The series read adds show artwork to episode cards.
+      const [recent, recentShows] = await Promise.all([
+        settle(api.recentTitles(userId, FEATURED_LIMIT * 3), { Items: [] as Item[] }),
+        showsView
+          ? settle(api.seriesByRecentEpisodes(userId, showsView.Id, undefined, HOME_ROW_LIMIT), { Items: [] as Item[] })
+          : Promise.resolve({ Items: [] as Item[] }),
+      ])
+      const featuredNow = featuredTitles(recent.Items || [])
+      setFeatured(featuredNow)
       const seriesById = new Map((recentShows.Items || []).filter((item) => item.Id).map((item) => [item.Id, item]))
       const displayRows = latestRows.map((row) => {
         if (!isShowLibrary(row.view)) return row
@@ -123,12 +122,11 @@ export function HomePage() {
         })
         return { ...row, items }
       })
-      // Everything the screen already shows, by id: the hero's deck, Continue watching and Next up,
+      // Everything the screen already shows, by id: the hero's deck, Continue watching,
       // and every title in the rows above the shelf. The ids are the server's own.
       const shown = [
         ...featuredNow,
         ...progress,
-        ...following,
         ...displayRows.flatMap((row) => row.items),
       ]
         .map((item) => item.Id)
@@ -148,19 +146,8 @@ export function HomePage() {
             )
           : { Items: [] as Item[] }
       const worthItems = (worthList.Items || []).slice(0, BROWSE_ROW_LIMIT)
-      const worthKinds = new Set(worthItems.map((item) => item.Type))
-      const worthHref =
-        worthKinds.size === 1 && worthKinds.has("Movie") && moviesView
-          ? `/library/${moviesView.Id}`
-          : worthKinds.size === 1 && worthKinds.has("Series") && showsView
-            ? `/library/${showsView.Id}`
-            : undefined
-      setWorthRow(worthItems.length > 0 ? { items: worthItems, href: worthHref } : null)
-      setResumeItems(resumeList.Items || [])
-      setUpcomingItems(following)
+      setWorthRow(worthItems.length > 0 ? { items: worthItems } : null)
       setRows(displayRows)
-      setFeatured(featuredNow)
-      setStatus("ready")
     }
     run().catch((caught: unknown) => {
       setError(caught instanceof Error ? caught.message : "Could not load your libraries.")
@@ -174,13 +161,25 @@ export function HomePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId])
 
+  useEffect(() => {
+    const refreshWhenVisible = () => {
+      if (document.visibilityState !== "visible") return
+      api.invalidateReads()
+      load(true)
+    }
+    document.addEventListener("visibilitychange", refreshWhenVisible)
+    return () => document.removeEventListener("visibilitychange", refreshWhenVisible)
+    // `load` only closes over the current user and stable session actions.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId])
+
   const inProgress = useMemo(() => continueWatching(resumeItems), [resumeItems])
   const views = rows.map((row) => row.view)
   const libraryKey = views.map((view) => view.Id).join("\n")
   const sections = useMemo(() => mergeHomeRows(prefs.homeRows, libraryKey ? libraryKey.split("\n") : []), [libraryKey, prefs.homeRows])
   const pool =
     status === "ready"
-      ? [...resumeItems, ...upcomingItems, ...rows.flatMap((row) => row.items), ...(worthRow?.items || [])]
+      ? [...resumeItems, ...rows.flatMap((row) => row.items), ...(worthRow?.items || [])]
       : []
   // The carousel's slide is the title on screen. Every part of the page that follows it - the theme
   // music - reads this one item, so nothing on Home can speak about a title that is not the slide.
@@ -239,8 +238,10 @@ export function HomePage() {
                 <PosterCard
                   key={item.Id}
                   item={item}
-                  layout="poster"
+                  layout={layout}
                   size={size}
+                  showLogo
+                  seriesLogo={item.Type === "Episode" && Boolean(item.SeriesName)}
                   seriesArt={item.Type === "Episode"}
                   href={`/play/${item.Id}?resume=1`}
                   heading={resumeCardTitle(item)}
@@ -250,27 +251,19 @@ export function HomePage() {
             </Row>
           )
         }
-        if (section.id === "next" && upcomingItems.length > 0) {
-          return (
-            <Row key={section.id} className={`size-${size}`} title="Next up">
-              {upcomingItems.map((item) => (
-                <PosterCard key={item.Id} item={item} layout={layout} size={size} href={itemCardHref(item, "play")} />
-              ))}
-            </Row>
-          )
-        }
         if (section.id === "worth") {
           // Fewer than five titles is not a shelf: an almost-empty strip is worse than no row, and
           // the server already answered with nothing when the library had no such shelf to offer.
           if (!worthRow || worthRow.items.length < 5) return null
           return (
-            <Row key={section.id} className={`size-${size}`} title="Worth watching" href={worthRow.href}>
+            <Row key={section.id} className={`size-${size}`} title="Worth watching" href="/worth-watching">
               {worthRow.items.map((item) => (
                 <PosterCard
                   key={item.Id}
                   item={item}
-                  layout="poster"
+                  layout={layout}
                   size={size}
+                  showLogo
                   detail={worthDetail(item, prefs.ratings)}
                   href={itemCardHref(item)}
                 />
@@ -289,6 +282,7 @@ export function HomePage() {
                 item={item}
                 layout={layout}
                 size={size}
+                showLogo
                 seriesArt={seriesArt}
                 href={itemCardHref(item)}
               />

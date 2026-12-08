@@ -109,6 +109,7 @@ function rememberAnswer(userId: string, term: string, items: Item[]) {
 export function SearchPage() {
   const { userId, libraries } = useSession()
   const { prefs } = usePrefs()
+  const cardLayout = prefs.libraryStyle === "landscape" ? "wide" : "poster"
   const [params, setParams] = useSearchParams()
   const initial = params.get("q") || ""
   const [text, setText] = useState(initial)
@@ -394,9 +395,9 @@ export function SearchPage() {
             <h2>From your library</h2>
             {/* The suggestions read the same poster size as every other surface: without the size
                 class they fell back to Medium whatever the viewer had chosen. */}
-            <div className={`search-picks size-${prefs.posterSize}`} ref={picksRef} style={{ "--pick-cols": shownPicks.length } as CSSProperties}>
+            <div className={`search-picks ${prefs.libraryStyle} size-${prefs.posterSize}`} ref={picksRef} style={{ "--pick-cols": shownPicks.length } as CSSProperties}>
               {shownPicks.map((item) => (
-                <PosterCard key={item.Id} item={item} layout="poster" size={prefs.posterSize} href={itemCardHref(item)} art={false} />
+                <PosterCard key={item.Id} item={item} layout={cardLayout} size={prefs.posterSize} showLogo href={itemCardHref(item)} />
               ))}
             </div>
           </section>
@@ -416,15 +417,15 @@ export function SearchPage() {
             return (
               <section key={group.title} className="search-group search-results">
                 <h2>{group.title}</h2>
-                <div className={`search-hits size-${prefs.posterSize}`}>
+                <div className={`search-hits ${prefs.libraryStyle} size-${prefs.posterSize}`}>
                   {matches.map((item) => (
                     <PosterCard
                       key={item.Id}
                       item={item}
-                      layout={item.Type === "Episode" ? "wide" : "poster"}
+                      layout={cardLayout}
                       size={prefs.posterSize}
+                      showLogo
                       href={itemCardHref(item)}
-                      art={false}
                     />
                   ))}
                 </div>

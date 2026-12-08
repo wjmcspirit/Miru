@@ -1,5 +1,5 @@
 import { Capacitor } from "@capacitor/core"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
 import { LayoutSettings } from "../components/HomeEditor"
 import { ChevronIcon } from "../components/Icons"
@@ -33,12 +33,6 @@ const SKIP_OPTIONS: Option<SkipMode>[] = [
   { value: "ask", label: "Ask to skip" },
   { value: "auto", label: "Skip automatically" },
   { value: "off", label: "Play through" },
-]
-
-const NEXT_UP: Option<Preferences["nextUp"]>[] = [
-  { value: "credits", label: "During the credits" },
-  { value: "end", label: "When playback ends" },
-  { value: "never", label: "Never" },
 ]
 
 const RATES: Option<number>[] = [
@@ -116,23 +110,51 @@ export function SettingsPage() {
   const { prefs, setPrefs } = usePrefs()
   const [message, setMessage] = useState("")
   const [available, setAvailable] = useState("")
+  const [availableUrl, setAvailableUrl] = useState("")
+  const [updateStatus, setUpdateStatus] = useState("")
+  const [checking, setChecking] = useState(false)
   const [updating, setUpdating] = useState("")
+  // A press that has started an update check or an install, kept in a ref: the button is guarded
+  // rather than disabled while it works, so the remote does not lose the focus it is holding.
+  const updatePress = useRef(false)
   const [problem, setProblem] = useState("")
   const [webView, setWebView] = useState("")
   const [exit, setExit] = useState("")
   const active = SECTIONS.find((entry) => entry.id === section) || null
+  // The update button's busy state: a check in flight, or an install under way. It is drawn with
+  // `aria-disabled` so the button stays in the focus order while it is busy - a disabled control
+  // drops the remote's focus to the page body - and the press itself is guarded.
+  const updateBusy = Boolean(updating) || checking
+
+  async function checkForUpdates() {
+    if (updatePress.current) return
+    updatePress.current = true
+    setChecking(true)
+    setUpdateStatus("Checking for updates…")
+    setAvailable("")
+    setAvailableUrl("")
+    try {
+      const update = await latestRelease(serverUrl)
+      if (!update) {
+        setUpdateStatus(serverUrl ? "No update is published on your Miru server." : "Connect to your Miru server to check for updates.")
+      } else if (isNewerVersion(update.version)) {
+        setAvailable(update.version)
+        setAvailableUrl(update.url)
+        setUpdateStatus(`Version ${update.version} is ready.`)
+      } else {
+        setUpdateStatus("Miru is up to date.")
+      }
+    } catch (caught) {
+      setUpdateStatus(caught instanceof Error ? caught.message : "Could not check for updates.")
+    } finally {
+      setChecking(false)
+      updatePress.current = false
+    }
+  }
 
   useEffect(() => {
-    let cancel = false
-    latestRelease()
-      .then((tag) => {
-        if (!cancel && tag && isNewerVersion(tag)) setAvailable(tag.replace(/^v/i, ""))
-      })
-      .catch(() => {})
-    return () => {
-      cancel = true
-    }
-  }, [])
+    if (Capacitor.isNativePlatform() && serverUrl) void checkForUpdates()
+  }, [serverUrl])
 
   useEffect(() => {
     let cancel = false
@@ -213,7 +235,7 @@ export function SettingsPage() {
       return `${prefs.showClock ? "Clock on" : "Clock off"} · ${prefs.themeMusic ? "Music on" : "Music off"} · ${screensaver}`
     }
     if (id === "playback") {
-      return `${prefs.autoplayNext ? "Autoplay on" : "Autoplay off"} · ${prefs.maxBitrate / 1_000_000} Mbps`
+      return `${prefs.maxBitrate / 1_000_000} Mbps`
     }
     if (id === "server") {
       return `${userName ? `Signed in as ${userName}` : serverName || "Miru"}${prefs.signInAutomatically ? "" : " · Asks at launch"}`
@@ -366,6 +388,41 @@ export function SettingsPage() {
           <p className="settings-product">Miru</p>
           <p>Version {APP_VERSION}</p>
           <p className="eyebrow">Beta</p>
+          {Capacitor.isNativePlatform() && (
+            <>
+              <div className="actions">
+                <button
+                  className="btn btn-primary"
+                  type="button"
+                  aria-disabled={updateBusy}
+                  onClick={() => {
+                    if (updatePress.current || updateBusy) return
+                    if (availableUrl) {
+                      updatePress.current = true
+                      setUpdating("Downloading…")
+                      void installRelease(availableUrl, (percent) => setUpdating(percent > 0 ? `Downloading ${percent}%` : "Downloading…"))
+                        .then(() => {
+                          setUpdating("")
+                          setUpdateStatus("Installer opened. Confirm the update on your TV.")
+                        })
+                        .catch((caught) => {
+                          setUpdating("")
+                          setUpdateStatus(caught instanceof Error ? caught.message : "The update could not be installed.")
+                        })
+                        .finally(() => {
+                          updatePress.current = false
+                        })
+                    } else {
+                      void checkForUpdates()
+                    }
+                  }}
+                >
+                  {updating || "Update to latest version"}
+                </button>
+              </div>
+              {updateStatus && <p className="hint" role="status">{updateStatus}</p>}
+            </>
+          )}
           {webView && (
             <p className="hint">
               Web view: <span className="mono">{webView}</span>
@@ -395,25 +452,6 @@ export function SettingsPage() {
               </div>
             </div>
           )}
-          {available && Capacitor.isNativePlatform() && (
-            <div className="actions">
-              <button
-                className="btn btn-primary"
-                type="button"
-                aria-disabled={Boolean(updating)}
-                onClick={() => {
-                  if (updating) return
-                  setUpdating("Downloading…")
-                  void installRelease(available, (percent) => setUpdating(percent > 0 ? `Downloading ${percent}%` : "Downloading…"))
-                    .then(() => setUpdating(""))
-                    .catch((caught) => setUpdating(caught instanceof Error ? caught.message : "The update could not be installed."))
-                }}
-              >
-                {updating || `Install version ${available}`}
-              </button>
-            </div>
-          )}
-          {available && !Capacitor.isNativePlatform() && <p className="hint">Version {available} is ready on the TV.</p>}
         </section>
       )}
     </div>
@@ -453,7 +491,7 @@ function AppearanceSection() {
         </SettingsRow>
         <SettingsRow
           title="Logo artwork"
-          hint="Where the server has a title's logo, draw the logo instead of its name in type - on a title's page, in the featured title and on a season's banner."
+          hint="Where the server has a title's logo, draw the logo instead of its name in type - on a title's page, in the featured title, under posters on Home, Libraries, Search and Favorites, and on a season's banner."
         >
           <Switch label="Logo artwork" checked={prefs.preferLogos} onChange={(preferLogos) => setPrefs({ preferLogos })} />
         </SettingsRow>
@@ -506,24 +544,17 @@ function AppearanceSection() {
 }
 
 
-/** Everything the player does with a title: what plays next, skipping, subtitles, quality. */
+/** Player controls for skipping, subtitles and picture quality. */
 function PlaybackSection() {
   const { prefs, setPrefs } = usePrefs()
   return (
     <>
-      <section className="settings-section" aria-labelledby="episodes-heading">
+      <section className="settings-section" aria-labelledby="playback-heading">
         <header className="settings-section-head">
-          <h2 id="episodes-heading">Episodes</h2>
-          <p className="hint">What plays after the current one.</p>
+          <h2 id="playback-heading">Playback</h2>
         </header>
         <SettingsRow title="Cinema mode" hint="Play the title's trailer before the film or episode starts, when the server has one.">
           <Switch label="Cinema mode" checked={prefs.cinemaMode} onChange={(cinemaMode) => setPrefs({ cinemaMode })} />
-        </SettingsRow>
-        <SettingsRow title="Autoplay" hint="Autoplay the next episode. After three unattended episodes, Miru asks if you are still watching.">
-          <Switch label="Autoplay" checked={prefs.autoplayNext} onChange={(autoplayNext) => setPrefs({ autoplayNext })} />
-        </SettingsRow>
-        <SettingsRow title="Show next up" hint="When the next episode is offered.">
-          <Pick label="Show next up" value={prefs.nextUp} options={NEXT_UP} onChange={(nextUp) => setPrefs({ nextUp })} />
         </SettingsRow>
       </section>
 
@@ -553,7 +584,7 @@ function PlaybackSection() {
         </SettingsRow>
         <div className="settings-block">
           <h3>Skip intros and credits</h3>
-          <p className="hint">Your server has to supply these segments. Miru's own server does not create them yet.</p>
+          <p className="hint">Miru's server answers from a file's own chapters, or from an intro and credits range you set for a show in the server settings. A Jellyfin server supplies its own.</p>
           {SEGMENTS.map((segment) => (
             <SettingsRow key={segment.id} title={segment.label}>
               <Pick

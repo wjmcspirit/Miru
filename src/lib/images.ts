@@ -250,6 +250,66 @@ export function warmImage(url: string | null | undefined) {
 }
 
 /**
+ * Ask for the picture a card is about to draw, in the card's own mode.
+ *
+ * A card paints a plain `<img>`; a preload that asks with CORS - `loadImage`, which is the stage's
+ * own copy, made to read a picture's colour - is a *second* request the browser keeps apart from
+ * the card's, so the card still waits for its own. This asks the way the card does, without the
+ * CORS flag, and the request the ring starts is the one the card's picture is answered from.
+ *
+ * Nothing is remembered here: the browser already knows which pictures it has asked for, and a
+ * second `Image` of one it holds - or is still fetching - is answered without another request.
+ */
+export function preloadPicture(url: string | null | undefined) {
+  if (!url) return
+  const image = new Image()
+  image.decoding = "async"
+  image.src = url
+}
+
+/** How long the ring rests on a card before the pictures beside it are asked for too. */
+const WARM_BESIDE_MS = 140
+let besideTimer = 0
+let besideSeat: HTMLElement | null = null
+
+/** The URL of the picture a control is drawing, if it is drawing one. */
+function pictureOf(node: Element | null) {
+  const image = node?.querySelector("img")
+  return image?.getAttribute("src") || ""
+}
+
+/**
+ * Start the artwork of the card the remote has just landed on, and of the two beside it once the
+ * ring stops.
+ *
+ * A card's picture is `loading="lazy"`, so the browser decides when to fetch it by how far it is
+ * from the screen - a rule made for a web page over the network, not for a remote moving one card
+ * at a time on a television. On a slow link the ring can land on a card whose picture has not been
+ * asked for at all yet, and the viewer watches the placeholder fill in under it. Asking for it here
+ * starts the request on the press that chose it; the neighbours are asked for a beat later, because
+ * the next press is almost always one of them, and a picture already on its way is a picture that
+ * is drawn the moment the ring arrives. Only a card that has stopped under the ring warms them, so
+ * holding a direction down asks for one picture per step rather than three.
+ */
+export function warmAround(node: HTMLElement) {
+  const card = node.closest<HTMLElement>(".card, .episode")
+  if (!card) return
+  preloadPicture(pictureOf(card))
+  besideSeat = card
+  window.clearTimeout(besideTimer)
+  besideTimer = window.setTimeout(() => {
+    const seat = besideSeat
+    besideSeat = null
+    if (!seat || !seat.isConnected || document.activeElement !== seat) return
+    const siblings = seat.parentElement ? Array.from(seat.parentElement.children) : []
+    const at = siblings.indexOf(seat)
+    if (at < 0) return
+    preloadPicture(pictureOf(siblings[at - 1] || null))
+    preloadPicture(pictureOf(siblings[at + 1] || null))
+  }, WARM_BESIDE_MS)
+}
+
+/**
  * Settle the artwork a card is drawing, so that card paints a decoded picture rather than an empty
  * box that is repainted once the decode lands.
  *
@@ -313,14 +373,47 @@ export function episodeWideStill(item: Item, maxWidth: number = ART_WIDTH.wide.l
   )
 }
 
-export function logoSrc(item: Item) {
+function logoSize(options?: { maxWidth?: number; maxHeight?: number }) {
+  return { maxWidth: options?.maxWidth ?? 800, maxHeight: options?.maxHeight ?? 240 }
+}
+
+export function logoSrc(item: Item, options?: { maxWidth?: number; maxHeight?: number }) {
+  const size = logoSize(options)
   if (item.ImageTags?.Logo) {
-    return imageUrl(item.Id, "Logo", { maxWidth: 800, maxHeight: 240, tag: item.ImageTags.Logo })
+    return imageUrl(item.Id, "Logo", { ...size, tag: item.ImageTags.Logo })
   }
   if (item.ParentLogoItemId && item.ParentLogoImageTag) {
-    return imageUrl(item.ParentLogoItemId, "Logo", { maxWidth: 800, maxHeight: 240, tag: item.ParentLogoImageTag })
+    return imageUrl(item.ParentLogoItemId, "Logo", { ...size, tag: item.ParentLogoImageTag })
   }
   return null
+}
+
+/** The wordmark of the series an episode belongs to, for a card that names the series rather than
+ * the episode. A resume card is titled with its show's name, and the resume answer carries no
+ * parent-logo tag, so the show's own image endpoint is asked without a tag; a show with no logo
+ * answers 404 and the card keeps its name in type. */
+export function seriesLogoSrc(item: Item, options?: { maxWidth?: number; maxHeight?: number }) {
+  if (item.Type === "Episode" && item.SeriesId) {
+    return imageUrl(item.SeriesId, "Logo", logoSize(options))
+  }
+  return logoSrc(item, options)
+}
+
+/** The logo endpoint with no version tag. Unlike `logoSrc`, this does not claim a wordmark exists:
+ * it is the URL to ask while a page is open, so a wordmark the server is still downloading can be
+ * found as soon as it reaches disk without waiting for the item to be read again.
+ *
+ * Only items whose logo is their own are watched. A collection borrows a member's logo from the
+ * image endpoint, so probing one would put a film's wordmark over the collection's name; people,
+ * seasons and other items have no wordmark of their own to wait for either. */
+export function probeLogoSrc(item: Item, options?: { maxWidth?: number; maxHeight?: number }) {
+  const ownerId =
+    item.Type === "Episode"
+      ? item.SeriesId
+      : item.Type === "Movie" || item.Type === "Series"
+        ? item.Id
+        : null
+  return ownerId ? imageUrl(ownerId, "Logo", logoSize(options)) : null
 }
 
 export function trickplayUrl(itemId: string, width: number, index: number, mediaSourceId?: string) {

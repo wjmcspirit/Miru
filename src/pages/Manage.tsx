@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { MediaImage } from "../components/Cards"
+import { ListIcon, ViewIcon } from "../components/Icons"
 import { MatchDialog } from "../components/MatchDialog"
+import { usePrefs } from "../session"
 import { ownBack } from "../lib/remote"
 import * as api from "../lib/api"
 import { imageUrl } from "../lib/images"
@@ -45,6 +47,8 @@ const FILTERS: { id: ManageFilter; label: string }[] = [
 ]
 
 export function ManagePage() {
+  const { prefs, setPrefs } = usePrefs()
+  const view = prefs.manageView
   const [overview, setOverview] = useState<ManageOverview | null>(null)
   const [page, setPage] = useState<ManagePage | null>(null)
   const [filter, setFilter] = useState<ManageFilter>("all")
@@ -70,6 +74,9 @@ export function ManagePage() {
     return () => clearTimeout(timer)
   }, [search])
 
+  // The chosen layout is a preference, not a filter: the two effects below deliberately do not
+  // depend on it, so switching between grid and list redraws the page already on screen and never
+  // asks the server for the overview or the page again.
   useEffect(() => {
     let cancel = false
     api
@@ -179,6 +186,23 @@ export function ManagePage() {
   const filtered = filter !== "all"
   const empty = page && page.items.length === 0
 
+  function chooseView(next: "grid" | "list") {
+    if (next !== view) setPrefs({ manageView: next })
+  }
+
+  // One set of action handlers for both layouts. A grid card and a list row offer the same six
+  // things to do, so neither can drift from the other as the screen changes.
+  function actionsFor(item: ManageItem) {
+    return {
+      busy: busy === item.id,
+      onMatch: () => setDialog({ kind: "match", item }),
+      onArt: () => setDialog({ kind: "art", item }),
+      onEdit: () => setDialog({ kind: "edit", item }),
+      onRefresh: () => void act(item.id, () => api.manageRefresh(item.id), `${item.name} refreshed.`),
+      onClear: () => void act(item.id, () => api.metadataUnmatch(item.id), `${item.name} is no longer matched.`),
+    }
+  }
+
   return (
     <div className="manage">
       <header className="manage-head">
@@ -198,7 +222,11 @@ export function ManagePage() {
         </p>
       )}
       {problem && <p className="error">{problem}</p>}
-      {notice && <p className="manage-notice ok">{notice}</p>}
+      {notice && (
+        <p className="manage-notice ok" role="status">
+          {notice}
+        </p>
+      )}
 
       {overview && <Stats overview={overview} filter={filter} onPick={(next) => { setFilter(next); setSkip(0) }} />}
 
@@ -276,7 +304,29 @@ export function ManagePage() {
             placeholder="Search titles"
             aria-label="Search titles"
           />
-          <span className="hint">{page ? `${page.total.toLocaleString()} title${page.total === 1 ? "" : "s"}` : "Reading…"}</span>
+          <span className="hint" role="status">
+            {page ? `${page.total.toLocaleString()} title${page.total === 1 ? "" : "s"}` : "Reading…"}
+          </span>
+          <div className="manage-view-toggle" role="group" aria-label="View">
+            <button
+              type="button"
+              className={`manage-view-btn ${view === "grid" ? "on" : ""}`}
+              aria-pressed={view === "grid"}
+              onClick={() => chooseView("grid")}
+            >
+              <ViewIcon size={15} />
+              Grid
+            </button>
+            <button
+              type="button"
+              className={`manage-view-btn ${view === "list" ? "on" : ""}`}
+              aria-pressed={view === "list"}
+              onClick={() => chooseView("list")}
+            >
+              <ListIcon size={15} />
+              List
+            </button>
+          </div>
         </div>
         <div className="manage-filters" role="group" aria-label="Filters">
           {FILTERS.map((entry) => (
@@ -298,7 +348,7 @@ export function ManagePage() {
 
         {!page && <p className="hint">Reading the library…</p>}
         {empty && (
-          <p className="hint">
+          <p className="hint" role="status">
             {query
               ? `Nothing matches “${query}”.`
               : filtered
@@ -306,21 +356,17 @@ export function ManagePage() {
                 : "This library has no movies or shows yet."}
           </p>
         )}
-        {page && page.items.length > 0 && (
+        {page && page.items.length > 0 && view === "grid" && (
+          <ul className="manage-grid">
+            {page.items.map((item) => (
+              <ManageCard key={item.id} item={item} {...actionsFor(item)} />
+            ))}
+          </ul>
+        )}
+        {page && page.items.length > 0 && view === "list" && (
           <ul className="manage-rows">
             {page.items.map((item) => (
-              <ManageRow
-                key={item.id}
-                item={item}
-                busy={busy === item.id}
-                onMatch={() => setDialog({ kind: "match", item })}
-                onArt={() => setDialog({ kind: "art", item })}
-                onEdit={() => setDialog({ kind: "edit", item })}
-                onRefresh={() => void act(item.id, () => api.manageRefresh(item.id), `${item.name} refreshed.`)}
-                onClear={() =>
-                  void act(item.id, () => api.metadataUnmatch(item.id), `${item.name} is no longer matched.`)
-                }
-              />
+              <ManageRow key={item.id} item={item} {...actionsFor(item)} />
             ))}
           </ul>
         )}
@@ -403,23 +449,16 @@ function Stats({
   )
 }
 
-function ManageRow({
-  item,
-  busy,
-  onMatch,
-  onArt,
-  onEdit,
-  onRefresh,
-  onClear,
-}: {
-  item: ManageItem
+type ManageItemActions = {
   busy: boolean
   onMatch: () => void
   onArt: () => void
   onEdit: () => void
   onRefresh: () => void
   onClear: () => void
-}) {
+}
+
+function ManageRow({ item, busy, onMatch, onArt, onEdit, onRefresh, onClear }: ManageItemActions & { item: ManageItem }) {
   return (
     <li className="manage-row">
       <span className="manage-art">
@@ -431,44 +470,112 @@ function ManageRow({
           {item.type === "Series" ? "TV show" : "Movie"}
           {item.year ? ` · ${item.year}` : ""}
         </span>
-        <span className="manage-badges">
-          {item.match ? (
-            <span className={`badge ${item.match.source}`}>
-              {item.match.source === "user" ? "Your match" : "Automatic"}
-              {item.match.title && item.match.title !== item.name ? ` · ${item.match.title}` : ""}
-            </span>
-          ) : (
-            <span className="badge warn">Not matched</span>
-          )}
-          {!item.hasPoster && <span className="badge warn">No poster</span>}
-          {!item.hasBackdrop && <span className="badge">No backdrop</span>}
-          {!item.hasMetadata && <span className="badge">No details</span>}
-          {item.edited && <span className="badge">Edited</span>}
-        </span>
+        <ManageBadges item={item} />
       </span>
-      <span className="manage-actions">
-        <button className="btn" type="button" onClick={onMatch}>
-          {item.match ? "Change match" : "Identify"}
-        </button>
-        <button className="btn" type="button" onClick={onArt}>
-          Artwork
-        </button>
-        <button className="btn" type="button" onClick={onEdit}>
-          Edit
-        </button>
-        <button className="btn" type="button" onClick={onRefresh} disabled={busy || !item.match}>
-          {busy ? "Working…" : "Refresh"}
-        </button>
-        {item.match && (
-          <button className="btn" type="button" onClick={onClear} disabled={busy}>
-            Clear match
-          </button>
-        )}
-        <Link className="btn" to={`/item/${item.id}`}>
-          Open
-        </Link>
-      </span>
+      <ManageActions
+        item={item}
+        busy={busy}
+        onMatch={onMatch}
+        onArt={onArt}
+        onEdit={onEdit}
+        onRefresh={onRefresh}
+        onClear={onClear}
+      />
     </li>
+  )
+}
+
+/**
+ * A title as a poster card. The card opens the title, and its six actions stay on the card rather
+ * than behind a hover or a menu: a grid of targets a remote cannot read is not a browsing view.
+ * The row and the card share `ManageActions`, so both layouts offer exactly the same controls.
+ */
+function ManageCard({ item, busy, onMatch, onArt, onEdit, onRefresh, onClear }: ManageItemActions & { item: ManageItem }) {
+  return (
+    <li className="manage-card">
+      <Link className="manage-card-link" to={`/item/${item.id}`}>
+        <span className="manage-card-art">
+          <MediaImage src={imageUrl(item.id, "Primary", { maxWidth: 320, tag: item.tag })} alt="" />
+        </span>
+        <span className="manage-card-copy">
+          <span className="card-title">{item.name}</span>
+          <span className="card-sub">
+            {item.type === "Series" ? "TV show" : "Movie"}
+            {item.year ? ` · ${item.year}` : ""}
+          </span>
+        </span>
+      </Link>
+      <ManageBadges item={item} />
+      <ManageActions
+        compact
+        item={item}
+        busy={busy}
+        onMatch={onMatch}
+        onArt={onArt}
+        onEdit={onEdit}
+        onRefresh={onRefresh}
+        onClear={onClear}
+      />
+    </li>
+  )
+}
+
+function ManageBadges({ item }: { item: ManageItem }) {
+  return (
+    <span className="manage-badges">
+      {item.match ? (
+        <span className={`badge ${item.match.source}`}>
+          {item.match.source === "user" ? "Your match" : "Automatic"}
+          {item.match.title && item.match.title !== item.name ? ` · ${item.match.title}` : ""}
+        </span>
+      ) : (
+        <span className="badge warn">Not matched</span>
+      )}
+      {!item.hasPoster && <span className="badge warn">No poster</span>}
+      {!item.hasBackdrop && <span className="badge">No backdrop</span>}
+      {!item.hasMetadata && <span className="badge">No details</span>}
+      {item.edited && <span className="badge">Edited</span>}
+    </span>
+  )
+}
+
+function ManageActions({
+  item,
+  busy,
+  compact,
+  onMatch,
+  onArt,
+  onEdit,
+  onRefresh,
+  onClear,
+}: ManageItemActions & { item: ManageItem; compact?: boolean }) {
+  // Every row repeats the same six controls, so each accessible name carries the title it acts on.
+  // The visible label stays short enough for a card; a screen reader still hears which row it is.
+  const named = (action: string) => (item.name ? `${action} ${item.name}` : action)
+  const change = item.match ? "Change match" : "Identify"
+  return (
+    <span className={`manage-actions ${compact ? "compact" : ""}`}>
+      <button className="btn" type="button" onClick={onMatch} aria-label={named(change)}>
+        {compact && item.match ? "Change" : change}
+      </button>
+      <button className="btn" type="button" onClick={onArt} aria-label={named("Artwork for")}>
+        Artwork
+      </button>
+      <button className="btn" type="button" onClick={onEdit} aria-label={named("Edit")}>
+        Edit
+      </button>
+      <button className="btn" type="button" onClick={onRefresh} disabled={busy || !item.match} aria-label={named("Refresh")}>
+        {busy ? "Working…" : "Refresh"}
+      </button>
+      {item.match && (
+        <button className="btn" type="button" onClick={onClear} disabled={busy} aria-label={named("Clear match for")}>
+          {compact ? "Clear" : "Clear match"}
+        </button>
+      )}
+      <Link className="btn" to={`/item/${item.id}`} aria-label={named("Open")}>
+        Open
+      </Link>
+    </span>
   )
 }
 
@@ -490,6 +597,20 @@ function ArtworkDialog({
   const [data, setData] = useState<ManageArtwork | null>(null)
   const [busy, setBusy] = useState("")
   const [error, setError] = useState("")
+  const tabRef = useRef<HTMLButtonElement | null>(null)
+  // The picker takes the remote as it opens and gives it back as it closes. Opened by a remote, it
+  // owns the keys from the first press: the tab row takes the focus, so Down walks into the wall
+  // instead of the press landing on the Manage page behind the scrim (which is what left the wall
+  // unreachable from a television). Closing puts the remote back on the button that opened the
+  // picker - captured before the tab is focused, or the dialog would be handing focus back to a tab
+  // it is about to unmount - so the row the viewer came from carries on where they left it.
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    tabRef.current?.focus({ preventScroll: true })
+    return () => {
+      if (opener && opener.isConnected) opener.focus({ preventScroll: true })
+    }
+  }, [])
 
   useEffect(() => {
     let cancel = false
@@ -551,7 +672,7 @@ function ArtworkDialog({
           </button>
         </div>
         <div className="art-tabs" role="tablist">
-          <button type="button" role="tab" aria-selected={tab === "poster"} className={tab === "poster" ? "on" : ""} onClick={() => setTab("poster")}>
+          <button ref={tabRef} type="button" role="tab" aria-selected={tab === "poster"} className={tab === "poster" ? "on" : ""} onClick={() => setTab("poster")}>
             Posters
           </button>
           <button type="button" role="tab" aria-selected={tab === "backdrop"} className={tab === "backdrop" ? "on" : ""} onClick={() => setTab("backdrop")}>
@@ -563,7 +684,10 @@ function ArtworkDialog({
         {data && !data.match && <p className="hint">This title is not matched to the provider, so it has no artwork to choose from. Identify it first.</p>}
         {data?.match && images.length === 0 && <p className="hint">The provider lists no {tab === "poster" ? "posters" : "backdrops"} for this title.</p>}
         {data?.match && images.length > 0 && (
-          <div className={`art-grid ${tab}`}>
+          // Keyed on the tab: a new wall starts at its own top rather than at the offset the other
+          // tab was left scrolled to, where the viewer would be looking at pictures they have not
+          // walked to yet.
+          <div key={tab} className={`art-grid ${tab}`}>
             {images.map((image) => (
               <button
                 key={image.path}

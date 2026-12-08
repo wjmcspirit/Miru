@@ -243,8 +243,8 @@ export function recentlyAddedCollections(collections: Item[], limit = 12) {
  * favorite still features it.
  *
  * Only the favorites a hero may feature are sampled (`canFeatureFavorite`), so the shelf a
- * category narrows is the shelf its hero turns through - a category holding nothing a hero can
- * feature is drawn without a hero rather than with a slide that leads nowhere.
+ * category narrows is the shelf its hero turns through - a category holding nothing is drawn
+ * without a hero rather than with a slide that leads nowhere.
  */
 export function favoriteHeroDeck(favorites: Item[], limit = HERO_DECK_LIMIT, avoid = "") {
   const shuffled = shuffle(oneOfEach(favorites.filter(canFeatureFavorite)))
@@ -260,14 +260,13 @@ export function favoriteHeroDeck(favorites: Item[], limit = HERO_DECK_LIMIT, avo
 /**
  * Whether a hero may feature this favorite.
  *
- * A hero names one title, shows its artwork and offers to play or open it, so a favorite the app
- * has no such page for is left out: a person is not a title - it is a credit on the titles that
- * hold it, and its page is a filmography rather than something to play - so a hero offering to
- * play one would be offering something that leads nowhere. Everything else the server can send as
- * a favorite is a title with a page of its own.
+ * A hero names one thing, shows its artwork and offers to open it, so a favorite the app has no page
+ * for is left out - one the server gave no id has nothing to open. Everything else it can send as a
+ * favorite is featured, a person included: a person's hero does not offer to play them, it opens
+ * their own page, which is the same answer `HeroCopy` gives for a collection.
  */
 export function canFeatureFavorite(item: Item) {
-  return Boolean(item.Id) && item.Type !== "Person"
+  return Boolean(item.Id)
 }
 
 /**
@@ -275,8 +274,9 @@ export function canFeatureFavorite(item: Item) {
  *
  * The hero plays what it is featuring, and for a film, an episode, a video or a series that is
  * exactly right - it answers for itself, resume included, and is given `null` here. A collection,
- * an album, a playlist and a folder are not played but opened, and the action says what it opens.
- * The page hands this back to the hero as its `playHref` and `playLabel`.
+ * an album, a playlist and a folder are not played but opened, and the action says what it opens;
+ * so is a person, whose page is their filmography. The page hands this back to the hero as its
+ * `playHref` and `playLabel`.
  */
 export function favoriteHeroAction(item: Item): { href: string; label: string } | null {
   if (canPlayDirectly(item) || item.Type === "Series") return null
@@ -375,6 +375,34 @@ export function shuffle<T>(list: T[]) {
 }
 
 /**
+ * The same pass, from a seed the caller keeps: the same seed is the same order, every time.
+ *
+ * A hero that reshuffles on every mount shows a different title's backdrop and wordmark to a
+ * viewer who only reloaded the page, which is megabytes of artwork the browser has just finished
+ * downloading. Seeded from a value the session keeps, the page that comes back is the page that
+ * left.
+ */
+export function shuffleWith<T>(list: T[], seed: number) {
+  const next = [...list]
+  // mulberry32: a few lines, no dependency, and the same sequence wherever it runs.
+  let state = seed >>> 0
+  const roll = () => {
+    state = (state + 0x6d2b79f5) >>> 0
+    let t = state
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+  for (let index = next.length - 1; index > 0; index -= 1) {
+    const swap = Math.floor(roll() * (index + 1))
+    const item = next[index]
+    next[index] = next[swap]
+    next[swap] = item
+  }
+  return next
+}
+
+/**
  * The movies a film library's hero turns through.
  *
  * A random sample of the library, so a visit does not always open on the same film, with the ones
@@ -382,7 +410,7 @@ export function shuffle<T>(list: T[]) {
  * still fills its deck from the rest, borrowing the poster fallback the stage already knows. One of
  * each film, capped at the same ten every other hero turns through.
  */
-export function movieHeroDeck(candidates: Item[], limit = HERO_DECK_LIMIT) {
+export function movieHeroDeck(candidates: Item[], limit = HERO_DECK_LIMIT, seed?: number) {
   const seen = new Set<string>()
   const framed: Item[] = []
   const rest: Item[] = []
@@ -392,5 +420,7 @@ export function movieHeroDeck(candidates: Item[], limit = HERO_DECK_LIMIT) {
     if (ownBackdropSrc(entry)) framed.push(entry)
     else rest.push(entry)
   }
-  return deckFrom([...shuffle(framed), ...shuffle(rest)], limit)
+  if (seed === undefined) return deckFrom([...shuffle(framed), ...shuffle(rest)], limit)
+  // One seeded order for both halves, a step apart so the two are not correlated.
+  return deckFrom([...shuffleWith(framed, seed), ...shuffleWith(rest, seed + 1)], limit)
 }

@@ -34,7 +34,10 @@ export default defineConfig({
     strictPort: true,
     open: true,
     watch: {
-      ignored: ["**/*.apk"],
+      // The single-file server build lands in installer/dist, and Windows holds that executable
+      // open while it is written: watching it made the dev server die with EBUSY the moment an
+      // installer was built.
+      ignored: ["**/*.apk", "**/installer/dist/**"],
     },
   },
   preview: {

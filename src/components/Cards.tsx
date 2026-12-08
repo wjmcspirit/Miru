@@ -1,64 +1,11 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react"
+import { memo, useEffect, useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { criticLabel, episodeCode, isInProgress, progressPct, remainingLabel } from "../lib/format"
-import { artWidth, artworkDecoded, primarySrc, seriesPosterSrc, thumbSrc } from "../lib/images"
+import { artWidth, logoSrc, primarySrc, seriesLogoSrc, seriesPosterSrc, thumbSrc } from "../lib/images"
 import type { HomeCardSize, Item } from "../lib/types"
 import { CheckIcon } from "./Icons"
 import { MetaText } from "./Meta"
 import { usePrefs } from "../session"
-import { useStageActions } from "./Stage"
-
-/**
- * How long a card on the first screen waits for its artwork before it draws it as it arrives.
- *
- * The wait is a start rather than a lock: a decode that never lands - a picture the browser has not
- * been asked for yet, a window that is not painting at all - must not leave a shelf of cards hidden.
- * The artwork is drawn when the wait runs out, exactly as it was before the hold existed.
- */
-const ART_SETTLE_MS = 600
-
-/**
- * Hold a card's artwork back until it has decoded, when that card is already on the screen.
- *
- * A grid or a season row mounts its cards in one commit, and the artwork on the first screen starts
- * decoding in that same frame: an image rastered while its JPEG is still decoding is painted as an
- * empty box and only repainted when the decode lands, which on a shelf of posters reads as artwork
- * that never arrives. The cards that are on the screen when they mount wait for their own decode
- * (`artworkDecoded`) and then draw the picture in one go - the box is already the size the artwork
- * will be, so nothing moves when it does. Nothing is revealed by a frame that has to come back for
- * the picture afterwards.
- *
- * Cards below the fold are left alone: they are not on the screen yet, and their own `loading` rule
- * decides when they are asked for at all - holding them would only take the pictures a scrolled row
- * needs out of the browser's hands.
- */
-function useFirstScreenArt(url: string | null, art: RefObject<HTMLImageElement | null>) {
-  const [waiting, setWaiting] = useState(false)
-  useLayoutEffect(() => {
-    const image = art.current
-    const box = image && url ? image.getBoundingClientRect() : null
-    const onScreen = Boolean(box && box.bottom > 0 && box.top < window.innerHeight && box.right > 0 && box.left < window.innerWidth)
-    if (!image || !onScreen) {
-      setWaiting(false)
-      return
-    }
-    let live = true
-    const settle = () => {
-      if (!live) return
-      live = false
-      window.clearTimeout(timer)
-      setWaiting(false)
-    }
-    const timer = window.setTimeout(settle, ART_SETTLE_MS)
-    setWaiting(true)
-    void artworkDecoded(image).then(settle, settle)
-    return () => {
-      live = false
-      window.clearTimeout(timer)
-    }
-  }, [art, url])
-  return waiting
-}
 
 export function MediaImage({
   src,
@@ -80,9 +27,6 @@ export function MediaImage({
   const [step, setStep] = useState(0)
   const chain = [src, fallback].filter((url, index, list): url is string => Boolean(url) && list.indexOf(url) === index)
   const chosen = chain[step] || null
-  const art = useRef<HTMLImageElement | null>(null)
-  // Artwork on the first screen is decoded before the card draws it: see `useFirstScreenArt`.
-  const waiting = useFirstScreenArt(chosen, art)
   useEffect(() => setStep(0), [src, fallback])
   if (!chosen) {
     if (placeholder) {
@@ -99,22 +43,15 @@ export function MediaImage({
       </div>
     )
   }
-  // Every piece of artwork the app draws goes through here, and a poster is a few hundred kilobytes
-  // of JPEG: decoded on the main thread, that is a frame the remote waits behind while the viewer
-  // walks a row. `async` lets the browser decode it off that thread and paint the card as soon as it
-  // is ready - the same thing the preloader asks for when it warms a backdrop (`lib/images.ts`),
-  // asked for on the images the viewer actually sees. A card that is already on the screen settles
-  // that decode before it draws at all (`useFirstScreenArt`), so its picture is never a box that has
-  // to be painted a second time once the decode lands.
+  // Decode off the UI thread and let the browser request offscreen library posters only as needed.
   return (
     <img
       key={chosen}
-      ref={art}
       src={chosen}
       alt={alt}
-      className={[className, waiting ? "art-waiting" : null].filter(Boolean).join(" ") || undefined}
+      className={className}
       draggable={false}
-      loading={loading}
+      loading={loading ?? "lazy"}
       decoding="async"
       onError={() => setStep((value) => value + 1)}
     />
@@ -128,10 +65,11 @@ export const PosterCard = memo(function PosterCard({
   remaining = false,
   note = "",
   size = "medium",
-  art = true,
   seriesArt = false,
   heading,
   detail,
+  showLogo = false,
+  seriesLogo = false,
 }: {
   item: Item
   layout: "poster" | "wide"
@@ -139,40 +77,14 @@ export const PosterCard = memo(function PosterCard({
   remaining?: boolean
   note?: string
   size?: HomeCardSize
-  art?: boolean
   seriesArt?: boolean
   heading?: string
   detail?: string
+  showLogo?: boolean
+  /** Draw the logo of the series an episode belongs to, for a card that names the series. */
+  seriesLogo?: boolean
 }) {
   const { prefs } = usePrefs()
-  const { hover } = useStageActions()
-  const release = useRef(0)
-  const cancelHover = useRef<(() => void) | null>(null)
-  useEffect(
-    () => () => {
-      window.clearTimeout(release.current)
-      cancelHover.current?.()
-    },
-    [],
-  )
-
-  function point(item: Item | null) {
-    cancelHover.current = hover(item)
-  }
-
-  function stayingOnCard(target: EventTarget | null) {
-    return target instanceof Element && Boolean(target.closest("[data-stage]"))
-  }
-
-  function releaseArt(target: EventTarget | null) {
-    if (stayingOnCard(target)) return
-    window.clearTimeout(release.current)
-    release.current = window.setTimeout(() => {
-      const active = document.activeElement
-      if (active instanceof Element && active.closest("[data-stage]")) return
-      point(null)
-    }, 0)
-  }
   // Series artwork is a poster-only treatment. A row's selected shape still controls its frame:
   // landscape episode rows use the episode still, while poster rows can use the series poster.
   const useSeriesArt = seriesArt && layout === "poster"
@@ -187,6 +99,27 @@ export const PosterCard = memo(function PosterCard({
   const showProgress = isInProgress(item)
   const title = heading ?? item.Name ?? "Untitled"
   const showTitle = heading !== undefined || layout === "wide" || prefs.showTitles
+  // A wordmark is a title's name in its own type. It replaces the name on the card only where the
+  // card is asked to draw one, and only while the title setting still draws captions at all; a
+  // missing or unreadable wordmark leaves the card exactly as it was, with the name in type.
+  const logoSizes = { maxWidth: artWidth(frame, size), maxHeight: 120 }
+  const logo = showLogo && showTitle && prefs.preferLogos ? (seriesLogo ? seriesLogoSrc(item, logoSizes) : logoSrc(item, logoSizes)) : null
+  const [failedLogo, setFailedLogo] = useState("")
+  const drawLogo = logo !== null && failedLogo !== logo
+  const name = drawLogo ? (
+    <img
+      className="card-logo"
+      key={logo}
+      src={logo}
+      alt={title}
+      draggable={false}
+      loading="lazy"
+      decoding="async"
+      onError={() => setFailedLogo(logo)}
+    />
+  ) : (
+    <span className="card-title">{title}</span>
+  )
   const subtitle = detail !== undefined ? detail : [
     note,
     note
@@ -209,31 +142,9 @@ export const PosterCard = memo(function PosterCard({
       className={`card ${frame}${heading !== undefined ? " labeled" : ""}`}
       data-stage=""
       to={href}
-      onMouseEnter={art ? () => point(item) : undefined}
-      onMouseLeave={
-        art
-          ? (event) => {
-              if (event.currentTarget === document.activeElement) return
-              if (stayingOnCard(event.relatedTarget)) return
-              point(null)
-            }
-          : undefined
-      }
-      onFocus={
-        art
-          ? () => {
-              window.clearTimeout(release.current)
-              point(item)
-            }
-          : undefined
-      }
-      onBlur={art ? (event) => releaseArt(event.relatedTarget) : undefined}
     >
       <span className="card-art">
-        {/* Artwork is fetched as the card is drawn, not deferred: a card's strip is a clipped
-            scroller, and a lazy image inside one is left unpainted until that strip is scrolled. A
-            row is already a handful of titles at a bounded width (see `ART_WIDTH`), which is what
-            keeps a page from asking for a library's worth of pictures. */}
+        {/* Offscreen cards stay lazy so a large library does not flood the TV with image requests. */}
         <MediaImage src={image} alt="" label={showTitle ? undefined : title} />
         {item.UserData?.Played && (
           <span className="played-mark">
@@ -249,7 +160,7 @@ export const PosterCard = memo(function PosterCard({
       </span>
       {showTitle && (
         <span className="card-copy">
-          <span className="card-title">{title}</span>
+          {showLogo ? <span className="card-name">{name}</span> : name}
           {subtitle && (
             <span className="card-sub">
               <MetaText text={subtitle} />

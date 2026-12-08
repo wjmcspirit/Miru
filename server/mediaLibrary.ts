@@ -2,6 +2,7 @@ import { createHash } from "node:crypto"
 import { promises as fs } from "node:fs"
 import path from "node:path"
 import { execFile } from "node:child_process"
+import type { ChapterMark } from "./segments"
 
 /**
  * Miru's own library: folders of films and shows on this machine, read into the shapes the
@@ -126,6 +127,8 @@ export interface LibraryEntry {
   streams: MediaStreamInfo[]
   durationTicks: number
   size: number
+  /** The file's own chapter markers, when it has any, for intro and credits segments. */
+  chapters?: ChapterMark[]
 }
 
 /** A video the scan found but did not put in the library, and why. */
@@ -306,6 +309,7 @@ interface ProbeStream {
 interface ProbeJson {
   format?: { duration?: string; size?: string; bit_rate?: string }
   streams?: ProbeStream[]
+  chapters?: { start_time?: string; end_time?: string; tags?: { title?: string } }[]
 }
 
 interface ProbeData {
@@ -313,6 +317,8 @@ interface ProbeData {
   bitrate: number
   size: number
   streams: MediaStreamInfo[]
+  /** The file's own chapter markers, for the segment answer the server gives the app. */
+  chapters: ChapterMark[]
 }
 
 interface ProbeCache {
@@ -320,7 +326,7 @@ interface ProbeCache {
 }
 
 /** Bumped when what is cached becomes wrong, so an old cache is not trusted after an upgrade. */
-const CACHE_VERSION = "2"
+const CACHE_VERSION = "3"
 
 const textSubtitleOrdinals = new Map<string, Map<number, number>>()
 
@@ -395,6 +401,11 @@ function mediaStreamsFrom(probe: ProbeJson): ProbeData {
     bitrate: Number(format.bit_rate) || 0,
     size: Number(format.size) || 0,
     streams,
+    chapters: (probe.chapters || []).map((chapter) => ({
+      startTicks: Math.round((Number(chapter.start_time) || 0) * TICKS),
+      endTicks: Math.round((Number(chapter.end_time) || 0) * TICKS),
+      title: chapter.tags?.title || "",
+    })),
   }
 }
 
@@ -402,7 +413,7 @@ function probeFile(ffprobe: string, file: string): Promise<ProbeData | null> {
   return new Promise((resolve) => {
     execFile(
       ffprobe,
-      ["-v", "error", "-print_format", "json", "-show_format", "-show_streams", file],
+      ["-v", "error", "-print_format", "json", "-show_format", "-show_streams", "-show_chapters", file],
       { encoding: "utf8", maxBuffer: 16 * 1024 * 1024, windowsHide: true, timeout: 30_000 },
       (error, stdout) => {
         if (error || !stdout) {
@@ -682,6 +693,7 @@ export async function scanLibrary(options: ScanOptions): Promise<MediaLibrary> {
       streams: data.streams,
       durationTicks: data.durationTicks,
       size: stat.size,
+      chapters: data.chapters,
     })
     movies += 1
     report()
@@ -767,6 +779,7 @@ export async function scanLibrary(options: ScanOptions): Promise<MediaLibrary> {
         streams: data.streams,
         durationTicks: data.durationTicks,
         size: stat.size,
+        chapters: data.chapters,
       })
       episodes += 1
       report()

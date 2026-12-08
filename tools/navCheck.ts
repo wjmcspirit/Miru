@@ -26,6 +26,7 @@ import {
   ownBack,
   placeFocus as placeFocusOn,
   resetFocusState,
+  restoreRemoteFocus,
   restoreSeat,
   takeBack,
   trackSeats,
@@ -1422,6 +1423,169 @@ function testLibraryToolbarShapes() {
   check("a collection's board is entered at its own first card as well", active === library.cards[0], label(active))
 }
 
+/**
+ * The Metadata toolbar, its filter bank and the controls that follow them. The real toolbar has
+ * the View toggle at the right, above a filter bank that wraps onto a second line; the grid or the
+ * list rows sit under both. This geometry is what made a geometric Down from the toggle land on
+ * Clear match, so the fixture has to keep it.
+ */
+function metadataChrome(main: El) {
+  const toolbar = new El("div", "manage-toolbar")
+  toolbar.place(20, 40, 1840, 48)
+  const viewGrid = new El("button", "manage-view-btn on")
+  viewGrid.text = "Grid"
+  viewGrid.place(20, 1690, 90, 36)
+  const viewList = new El("button", "manage-view-btn")
+  viewList.text = "List"
+  viewList.place(20, 1780, 90, 36)
+  toolbar.add(viewGrid, viewList)
+
+  const filters = new El("div", "manage-filters")
+  filters.place(250, 40, 1840, 86)
+  const all = new El("button", "manage-filter on")
+  all.text = "All titles 1,338"
+  all.place(250, 40, 180, 34)
+  const automatic = new El("button", "manage-filter")
+  automatic.text = "Automatic"
+  automatic.place(294, 40, 150, 34)
+  filters.add(all, automatic)
+
+  main.add(toolbar, filters)
+  return { toolbar, viewGrid, viewList, filters, all, automatic }
+}
+
+/**
+ * The Metadata screen's grid: Down from the View toggle reaches the filter bank and then the
+ * first card, cards walk sideways, and Down from a card reaches the six actions under it.
+ */
+function testManageGrid() {
+  clearSeats()
+  resetFocusState()
+  const page = shell()
+  noteRoute("/manage")
+  const chrome = metadataChrome(page.main)
+
+  const board = new El("ul", "manage-grid")
+  board.place(390, 0, 1760, 520)
+  const cards = Array.from({ length: 3 }, (_, index) => {
+    const left = 40 + index * 575
+    const card = new El("li", "manage-card")
+    card.place(400, left, 550, 470)
+    const link = new El("a", "manage-card-link").attr("href", `/item/M${index + 1}`)
+    link.text = `Title ${index + 1}`
+    link.place(410, left + 10, 530, 320)
+    const actions = new El("span", "manage-actions compact")
+    actions.place(740, left + 10, 530, 120)
+    const buttons = ["Change", "Artwork", "Edit", "Refresh", "Clear", "Open"].map((text, step) => {
+      const button = new El(step === 5 ? "a" : "button", "btn")
+      button.text = text
+      if (step === 5) button.attr("href", `/item/M${index + 1}`)
+      button.place(740 + Math.floor(step / 2) * 36, left + 10 + (step % 2) * 260, 250, 30)
+      actions.add(button)
+      return button
+    })
+    card.add(link, actions)
+    board.add(card)
+    return { card, link, actions, buttons }
+  })
+  page.main.add(board)
+
+  placeFocus(chrome.viewGrid)
+  moveFocus("ArrowDown")
+  check("Down from the Metadata View toggle enters the filter bank", active === chrome.all, label(active))
+  moveFocus("ArrowDown")
+  check("and Down walks the filter bank's second line", active === chrome.automatic, label(active))
+  moveFocus("ArrowDown")
+  check("and Down from the filters enters the first card", active === cards[0].link, label(active))
+
+  moveFocus("ArrowRight")
+  check("Right walks the Metadata cards", active === cards[1].link, label(active))
+  moveFocus("ArrowLeft")
+  check("and Left walks them back", active === cards[0].link, label(active))
+
+  moveFocus("ArrowDown")
+  check("Down from a card enters its own actions", active !== null && cards[0].buttons.includes(active), label(active))
+
+  placeFocus(cards[0].buttons[0])
+  moveFocus("ArrowDown")
+  check("Down walks to the action in the same column", active === cards[0].buttons[2], label(active))
+  moveFocus("ArrowUp")
+  check("Up returns to the action above it", active === cards[0].buttons[0], label(active))
+
+  moveFocus("ArrowRight")
+  check("Right walks the card's actions", active === cards[0].buttons[1], label(active))
+  moveFocus("ArrowDown")
+  check("and Down keeps that column", active === cards[0].buttons[3], label(active))
+  moveFocus("ArrowUp")
+  check("and Up returns to the action above", active === cards[0].buttons[1], label(active))
+  moveFocus("ArrowUp")
+  check("and Up again returns to the card", active === cards[0].link, label(active))
+}
+
+/**
+ * The Metadata screen's list. The action cluster is at the right of each row on one line.
+ * Entering the list must land on the row's first action, and every action must still be reachable
+ * by Down before the next title.
+ */
+function testManageList() {
+  clearSeats()
+  resetFocusState()
+  const page = shell()
+  noteRoute("/manage")
+  const chrome = metadataChrome(page.main)
+
+  const rows = new El("ul", "manage-rows")
+  rows.place(390, 0, 1760, 620)
+  const labels = ["Change match", "Artwork", "Edit", "Refresh", "Clear match", "Open"]
+  const cards = Array.from({ length: 2 }, (_, index) => {
+    const top = 400 + index * 200
+    const row = new El("li", "manage-row")
+    row.place(top, 40, 1800, 170)
+    const title = new El("span", "card-title")
+    title.text = `Title ${index + 1}`
+    row.add(title)
+    const actions = new El("span", "manage-actions")
+    actions.place(top + 20, 1050, 700, 110)
+    const buttons = labels.map((label, step) => {
+      const button = new El("button", "btn")
+      button.text = label
+      button.place(top + 20, 1050 + step * 110, 100, 32)
+      actions.add(button)
+      return button
+    })
+    row.add(actions)
+    rows.add(row)
+    return { row, title, actions, buttons }
+  })
+  page.main.add(rows)
+
+  placeFocus(chrome.viewList)
+  moveFocus("ArrowDown")
+  check("the list's View toggle enters the filter bank too", active === chrome.all, label(active))
+  moveFocus("ArrowDown")
+  moveFocus("ArrowDown")
+  check("and Down from the filters lands on the first row's first action", active === cards[0].buttons[0], label(active))
+  check("not on Clear match, which changes the library without a confirmation", active !== cards[0].buttons[4], label(active))
+
+  const walked: string[] = []
+  for (let step = 1; step < 6; step += 1) {
+    moveFocus("ArrowDown")
+    walked.push((active?.textContent || "nothing").trim())
+  }
+  check(
+    "the list's Down reaches all six actions in order",
+    walked.join(" | ") === labels.slice(1).join(" | "),
+    walked.join(" | "),
+  )
+  moveFocus("ArrowDown")
+  check("and then enters the next title", active === cards[1].buttons[0], label(active))
+
+  placeFocus(cards[0].buttons[0])
+  moveFocus("ArrowUp")
+  check("Up from the first row returns to the filter bank", active !== null && chrome.filters.contains(active as El), label(active))
+}
+
+
 
 /**
  * The Favorites page as the app draws it: the hero at the top with its Play, Details, Favorite and
@@ -2273,9 +2437,15 @@ function testSettingsNavigation() {
     /\.settings-section button:not\(\[disabled\]\), \.settings-section input:not\(\[disabled\]\)/.test(settings),
     "Settings.tsx",
   )
+  // The About button only: a disabled control elsewhere in Settings is not this check's business.
+  const updateAt = settings.indexOf("aria-disabled={updateBusy}")
+  const updateButton = settings.slice(Math.max(0, updateAt - 200), updateAt + 600)
   check(
     "a busy update button stays in the focus order",
-    /aria-disabled=\{Boolean\(updating\)\}/.test(settings) && !/^\s+disabled=\{Boolean\(updating\)\}/m.test(settings),
+    /const updateBusy = Boolean\(updating\) \|\| checking/.test(settings) &&
+      updateButton.includes("aria-disabled={updateBusy}") &&
+      !/\sdisabled=\{/.test(updateButton) &&
+      /if \(updatePress\.current \|\| updateBusy\) return/.test(settings),
     "Settings.tsx",
   )
   check("and the busy state is drawn", /\.settings \.btn\[aria-disabled="true"\]/.test(css), "styles.css")
@@ -2586,6 +2756,30 @@ function testSettingsBack() {
   })
   check("a Settings section claims Back before the app", takeBack() === true && returned)
   release()
+
+  // A Favorites category is a screen with an address of its own: `/favorites/movies` is Movies and
+  // `/favorites` is the whole shelf, so Back from a category is the history step back to the shelf
+  // - the browser's Back button, a remote's Back key and Android's all end a screen the same way.
+  // It used to be a piece of state that claimed the Back key: that returned the remote to the shelf
+  // but left the address on `/favorites`, so a browser's Back button left Favorites entirely for
+  // whatever page came before it, and a title opened from a category came back to All.
+  const favoritesSource = readFileSync("src/pages/Favorites.tsx", "utf8")
+  const appSource = readFileSync("src/App.tsx", "utf8")
+  check(
+    "a favorites category is a route of its own, so Back returns to the shelf it narrows",
+    /useParams\(\)/.test(favoritesSource) &&
+      /navigate\(`\/favorites\/\$\{next\}`/.test(favoritesSource) &&
+      /navigate\("\/favorites", \{ replace: true \}\)/.test(favoritesSource) &&
+      /path="\/favorites\/:category\?"/.test(appSource),
+    "Favorites.tsx, App.tsx",
+  )
+  check(
+    "and a category opens and closes like a screen: at the column's top, before the paint, with the ring on the category showing",
+    /useLayoutEffect\(\(\) => \{[\s\S]{0,220}?openAtTop\(\)[\s\S]{0,400}?placeFocus\(button\)[\s\S]{0,60}?\}, \[category\]\)/.test(
+      favoritesSource,
+    ),
+    "Favorites.tsx",
+  )
 
   const back = shell()
   const again = settingsCards(back.main)
@@ -3310,13 +3504,23 @@ function testFocusDeclarations() {
     "Player.tsx",
   )
   check(
-    "and it is never faded out from under the focus the viewer is holding",
-    /chromeRef\.current[\s\S]{0,200}?contains\(document\.activeElement\)/.test(player),
+    "and the player takes the focus back and clears the bar's rings before the chrome fades",
+    /chromeRef\.current\?\.contains\(document\.activeElement\)[\s\S]{0,120}?rootRef\.current\?\.focus\(\)[\s\S]{0,160}?querySelectorAll\("\.dpad-focus"\)[\s\S]{0,120}?classList\.remove\("dpad-focus"\)[\s\S]{0,160}?setChrome\(false\)/.test(
+      player,
+    ),
+    "Player.tsx",
+  )
+  check(
+    "and a control behind a bar that is fading back in waits for the commit that can focus it",
+    /if \(node\.closest\("\[inert\]"\)\)[\s\S]{0,120}?pendingFocus\.current = node/.test(player) &&
+      /const node = pendingFocus\.current[\s\S]{0,160}?node\.closest\("\[inert\]"\)[\s\S]{0,120}?applyFocus\(node\)/.test(
+        player,
+      ),
     "Player.tsx",
   )
   // The stylesheet takes the browser's own outline away with a global `:focus` rule, so every
-  // control the remote can land on has to draw a ring of its own. These three did not.
-  for (const control of [".text-link", ".more-link", ".center-play"]) {
+  // control the remote can land on has to draw a ring of its own. These did not.
+  for (const control of [".text-link", ".more-link", ".center-play", ".manage-view-btn", ".manage-filter", ".manage-stat"]) {
     check(
       `${control} draws a focus ring`,
       css.includes(`${control}:focus`) && css.includes(`${control}.dpad-focus`),
@@ -3545,6 +3749,7 @@ function testScreenOpensAtTop() {
   const shellSource = readFileSync("src/components/Shell.tsx", "utf8")
   const nav = readFileSync("src/components/RemoteNav.tsx", "utf8")
   const remoteSource = readFileSync("src/lib/remote.ts", "utf8")
+  const artSource = readFileSync("src/lib/images.ts", "utf8")
   const itemSource = readFileSync("src/pages/Item.tsx", "utf8")
   check(
     "the page column is the app's own, and the navigation is what finds it",
@@ -3574,6 +3779,21 @@ function testScreenOpensAtTop() {
     !shellSource.includes("openAtTop(") && !/setTimeout\([^)]*openAtTop/.test(nav),
     "Shell.tsx",
   )
+  // The picture under the ring is asked for on the press that landed there, not when the browser's
+  // lazy margin notices the card, and the two beside it once the ring stops - so a step along a row
+  // lands on a picture already on its way rather than on a placeholder filling in. The ask is the
+  // card's own kind of request (`preloadPicture`, no CORS), or the browser treats it as a second
+  // picture and the card still waits for its own.
+  check(
+    "and the picture under the ring is asked for on the press, with the ones beside it as it rests",
+    /export function warmAround/.test(artSource) &&
+      /preloadPicture\(pictureOf\(card\)\)/.test(artSource) &&
+      /WARM_BESIDE_MS/.test(artSource) &&
+      /export function preloadPicture[\s\S]{0,600}?const image = new Image\(\)[\s\S]{0,80}?image\.decoding = "async"[\s\S]{0,80}?image\.src = url/.test(artSource) &&
+      /document\.addEventListener\("focusin", onFocus, true\)/.test(nav) &&
+      /warmAround\(target\)/.test(nav),
+    "images.ts and RemoteNav.tsx",
+  )
   check(
     "a page still reading its own row says so, so the landing waits for it",
     itemSource.includes('{!seasons && <Loading label="Loading seasons" />}'),
@@ -3593,6 +3813,33 @@ function testScreenOpensAtTop() {
   check(
     "and the landing is what the navigation uses",
     /const content = landingControl\(items\)[\s\S]{0,160}?landOn\(content\)/.test(nav),
+    "RemoteNav.tsx",
+  )
+  // A landing that runs twice - React mounts a screen twice in development, and a route can run
+  // the same pass again - found the rail the first run had parked the remote on and read it as a
+  // placement the page had made itself: it gave up, and a library opened cold was left on the
+  // navigation with its cards or its guide drawn underneath. The hold outlives the run, which is
+  // what the guard beside it recognises, and the landing's own content or a press forgets it.
+  check(
+    "a landing that runs again takes the page from the control it parked on",
+    nav.includes("let held: HTMLElement | null = null") &&
+      nav.indexOf("let held: HTMLElement | null = null") < nav.indexOf("export function RemoteNav") &&
+      /current !== document\.body && current !== held/.test(nav) &&
+      /held = null\s*landOn\(content\)/.test(nav) &&
+      /const takenOver = \(\) => \{\s*held = null/.test(nav),
+    "RemoteNav.tsx",
+  )
+  check(
+    "and a hold whose control is gone is taken up again rather than left empty",
+    /if \(held && held !== current\) held = null/.test(nav),
+    "RemoteNav.tsx",
+  )
+  // A slow page is not given up on either: while a screen says it is still drawing, the count of
+  // looks starts again, so a library read that outlasts the count is still landed on when it comes.
+  check(
+    "and a page that is slow to draw is still landed on, however long its read runs",
+    /import \{[^}]*pageIsDrawing[^}]*\} from "\.\.\/lib\/remote"/.test(nav) &&
+      /if \(pageIsDrawing\(\)\) attempts = 0/.test(nav),
     "RemoteNav.tsx",
   )
   check(
@@ -3945,6 +4192,64 @@ function testDescriptionOverlayClose() {
   )
 }
 
+/**
+ * The television's screensaver hands the picture back with the page's focus gone: Android's
+ * WebView drops the focused element across a focus loss (Chromium bug 41379383), and every D-pad
+ * press then has nowhere to move from - the app looks frozen until it is restarted. Coming back
+ * lands the remote on the page's own control, and leaves a screen that already holds one, or that
+ * answers its own keys, alone.
+ */
+function testScreensaverFocusRestore() {
+  clearSeats()
+  resetFocusState()
+  const { main } = shell()
+  const layout = new El("button", "settings-value")
+  layout.text = "Home & layout"
+  layout.place(120, 200, 600, 80)
+  const about = new El("button", "settings-value")
+  about.text = "About"
+  about.place(120, 300, 600, 80)
+  main.add(layout, about)
+  noteRoute("/settings")
+
+  active = null
+  check("the screensaver leaves the page with nothing focused", doc.activeElement === bodyNode, label(active))
+  check(
+    "coming back puts the remote on the page's own control",
+    restoreRemoteFocus() && active === layout,
+    label(active),
+  )
+
+  resetFocusState()
+  placeFocus(about)
+  check(
+    "a page that still holds a control keeps it",
+    restoreRemoteFocus() && active === about,
+    label(active),
+  )
+
+  resetFocusState()
+  active = null
+  const playing = shell()
+  const player = new El("div", "player")
+  player.place(0, 0, 1920, 1080)
+  playing.main.add(player)
+  check(
+    "the player answers its own keys and is left alone",
+    restoreRemoteFocus() && active === null,
+    label(active),
+  )
+
+  resetFocusState()
+  shell()
+  noteRoute("/settings")
+  check(
+    "a page with nothing to land on is looked at again rather than given up on",
+    restoreRemoteFocus() === false && active === null,
+    label(active),
+  )
+}
+
 installDom()
 trackSeats()
 testLandingPolicy()
@@ -3962,9 +4267,12 @@ testSeasonWalk()
 testSeasonPageWalk()
 testSynopsisControl()
 testDescriptionOverlayClose()
+testScreensaverFocusRestore()
 testRailEntry()
 testLibraryToolbar()
 testLibraryToolbarShapes()
+testManageGrid()
+testManageList()
 testFavoritesWalk()
 testPlayerPopup()
 testSettingsNavigation()
@@ -3986,7 +4294,89 @@ testClearingAndOverlays()
 testFadedPanel()
 testFocusDeclarations()
 testScreenOpensAtTop()
+/**
+ * The artwork picker: a dialog the remote has to be able to use on its own.
+ *
+ * The wall of posters is taller than the box it is drawn in, so a press that moves down it has to
+ * scroll the wall - not the Manage page behind the scrim, which would leave the viewer picking
+ * from pictures they cannot see and closing the dialog somewhere else on the page. The check is
+ * the geometry the report was about: the tab row lands the remote in the wall, the wall brings the
+ * focused tile into its own window, and the page under the dialog does not move.
+ */
+function testArtworkDialog() {
+  const { main } = shell()
+  const scrim = new El("div", "match-scrim")
+  scrim.place(0, 0, 1920, 1080)
+  const dialog = new El("div", "match-dialog")
+  dialog.place(80, 400, 920, 720)
+  const head = new El("div", "match-head")
+  const close = new El("button", "btn icon-btn")
+  close.text = "Close"
+  close.place(100, 1240, 44, 44)
+  head.add(close)
+  const tabs = new El("div", "art-tabs")
+  tabs.place(100, 420, 300, 40)
+  const postersTab = new El("button", "on").attr("role", "tab").attr("aria-selected", "true")
+  postersTab.text = "Posters"
+  postersTab.place(100, 420, 90, 34)
+  const backdropsTab = new El("button").attr("role", "tab").attr("aria-selected", "false")
+  backdropsTab.text = "Backdrops"
+  backdropsTab.place(100, 520, 110, 34)
+  tabs.add(postersTab, backdropsTab)
+  const wall = new El("div", "art-grid")
+  wall.place(200, 420, 880, 320)
+  wall.clientHeight = 320
+  wall.scrollHeight = 900
+  // Two rows of three, the second one below the wall's own window: the press that reaches it has to
+  // move the wall, which is what the report's overlapped, unreachable pictures came down to.
+  const tiles = [0, 1, 2, 3, 4, 5].map((index) => {
+    const tile = new El("button", "art-choice")
+    tile.place(210 + Math.floor(index / 3) * 290, 430 + (index % 3) * 290, 270, 160)
+    wall.add(tile)
+    return tile
+  })
+  dialog.add(head, tabs, wall)
+  scrim.add(dialog)
+  // The scrim is rendered inside the page column (`.main`), which is what makes the guard real: a
+  // reveal that is not taught about the dialog finds `.main` and parks the tile in the page, and
+  // this page's offset moves. Scrim on the body would let both halves pass without testing anything.
+  main.add(scrim)
+
+  postersTab.focus()
+  moveFocus("ArrowDown")
+  run(60)
+  check("Down from the picker's tabs lands in its wall", active !== null && wall.children.includes(active as El), label(active))
+
+  const firstTile = active as El
+  moveFocus("ArrowDown")
+  run(60)
+  check("and Down moves to the row below the first", active !== null && active !== firstTile, label(active))
+  check(
+    "the wall scrolls itself to keep that tile in view",
+    wall.scrollTop > 0,
+    `wall ${wall.scrollTop}`,
+  )
+  // The tile is below the wall's window and the page column holds the scrim: without the dialog
+  // being its own scroller, parking that tile moves `.main` instead (measured: ~194px).
+  check(
+    "and the page column under the dialog is not scrolled to reach it",
+    main.scrollTop === 0,
+    `page ${main.scrollTop}`,
+  )
+
+  // The remote losing its place - a screensaver taking the picture, the browser dropping focus - and
+  // coming back to a press: it lands on the tab in force, not on the close button or the other tab.
+  postersTab.attr("aria-selected", "false")
+  backdropsTab.attr("aria-selected", "true")
+  active = null
+  moveFocus("ArrowDown")
+  run(60)
+  check("a press with the remote's focus lost lands inside the dialog", active !== null && (active as El).closest(".match-scrim") === scrim, label(active))
+  check("and it lands on the tab in force, not on the first control", active === backdropsTab, label(active))
+}
+
 testDetailDestinations()
+testArtworkDialog()
 console.log(failures === 0 ? "\nAll navigation checks passed." : `\n${failures} navigation check(s) failed.`)
 if (failures > 0) throw new Error(`${failures} navigation check(s) failed`)
 

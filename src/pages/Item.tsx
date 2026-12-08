@@ -330,7 +330,7 @@ export function ItemPage() {
                 </p>
               )}
               {!episode && <p className="eyebrow">{kindLabel(item)}</p>}
-              <TitleLogo item={item} />
+              <TitleLogo key={item.Id} item={item} />
               {collectionLine ? <p className="count-line">{collectionLine}</p> : null}
               {episode && <p className="hero-episode">{item.Name}</p>}
               {item.Type === "Person" ? facts && (
@@ -451,7 +451,7 @@ function SeriesPlay({ series }: { series: Item }) {
     }
   }, [series.Id, userId])
 
-  // Resume / Play only: it follows Next Up for the whole series, so it never has
+  // Resume / Play only: it follows the whole series' playback position, so it never has
   // to pick a season. Season playback lives with the season it plays.
   async function play() {
     setPending(true)
@@ -594,7 +594,7 @@ function CollectionBody({ item, onLoaded }: { item: Item; onLoaded?: (items: Ite
           <PosterCard
             key={`${entry.Id}#${index}`}
             item={entry}
-            layout={entry.Type === "Episode" || entry.Type === "Audio" ? "wide" : "poster"}
+            layout={prefs.libraryStyle === "landscape" ? "wide" : "poster"}
             size={prefs.posterSize}
             href={itemCardHref(entry)}
           />
@@ -645,13 +645,14 @@ function Collections({ item }: { item: Item }) {
   }, [item.Id, libraryId, userId, wanted])
 
   if (!collections || collections.length === 0) return null
+  const layout = prefs.libraryStyle === "landscape" ? "wide" : "poster"
   return (
     <Row title="Part of" className={`size-${prefs.posterSize}`}>
       {collections.map((collection) => (
         <PosterCard
           key={collection.Id}
           item={collection}
-          layout="poster"
+          layout={layout}
           size={prefs.posterSize}
           href={`/item/${collection.Id}`}
           detail={collectionSizeLabel(collection.ChildCount)}
@@ -862,30 +863,28 @@ function SeasonTabs({ seasons, active, seriesId }: { seasons: Item[]; active: st
  * to is marked as the one they were in.
  */
 /**
- * The width a season's own poster is asked for.
- *
- * A season card is its own size (see `.season-block .season-scroller` in the stylesheet), so the
- * picture is asked for at that size rather than at whichever of the app's three poster sizes the
- * viewer happens to have chosen for strips and grids. It is asked for at twice the drawn width so a
- * panel with a device pixel ratio above one still gets a sharp poster.
+ * A season card follows the app's selected shape and size, and asks for twice its drawn width so
+ * the picture stays sharp on high-density TV displays.
  */
-const SEASON_ART_WIDTH = 480
-
 function SeasonCard({
   season,
   series,
   current,
   progress,
+  layout,
+  posterSize,
 }: {
   season: Item
   series: Item
   /** Whether this is the season the viewer was last in. */
   current: boolean
   progress: SeasonProgress | undefined
+  layout: "poster" | "wide"
+  posterSize: "small" | "medium" | "large"
 }) {
   const title = season.Name || (season.IndexNumber != null ? `Season ${season.IndexNumber}` : "Season")
   const count = season.ChildCount ?? season.RecursiveItemCount
-  const width = SEASON_ART_WIDTH
+  const width = artWidth(layout, posterSize) * 2
   // A season's own poster, when the provider filed one and the server downloaded it. The fallback
   // is not the show's poster drawn again: a row of one picture repeated is what made this shelf
   // look broken. A season without a picture of its own is drawn as itself - the show's artwork,
@@ -894,7 +893,7 @@ function SeasonCard({
   const own = ownPrimarySrc(season, width)
   return (
     <Link
-      className={current ? "card poster season-card on" : "card poster season-card"}
+      className={`card ${layout} season-card${current ? " on" : ""}`}
       data-season={season.Id}
       to={`/item/${season.Id}`}
       aria-current={current ? "true" : undefined}
@@ -1073,7 +1072,7 @@ function SeriesBody({
               `size-*` class every other strip and grid carries, so the viewer's Poster size setting
               decides these cards' width exactly as it decides theirs. Medium is the default, which
               is the size this row has always been drawn at. */}
-          <div className={`scroller season-scroller size-${prefs.posterSize}`}>
+          <div className={`scroller season-scroller ${prefs.libraryStyle} size-${prefs.posterSize}`}>
             {seasons.map((season) => (
               <SeasonCard
                 key={season.Id}
@@ -1081,6 +1080,8 @@ function SeriesBody({
                 series={series}
                 current={season.Id === browsing}
                 progress={progress.get(season.Id)}
+                layout={prefs.libraryStyle === "landscape" ? "wide" : "poster"}
+                posterSize={prefs.posterSize}
               />
             ))}
           </div>
@@ -1117,7 +1118,7 @@ function SeriesBody({
  * The row is a strip rather than a vertical list, so several episodes are on screen at once and the
  * remote walks it sideways while Up and Down leave it. Moving along the row changes what the banner
  * describes - the episode's name, its number, its facts and its synopsis - and never takes it away.
- * The row is entered on the episode this season begins at: the one the server named as next up when
+ * The row is entered on the episode this season begins at: the one the server selects when
  * that episode is in this season, and otherwise the episode in progress, or the first the viewer has
  * not watched.
  *
@@ -1349,17 +1350,11 @@ function EpisodeList({
   /**
    * The episode the row is about before the remote rests anywhere: where this season begins - the
    * episode already in progress, or the first the viewer has not watched, or the first episode.
-   * That is the rule Next Up applies to a season, so the episode the row opens on is the one the
+   * This is the season's default playback position, so the episode the row opens on is the one the
    * viewer would carry on with rather than the first of the season.
    */
   const startEpisode = seasonStart(episodes)
   const defaultAnchor = startEpisode?.episode.Id || ""
-  // The one episode the page calls Up next: where the season begins, and only while it is still
-  // something to watch. A season the viewer has finished begins again at its first episode, and
-  // an episode the address names is simply where the remote rests - neither is next up, and a
-  // watched episode must never be flagged as the thing to carry on with beside its own Watched
-  // mark.
-  const nextId = startEpisode && !startEpisode.episode.UserData?.Played ? startEpisode.episode.Id : ""
   const anchorId =
     focusEpisodeId && episodes.some((entry) => entry.Id === focusEpisodeId) ? focusEpisodeId : defaultAnchor
   const spot =
@@ -1381,12 +1376,11 @@ function EpisodeList({
         progress={progress}
         poster={poster}
         episode={spot}
-        upNext={spot.Id === nextId}
       />
       {tabs}
       <div className="scroller episode-scroller">
         {episodes.map((episode) => (
-          <EpisodeCard key={episode.Id} episode={episode} series={series} next={episode.Id === nextId} onPoint={() => setSpotId(episode.Id)} />
+          <EpisodeCard key={episode.Id} episode={episode} series={series} onPoint={() => setSpotId(episode.Id)} />
         ))}
       </div>
       {/* One band under the row, on one row: the watched state of the episode the banner describes,
@@ -1448,7 +1442,6 @@ function BrowseHero({
   progress,
   poster = null,
   episode = null,
-  upNext = false,
   note = "",
 }: {
   /** The page's own item: the series, or the season this page was opened for. */
@@ -1476,8 +1469,6 @@ function BrowseHero({
    * episode to describe yet and the banner says the show and the season alone.
    */
   episode?: Item | null
-  /** Whether that episode is the one this season would play next, for the row's own flag. */
-  upNext?: boolean
   /**
    * A line of the page's own facts, under the title's: what the library itself knows about the
    * show - how many seasons it holds, how many episodes and how many are watched - for a page
@@ -1530,7 +1521,7 @@ function BrowseHero({
             about. A page that could not read the show still names it, from the season's own record,
             rather than leaving the banner unnamed. */}
         <div className="hero-title">
-          {series ? <TitleLogo item={series} /> : <h1>{season?.SeriesName || item.Name || "Untitled"}</h1>}
+          {series ? <TitleLogo key={series.Id} item={series} /> : <h1>{season?.SeriesName || item.Name || "Untitled"}</h1>}
         </div>
         {episode && seasonLine}
         <HeroFacts item={subject} />
@@ -1545,7 +1536,6 @@ function BrowseHero({
           <div className="hero-episode-info">
             <p className="hero-episode">
               {episode.Name || episodeCode(episode)}
-              {upNext ? <span className="episode-flag">Up next</span> : null}
               {isInProgress(episode) ? <span className="episode-flag watching">Resume</span> : null}
               {episode.UserData?.Played ? <span className="episode-flag watched">Watched</span> : null}
             </p>
@@ -1710,12 +1700,10 @@ function EpisodeFavorite({
 function EpisodeCard({
   episode,
   series,
-  next,
   onPoint,
 }: {
   episode: Item
   series: Item | null
-  next: boolean
   /** Told when this card takes the remote, so the episode the banner describes can follow it. */
   onPoint?: () => void
 }) {
@@ -1734,7 +1722,7 @@ function EpisodeCard({
     // any other Play control. The seat filed on the way out is keyed by the episode rather than by
     // the route, so Back still lands on this card once the episode has become something to resume.
     <Link
-      className={next ? "episode is-next" : "episode"}
+      className="episode"
       data-episode={episode.Id}
       data-nav-key={`episode:${episode.Id}`}
       to={episodePlayHref(episode)}
@@ -1760,10 +1748,9 @@ function EpisodeCard({
           {code && episode.Name ? "  ·  " : ""}
           {episode.Name}
         </span>
-        {(runtime || next || episode.UserData?.Played) && (
+        {(runtime || episode.UserData?.Played) && (
           <span className="episode-meta">
             {runtime}
-            {next ? <span className="episode-flag">Up next</span> : null}
             {episode.UserData?.Played ? <span className="episode-flag watched">Watched</span> : null}
           </span>
         )}
@@ -1795,14 +1782,15 @@ function ChildrenBody({ item }: { item: Item }) {
 
   if (!items) return <Loading label="Loading" />
   if (items.length === 0) return <p className="hint">Nothing is in here yet.</p>
-  const wide = items.some((entry) => entry.Type === "Episode" || entry.Type === "Audio")
+  const wide = prefs.libraryStyle === "landscape"
+  const layout = wide ? "wide" : "poster"
   return (
     <div className={`grid ${wide ? "landscape wide-grid" : "poster"} size-${prefs.posterSize}`}>
       {items.map((entry) => (
         <PosterCard
           key={entry.Id}
           item={entry}
-          layout={entry.Type === "Episode" || entry.Type === "Audio" ? "wide" : "poster"}
+          layout={layout}
           size={prefs.posterSize}
           href={itemCardHref(entry)}
         />
@@ -2062,7 +2050,7 @@ function PersonBody({ person }: { person: Item }) {
         {rows.map((row) => (
           <Row key={row.title} title={row.title} className={`size-${prefs.posterSize}`}>
             {row.items.map((entry) => (
-              <PosterCard key={entry.Id} item={entry} layout="poster" size={prefs.posterSize} href={`/item/${entry.Id}`} />
+              <PosterCard key={entry.Id} item={entry} layout={prefs.libraryStyle === "landscape" ? "wide" : "poster"} size={prefs.posterSize} href={`/item/${entry.Id}`} />
             ))}
           </Row>
         ))}
@@ -2380,7 +2368,7 @@ function Similar({ item }: { item: Item }) {
   return (
     <Row title={`If you liked ${liked}`} className={`size-${prefs.posterSize}`}>
       {items.map((entry) => (
-        <PosterCard key={entry.Id} item={entry} layout="poster" size={prefs.posterSize} href={itemCardHref(entry)} />
+        <PosterCard key={entry.Id} item={entry} layout={prefs.libraryStyle === "landscape" ? "wide" : "poster"} size={prefs.posterSize} href={itemCardHref(entry)} />
       ))}
     </Row>
   )

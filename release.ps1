@@ -80,15 +80,26 @@ Note "JDK: $javaHome (Java $(Get-JdkMajor $javaHome))"
 
 $gradleFile = 'android\app\build.gradle'
 $versionFile = 'src\lib\version.ts'
-$versionFiles = @($gradleFile, $versionFile, 'package.json', 'package-lock.json')
+$updateManifest = 'public\miru-update.json'
+$versionFiles = @($gradleFile, $versionFile, 'package.json', 'package-lock.json', $updateManifest)
+# public\miru.apk is the APK the server offers to televisions. It must not be copied into
+# the Android app's assets, where it would both bloat the APK and ship a stale copy of itself.
+$publicApk = 'public\miru.apk'
+# Keep the stash outside public/: anything under public/ is copied into dist and then synced
+# into the Android assets, which is the problem this stash exists to prevent.
+$publicApkStash = Join-Path ([System.IO.Path]::GetTempPath()) "miru-public-$PID.apk"
 
 trap {
     # A release that did not finish must not leave a version bump behind that was never
     # published; the bump is only worth having once the release exists.
     if ((git status --porcelain -- $versionFiles)) { git checkout -- $versionFiles 2>$null }
+    if (Test-Path $publicApkStash) { Move-Item -LiteralPath $publicApkStash -Destination $publicApk -Force }
     Write-Host "Release failed: $($_.Exception.Message)" -ForegroundColor Red
     exit 1
 }
+
+if (-not (Test-Path $updateManifest)) { throw "The update manifest was not found at $updateManifest." }
+if (Test-Path $publicApkStash) { throw "A stashed update APK was left at $publicApkStash. Restore or remove it before releasing." }
 
 $gradle = Get-Content $gradleFile -Raw
 $currentCode = [int]([regex]::Match($gradle, 'versionCode\s+(\d+)').Groups[1].Value)
@@ -139,8 +150,15 @@ Set-Version $versionFile '(APP_VERSION = ")[^"]+' ('${1}' + $nextName)
 Set-Version 'package.json' '(?m)^(  "version": ")[^"]+' ('${1}' + $nextName)
 Set-Version 'package-lock.json' '(?m)^(  "version": ")[^"]+' ('${1}' + $nextName)
 Set-Version 'package-lock.json' '(?m)^(      "version": ")[^"]+' ('${1}' + $nextName)
+# The server advertises this version to the television's updater. It has to move with the APK.
+Set-Version $updateManifest '("version":")[^"]+' ('${1}' + $nextName)
 
 # ---------------------------------------------------------------- build and sign
+
+if (Test-Path $publicApk) {
+    Step 'Holding the server update APK out of the Android assets'
+    Move-Item -LiteralPath $publicApk -Destination $publicApkStash
+}
 
 Step 'Building the web app'
 npm run build
@@ -149,6 +167,8 @@ if ($LASTEXITCODE -ne 0) { throw 'The web build failed.' }
 Step 'Copying it into the Android project'
 npx cap sync android
 if ($LASTEXITCODE -ne 0) { throw 'cap sync failed.' }
+
+if (Test-Path $publicApkStash) { Move-Item -LiteralPath $publicApkStash -Destination $publicApk }
 
 Step 'Building the signed release APK'
 Push-Location android
@@ -161,6 +181,18 @@ try {
 
 $apk = Join-Path (Get-Location) 'android\app\build\outputs\apk\release\app-release.apk'
 if (-not (Test-Path $apk)) { throw "The build finished without producing $apk." }
+
+# Catch the one packaging mistake that is invisible in the installer: the server's update
+# APK being copied into the app along with the web assets.
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$zip = [System.IO.Compression.ZipFile]::OpenRead($apk)
+try {
+    if ($zip.Entries | Where-Object { $_.FullName -eq 'assets/public/miru.apk' }) {
+        throw 'The APK contains the server update APK in its assets. It was built with public/miru.apk present, so it was not published.'
+    }
+} finally {
+    $zip.Dispose()
+}
 
 # ---------------------------------------------------------------- check before publishing
 

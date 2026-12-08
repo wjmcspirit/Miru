@@ -32,9 +32,6 @@ export const DEFAULT_PREFS: Preferences = {
   signInAutomatically: true,
   themeMusic: true,
   pauseWithOneClick: true,
-  autoplayNext: true,
-  nextUp: "credits",
-  nextUpDelay: 12,
   resumeRewind: 5,
   skipBack: 10,
   skipForward: 30,
@@ -52,6 +49,7 @@ export const DEFAULT_PREFS: Preferences = {
   navItems: [],
   libraryStyle: "poster",
   posterSize: "medium",
+  manageView: "list",
   libraryViews: {},
   skip: {
     Intro: "auto",
@@ -61,6 +59,8 @@ export const DEFAULT_PREFS: Preferences = {
     Commercial: "auto",
   },
 }
+
+export type PrefsPatch = Partial<Preferences> | ((current: Preferences) => Partial<Preferences>)
 
 function skipMode(value: unknown, fallback: SkipMode): SkipMode {
   return SKIP_MODES.includes(value as SkipMode) ? (value as SkipMode) : fallback
@@ -164,17 +164,27 @@ export function clearServer() {
   clearServerCookie()
 }
 
-export function loadPrefs(): Preferences {
+type ReadPrefs = { prefs: Preferences; upgradeSkip: boolean; fresh: boolean }
+
+/**
+ * Reads and normalizes the preferences document, without writing anything. The skip upgrade
+ * is already applied to the returned table; `upgradeSkip` says whether it still has to reach
+ * the store.
+ */
+function readPrefs(): ReadPrefs {
+  // A fresh store starts on the defaults. Each collection is a copy of its own: nothing this
+  // returns may share an object with DEFAULT_PREFS, or a later edit would change what the next
+  // launch starts on.
+  const empty = { ...DEFAULT_PREFS, skip: { ...DEFAULT_PREFS.skip }, libraryViews: {} }
   try {
     const raw = localStorage.getItem(PREFS)
-    if (!raw) {
-      localStorage.setItem(SKIP_SCHEMA, SKIP_SCHEMA_VERSION)
-      // A fresh store starts on the defaults. Each collection is a copy of its own: nothing
-      // this returns may share an object with DEFAULT_PREFS, or a later edit would change
-      // what the next launch starts on.
-      return { ...DEFAULT_PREFS, skip: { ...DEFAULT_PREFS.skip }, libraryViews: {} }
-    }
+    if (!raw) return { prefs: empty, upgradeSkip: false, fresh: true }
     const parsed = JSON.parse(raw) as Partial<Preferences>
+    // Next Up was removed. Discard its old values rather than keeping hidden settings in storage.
+    const stored = { ...parsed } as Partial<Preferences> & Record<string, unknown>
+    delete stored.autoplayNext
+    delete stored.nextUp
+    delete stored.nextUpDelay
     const skip = { ...DEFAULT_PREFS.skip }
     if (parsed.skip) {
       for (const key of Object.keys(skip) as SegmentType[]) skip[key] = skipMode(parsed.skip[key], skip[key])
@@ -186,10 +196,9 @@ export function loadPrefs(): Preferences {
         if (stored == null || stored === LEGACY_SKIP[key]) skip[key] = DEFAULT_PREFS.skip[key]
       }
     }
-    const nextUp = parsed.nextUp === "end" || parsed.nextUp === "never" || parsed.nextUp === "credits" ? parsed.nextUp : DEFAULT_PREFS.nextUp
     const prefs: Preferences = {
       ...DEFAULT_PREFS,
-      ...parsed,
+      ...stored,
       showTitles: parsed.showTitles !== false,
       ratings: RATINGS.includes(parsed.ratings as RatingsDisplay) ? (parsed.ratings as RatingsDisplay) : "both",
       preferLogos: parsed.preferLogos !== false,
@@ -197,10 +206,7 @@ export function loadPrefs(): Preferences {
       signInAutomatically: parsed.signInAutomatically !== false,
       themeMusic: parsed.themeMusic !== false,
       pauseWithOneClick: parsed.pauseWithOneClick !== false,
-      autoplayNext: parsed.autoplayNext !== false,
       cinemaMode: parsed.cinemaMode !== false,
-      nextUp,
-      nextUpDelay: clampNumber(parsed.nextUpDelay, 3, 60, DEFAULT_PREFS.nextUpDelay),
       resumeRewind: clampNumber(parsed.resumeRewind, 0, 30, DEFAULT_PREFS.resumeRewind),
       skipBack: clampNumber(parsed.skipBack, 5, 60, DEFAULT_PREFS.skipBack),
       skipForward: clampNumber(parsed.skipForward, 5, 90, DEFAULT_PREFS.skipForward),
@@ -217,20 +223,51 @@ export function loadPrefs(): Preferences {
       density: parsed.density === "compact" ? "compact" : "comfortable",
       heroInterval: clampNumber(parsed.heroInterval, 5, 120, DEFAULT_PREFS.heroInterval),
       posterSize: storedPosterSize(parsed),
+      manageView: parsed.manageView === "grid" ? "grid" : "list",
       libraryViews: normalizeLibraryViews(parsed.libraryViews),
       skip,
     }
-    if (upgradeSkip) {
-      savePrefs(prefs)
-      localStorage.setItem(SKIP_SCHEMA, SKIP_SCHEMA_VERSION)
-    }
-    return prefs
+    return { prefs, upgradeSkip, fresh: false }
   } catch {
     // A store that cannot be read is not a reason to lose what it holds: the file is left
     // exactly as it is, so a value that only this launch could not parse is still there for
     // the next one, and nothing is written over it from here.
-    return { ...DEFAULT_PREFS, skip: { ...DEFAULT_PREFS.skip }, libraryViews: {} }
+    return { prefs: empty, upgradeSkip: false, fresh: false }
   }
+}
+
+export function loadPrefs(): Preferences {
+  const { prefs, upgradeSkip, fresh } = readPrefs()
+  // A store with nothing in it has nothing to upgrade. Marking the schema here keeps the first
+  // document written into it from being read as a pre-upgrade one later.
+  if (fresh) {
+    try {
+      localStorage.setItem(SKIP_SCHEMA, SKIP_SCHEMA_VERSION)
+    } catch {
+      // The store is still readable; the next launch can mark it.
+    }
+  }
+  if (upgradeSkip) {
+    // Only the skip table is written: a concurrent change to another field, or another window's
+    // library view, is left in place. The schema is marked only after the write succeeds, so a
+    // failed upgrade is attempted again on the next launch.
+    let upgraded: Preferences
+    try {
+      // The write-time read has the upgrade applied too: its skip table wins over the one read
+      // here, so a skip change another window made in between is not put back.
+      upgraded = updatePrefs((current) => ({ skip: current.skip }))
+    } catch {
+      // This launch still runs on the upgraded table read here; the next one retries the write.
+      return prefs
+    }
+    try {
+      localStorage.setItem(SKIP_SCHEMA, SKIP_SCHEMA_VERSION)
+    } catch {
+      // The document is upgraded; the next launch repeats the idempotent upgrade and marks it.
+    }
+    return upgraded
+  }
+  return prefs
 }
 
 const HOME_STYLES: HomeCardStyle[] = ["poster", "landscape"]
@@ -299,7 +336,36 @@ function clampNumber(value: unknown, min: number, max: number, fallback: number)
   return Math.min(max, Math.max(min, number))
 }
 
-export function savePrefs(prefs: Preferences) {
-  localStorage.setItem(PREFS, JSON.stringify(prefs))
+/**
+ * The one write path for the preferences document.
+ *
+ * The document is re-read under the patch, so a window that opened before another window's
+ * choice sends only the setting it changed, and that change is merged under the choice it did
+ * not see. The patch is a partial preference object, or a function of the document as it is in
+ * storage now.
+ */
+export function updatePrefs(patch: PrefsPatch): Preferences {
+  const current = readPrefs().prefs
+  const changes = typeof patch === "function" ? patch(current) : patch
+  const next = { ...current, ...changes }
+  localStorage.setItem(PREFS, JSON.stringify(next))
+  return next
 }
+
+/**
+ * Tells a window when another window has written the preferences.
+ *
+ * Two windows share one store, and each holds its own copy of it: without this a window keeps
+ * showing - and writing back - the preferences it opened on, while the other window's choices are
+ * only seen at the next launch.
+ */
+export function watchPrefs(onChange: () => void) {
+  if (typeof window === "undefined") return () => undefined
+  const listener = (event: StorageEvent) => {
+    if (event.key === PREFS) onChange()
+  }
+  window.addEventListener("storage", listener)
+  return () => window.removeEventListener("storage", listener)
+}
+
 

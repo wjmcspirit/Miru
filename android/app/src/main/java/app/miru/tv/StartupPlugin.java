@@ -25,8 +25,13 @@ public class StartupPlugin extends Plugin {
         Activity activity = getActivity();
         if (activity instanceof MainActivity) {
             MainActivity main = (MainActivity) activity;
-            main.dismissStartupProblem();
-            main.settleSplashBackground();
+            // Plugin methods run on Capacitor's own thread: removing the problem screen and
+            // touching the splash are view work, and Android ends the app when they do not
+            // happen on the thread that built the view hierarchy.
+            main.runOnUiThread(() -> {
+                main.dismissStartupProblem();
+                main.settleSplashBackground();
+            });
         }
     }
 

@@ -1,0 +1,1005 @@
+/**
+ * The server's own web pages: the first-run setup and the settings dashboard that replaces it.
+ *
+ * The dashboard is laid out like the app's Settings screen rather than as one long column of
+ * forms: a short landing page of categories, each with the one line that says what is set now,
+ * and a page of its own behind it. The work is the same - folders, account, addresses, metadata
+ * and Live TV - but a viewer looks for one of those at a time, not all of them at once.
+ */
+
+export function adminPage(version: string, mark: string) {
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Miru Server</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+:root {
+  --bg: #08090c; --surface: #0e1017; --surface-2: #141721; --line: #212533; --line-soft: #191c27;
+  --text: #e9ecf3; --muted: #8b93a7; --quiet: #5d6478;
+  --accent: #00b7ff; --accent-ink: #06121a; --accent-soft: rgba(0, 183, 255, .12);
+  --ok: #4ecb8f; --bad: #ef6b6b;
+}
+* { box-sizing: border-box; }
+html { color-scheme: dark; }
+body {
+  margin: 0; min-height: 100vh; color: var(--text);
+  font: 15px/1.55 "Outfit", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  background:
+    radial-gradient(1100px 520px at 12% -12%, rgba(0, 183, 255, .13) 0%, transparent 65%),
+    radial-gradient(900px 460px at 100% 0%, rgba(255, 138, 0, .05) 0%, transparent 60%),
+    var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+.top {
+  display: flex; align-items: center; gap: 14px; padding: 16px 28px;
+  border-bottom: 1px solid var(--line-soft); background: rgba(8, 9, 12, .72);
+  backdrop-filter: blur(10px); position: sticky; top: 0; z-index: 5;
+}
+.mark { width: 34px; height: 34px; border-radius: 10px; display: block; object-fit: cover; }
+.brand { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+.brand b { font-size: 15px; font-weight: 600; letter-spacing: .1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.brand span { font-size: 11px; color: var(--quiet); letter-spacing: .12em; text-transform: uppercase; }
+.top .spacer { flex: 1; }
+
+.wrap { max-width: 880px; margin: 0 auto; padding: 44px 28px 72px; }
+
+.settings-head { display: grid; gap: 6px; margin-bottom: 26px; }
+.settings-head h1 { font-size: 34px; line-height: 1.1; letter-spacing: -.6px; margin: 0; font-weight: 600; }
+.settings-head .hint { margin: 0; font-size: 14px; }
+.settings-back {
+  display: inline-flex; align-items: center; gap: 7px; width: fit-content;
+  background: none; border: 0; padding: 0 0 4px; color: var(--muted);
+  font: inherit; font-size: 13.5px; cursor: pointer;
+}
+.settings-back:hover { color: var(--text); }
+.settings-back svg { flex: none; }
+
+.settings-menu { display: grid; gap: 26px; }
+.settings-group { display: grid; gap: 10px; }
+.settings-group-name {
+  font-size: 11.5px; font-weight: 500; letter-spacing: .14em; text-transform: uppercase;
+  color: var(--quiet); margin: 0 2px;
+}
+.settings-cards { display: grid; gap: 8px; }
+.settings-card {
+  display: flex; align-items: center; gap: 18px; padding: 17px 20px;
+  border: 1px solid var(--line); border-radius: 16px; color: var(--text);
+  background: linear-gradient(180deg, var(--surface-2), var(--surface));
+  transition: border-color .15s ease, background .15s ease;
+}
+.settings-card:hover { text-decoration: none; border-color: #2e3547; background: #161a25; }
+.settings-card-copy { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.settings-card-name { font-size: 17px; font-weight: 550; letter-spacing: -.1px; }
+.settings-card .hint { margin: 0; font-size: 13px; }
+.settings-card-value { font-size: 13px; color: var(--muted); text-align: right; white-space: nowrap; }
+.chev { color: var(--quiet); flex: none; }
+.settings-card:hover .chev { color: var(--muted); }
+
+.settings-section { display: grid; gap: 14px; }
+.block {
+  border: 1px solid var(--line); border-radius: 16px; background: var(--surface);
+  padding: 18px 20px 20px;
+}
+.block > h3 {
+  font-size: 11.5px; font-weight: 500; letter-spacing: .14em; text-transform: uppercase;
+  color: var(--quiet); margin: 0 0 12px;
+}
+.block > h3:not(:first-child) { margin-top: 24px; }
+
+.setting { display: flex; align-items: center; gap: 18px; padding: 15px 0; border-top: 1px solid var(--line-soft); }
+.setting:first-of-type { border-top: 0; padding-top: 2px; }
+.setting-copy { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.setting-name { font-size: 15.5px; }
+.setting .hint { margin: 0; font-size: 13px; }
+.setting .mono { overflow-wrap: anywhere; }
+
+h2 { font-size: 17px; margin: 0; font-weight: 550; }
+p.lead { color: var(--muted); margin: 0; max-width: 60ch; font-size: 14px; }
+.hint { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
+.mono { font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-size: 13px; }
+
+.btn {
+  appearance: none; border: 1px solid var(--line); background: var(--surface-2); color: var(--text);
+  padding: 9px 15px; border-radius: 10px; font: inherit; font-size: 14px; line-height: 1.2;
+  cursor: pointer; white-space: nowrap; transition: background .15s ease, border-color .15s ease;
+}
+.btn:hover { border-color: #333a4d; background: #1b1f2c; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.btn.primary:hover { background: #33c9ff; }
+.btn.ghost { background: transparent; }
+.btn.small { padding: 6px 11px; font-size: 12.5px; border-radius: 8px; }
+.btn:disabled { opacity: .5; cursor: default; }
+.actions { display: flex; gap: 10px; align-items: center; margin-top: 14px; }
+.actions .spacer { flex: 1; }
+
+.field { display: grid; gap: 6px; margin: 16px 0 0; }
+label { font-size: 12px; color: var(--muted); letter-spacing: .06em; text-transform: uppercase; }
+input[type=text], input[type=password], input[type=url], input[type=number], select {
+  width: 100%; padding: 11px 13px; border-radius: 11px; border: 1px solid var(--line);
+  background: #0a0c12; color: var(--text); font: inherit; font-size: 14px;
+}
+input:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); }
+.key-row { display: flex; gap: 8px; align-items: center; }
+.key-row input { flex: 1; min-width: 0; }
+.row { display: grid; gap: 16px; grid-template-columns: 1fr 1fr; }
+
+.card { border: 1px solid var(--line); border-radius: 16px; background: var(--surface); padding: 20px; }
+.card + .card { margin-top: 14px; }
+.card > header { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.card > header .spacer { flex: 1; }
+
+.pill { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 10px rgba(78, 203, 143, .7); }
+.dot.busy { background: var(--accent); box-shadow: 0 0 10px rgba(0, 183, 255, .7); animation: pulse 1.1s infinite ease-in-out; }
+@keyframes pulse { 50% { opacity: .35; } }
+
+.scan-panel { border: 0; padding: 0; margin: 0; }
+.scan-panel:empty { display: none; }
+.scan-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.scan-title { font-size: 13.5px; font-weight: 600; }
+.scan-count { color: var(--muted); font-size: 12.5px; margin-left: auto; text-align: right; }
+.bar { height: 6px; border-radius: 999px; background: #1a1e2b; overflow: hidden; margin: 10px 0 2px; }
+.bar span { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), #ff8a00); border-radius: 999px; transition: width .4s ease; }
+.bar.unknown span { width: 35%; animation: scan-slide 1.4s infinite ease-in-out; }
+@keyframes scan-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
+.scan-file { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.scan-line { margin: 8px 0 0; }
+.scan-actions { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.scan-actions .spacer { flex: 1; }
+
+.folder { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line-soft); }
+.folder:first-of-type { border-top: 0; }
+.folder .path { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder .count { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+.folder .count.missing { color: #ffb4b4; }
+
+.address { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line-soft); }
+.address:first-of-type { border-top: 0; }
+.address .mono { flex: 1; }
+
+.steps { display: flex; gap: 8px; margin: 0 0 22px; padding: 0; list-style: none; flex-wrap: wrap; }
+.steps li { font-size: 12.5px; color: var(--muted); padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); }
+.steps li.now { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); font-weight: 600; }
+.steps li.done { color: var(--text); border-color: #3a4257; }
+
+.note { border-left: 3px solid var(--accent); padding: 10px 14px; background: var(--accent-soft); border-radius: 0 10px 10px 0; color: #d8f2ff; font-size: 13.5px; }
+.error { color: #ffb4b4; font-size: 13.5px; margin-top: 10px; }
+footer { color: var(--quiet); font-size: 12px; margin-top: 34px; text-align: center; }
+
+.modal { position: fixed; inset: 0; background: rgba(3, 4, 7, .72); display: none; align-items: center; justify-content: center; padding: 24px; z-index: 20; }
+.modal.open { display: flex; }
+.sheet { width: min(680px, 100%); background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 20px; }
+.crumbs { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+.list { max-height: 320px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: #0a0c12; }
+.list button {
+  display: flex; width: 100%; text-align: left; gap: 10px; align-items: center; padding: 10px 13px;
+  background: none; border: 0; border-bottom: 1px solid #171a24; color: var(--text); font: inherit; cursor: pointer;
+}
+.list button:hover { background: #141826; }
+.list .empty { padding: 16px; color: var(--muted); font-size: 13.5px; }
+
+@media (max-width: 720px) {
+  .wrap { padding: 30px 18px 56px; }
+  .settings-card { flex-wrap: wrap; }
+  .settings-card-value { width: 100%; text-align: left; padding-left: 2px; }
+  .row { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<div class="top">
+  <img class="mark" src="${mark}" alt="Miru" />
+  <div class="brand"><b id="brand-name">Miru Server</b><span>Server ${version}</span></div>
+  <div class="spacer"></div>
+  <a class="btn ghost" id="open-app" href="/" target="_blank" rel="noreferrer">Open Miru</a>
+  <button class="btn ghost" id="sign-out" hidden>Sign out</button>
+</div>
+<main class="wrap" id="root">
+  <p class="hint">Loading…</p>
+</main>
+<div class="modal" id="picker">
+  <div class="sheet">
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:6px">
+      <h2 style="flex:1">Choose a folder</h2>
+      <button class="btn small ghost" id="pick-close">Close</button>
+    </div>
+    <div class="crumbs" id="crumbs"></div>
+    <div class="list" id="listing"></div>
+    <div style="display:flex;gap:10px;margin-top:14px;align-items:center">
+      <span class="hint" id="pick-count" style="margin:0;flex:1"></span>
+      <button class="btn" id="pick-up">Up</button>
+      <button class="btn primary" id="pick-use">Use this folder</button>
+    </div>
+  </div>
+</div>
+<script>
+const root = document.getElementById('root');
+let state = null;
+let setupStep = 1;
+
+function esc(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+async function api(pathname, options) {
+  const response = await fetch('/admin/api' + pathname, Object.assign({ headers: { 'content-type': 'application/json' } }, options || {}));
+  // The page polls the server every few seconds. A poll that finds a signed-out browser must not
+  // rebuild the sign-in form: replacing it threw away whatever had been typed, one character in.
+  if (response.status === 401) {
+    state = null;
+    if (!document.getElementById('pw')) renderLogin();
+    throw new Error('Sign in first.');
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'That did not work.');
+  return data;
+}
+
+function countLine(folder) {
+  if (!folder.exists) return 'folder is missing';
+  if (folder.videos === 0 && state && state.status && state.status.scanning) return 'scanning…';
+  return folder.videos + (folder.videos === 1 ? ' video' : ' videos');
+}
+
+function statusLine() {
+  if (!state.status) return '';
+  const scan = state.status.scan || {};
+  if (state.status.scanning) return scan.status === 'cancelling' ? 'Stopping the scan…' : 'Scanning your folders…';
+  if (scan.status === 'failed') return 'Last scan failed';
+  if (scan.status === 'cancelled') return 'Last scan cancelled';
+  const when = state.status.lastScan ? new Date(state.status.lastScan).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+  return state.status.items.toLocaleString() + ' titles' + (when ? ' · scanned ' + when : '');
+}
+
+function tmdbLine() {
+  const tmdb = (state && state.tmdb) || {};
+  if (tmdb.fromEnvironment) return 'A key is set by the environment (MIRU_TMDB_KEY or TMDB_API_KEY). It is used instead of a key saved here.';
+  if (tmdb.saved) return 'A key is saved. It is never shown again; type a new one to replace it.';
+  return 'No key is saved yet. Miru works without one, using only what your files say.';
+}
+
+function tmdbValue() {
+  const tmdb = (state && state.tmdb) || {};
+  if (tmdb.fromEnvironment) return 'Key from the environment';
+  if (tmdb.saved) return 'Key saved';
+  return 'No key';
+}
+
+function timeOf(value) {
+  return value ? new Date(value).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+}
+
+function shortName(file) {
+  const parts = String(file || '').split(/[\\\\/]/);
+  return parts[parts.length - 1] || '';
+}
+
+function countText(count, one, many) {
+  const value = Number(count) || 0;
+  return value.toLocaleString() + ' ' + (value === 1 ? one : many);
+}
+
+function phaseName(progress) {
+  if (!progress) return 'Starting the scan';
+  if (progress.phase === 'discovering') return 'Looking through your folders';
+  if (progress.phase === 'probing') return 'Reading video files';
+  if (progress.phase === 'indexing') return 'Building the library';
+  return 'Scanning the library';
+}
+
+// The scan's own card area. Everything it says comes from the server's scan state; when the total
+// is not known yet it shows an unknown-length bar rather than a made-up percentage.
+function scanPanel() {
+  const status = state && state.status;
+  const scan = (status && status.scan) || {};
+  const progress = scan.progress || null;
+  if (status && status.scanning) {
+    const stopping = scan.status === 'cancelling';
+    const total = progress && progress.filesTotal ? progress.filesTotal : 0;
+    const done = progress ? progress.filesProcessed : 0;
+    const parts = [];
+    if (total) parts.push(done.toLocaleString() + ' of ' + total.toLocaleString() + ' files');
+    else if (progress && progress.filesFound) parts.push(countText(progress.filesFound, 'file found', 'files found'));
+    if (progress && progress.movies) parts.push(countText(progress.movies, 'film', 'films'));
+    if (progress && progress.shows) parts.push(countText(progress.shows, 'show', 'shows'));
+    if (progress && progress.skipped) parts.push(countText(progress.skipped, 'file skipped', 'files skipped'));
+    if (progress && progress.errors) parts.push(countText(progress.errors, 'error', 'errors'));
+    const percent = total ? Math.min(100, Math.round((done / total) * 100)) : 0;
+    return '<div class="scan-head"><span class="scan-title">' + esc(stopping ? 'Stopping the scan…' : phaseName(progress)) + '</span><span class="scan-count">' + esc(parts.join(' · ') || 'Starting…') + '</span></div>' +
+      (total
+        ? '<div class="bar"><span style="width:' + percent + '%"></span></div>'
+        : '<div class="bar unknown"><span></span></div>') +
+      (progress && progress.currentFile && !stopping ? '<p class="hint mono scan-file" title="' + esc(progress.currentFile) + '">' + esc(shortName(progress.currentFile)) + '</p>' : '') +
+      '<div class="scan-actions"><span class="spacer"></span><button class="btn small ghost" id="scan-cancel"' + (stopping ? ' disabled' : '') + '>' + (stopping ? 'Stopping…' : 'Cancel scan') + '</button></div>';
+  }
+  if (scan.status === 'failed') {
+    return '<p class="error scan-line">The last scan failed: ' + esc(scan.error || 'something went wrong.') + '</p>' +
+      '<p class="hint">Your library was left as it was. Scan again when you are ready.</p>';
+  }
+  if (scan.status === 'cancelled') {
+    const read = progress ? progress.filesProcessed : 0;
+    return '<p class="hint scan-line">The scan was cancelled' + (scan.finishedAt ? ' at ' + esc(timeOf(scan.finishedAt)) : '') + (read ? ' after ' + countText(read, 'file', 'files') : '') + '. Your library was left as it was.</p>';
+  }
+  if (scan.status === 'completed' && scan.summary) {
+    const summary = scan.summary;
+    // The line above the panel already says how many titles there are and when the scan ran, so
+    // this one only carries what changed.
+    const changes = [
+      countText(summary.added, 'item added', 'items added'),
+      countText(summary.updated, 'item updated', 'items updated'),
+      countText(summary.skipped, 'file skipped', 'files skipped'),
+      countText(summary.errors, 'error', 'errors'),
+    ].join(' · ');
+    return '<p class="hint scan-line">' + esc(changes) + '</p>';
+  }
+  return '<p class="hint scan-line">No scan has run yet.</p>';
+}
+
+function renderLogin() {
+  root.innerHTML =
+    '<header class="settings-head"><h1>Sign in</h1><p class="hint">This server is managed over the network, so the dashboard asks for the password set up on it.</p></header>' +
+    '<div class="card" style="max-width:420px"><div class="field" style="margin:0"><label for="pw">Password</label><input id="pw" type="password" autofocus /></div>' +
+    '<div class="actions"><button class="btn primary" id="pw-go">Sign in</button></div><div class="error" id="err"></div></div>';
+  const go = async () => {
+    try {
+      await api('/login', { method: 'POST', body: JSON.stringify({ password: document.getElementById('pw').value }) });
+      await load();
+    } catch (error) {
+      document.getElementById('err').textContent = error.message;
+    }
+  };
+  document.getElementById('pw-go').onclick = go;
+  document.getElementById('pw').onkeydown = (event) => { if (event.key === 'Enter') go(); };
+}
+
+function renderSetup() {
+  const folders = state.folders || [];
+  const step = setupStep;
+  let body = '';
+  if (step === 1) {
+    body =
+      '<div class="card"><header><h2>Name your server</h2></header>' +
+      '<div class="row"><div class="field" style="margin:0"><label for="server-name">Server name</label><input id="server-name" type="text" value="' + esc(state.serverName) + '" /></div>' +
+      '<div class="field" style="margin:0"><label for="user-name">Account name</label><input id="user-name" type="text" value="' + esc(state.userName) + '" /></div></div>' +
+      '<div class="field"><label for="password">Password (optional)</label><input id="password" type="password" placeholder="Leave empty to let anyone on your network watch" /></div>' +
+      '<p class="hint">This is the account every television and phone signs in with. A password is recommended if other people share your network.</p>' +
+      '<div class="actions"><span class="spacer"></span><button class="btn primary" id="next">Continue</button></div><div class="error" id="err"></div></div>';
+  } else if (step === 2) {
+    body =
+      '<div class="card"><header><h2>Add your folders</h2><span class="spacer"></span><button class="btn small" id="add-folder">+ Add folder</button></header>' +
+      (folders.length === 0
+        ? '<p class="hint">Point Miru at the folders that hold your films and shows. Each one is scanned once and kept up to date.</p>'
+        : folders.map((folder) => '<div class="folder"><span class="path mono">' + esc(folder.path) + '</span><span class="count">' + esc(countLine(folder)) + '</span><button class="btn small ghost" data-remove="' + esc(folder.path) + '">Remove</button></div>').join('')) +
+      '<div class="actions"><button class="btn ghost" id="back">Back</button><span class="spacer"></span><button class="btn primary" id="finish"' + (folders.length === 0 ? ' disabled' : '') + '>Finish setup</button></div><div class="error" id="err"></div></div>';
+  } else {
+    body =
+      '<div class="card"><header><h2>Scanning your library</h2></header>' +
+      '<p class="hint" id="scan-line">Reading your folders. A large library takes a minute the first time.</p>' +
+      '<div class="actions"><button class="btn primary" id="to-dash" disabled>Open settings</button></div></div>';
+  }
+
+  root.innerHTML =
+    '<header class="settings-head"><h1>Set up Miru Server</h1><p class="hint">A server of your own, on your own machine. It reads the video files you already have and serves them to the Miru app on your TV, Firestick, phone or this computer.</p></header>' +
+    '<ul class="steps"><li class="' + (step === 1 ? 'now' : 'done') + '">1 · Server</li><li class="' + (step === 2 ? 'now' : step > 2 ? 'done' : '') + '">2 · Folders</li><li class="' + (step === 3 ? 'now' : '') + '">3 · Scan</li></ul>' +
+    body;
+
+  if (step === 1) {
+    document.getElementById('next').onclick = async () => {
+      try {
+        await api('/setup', {
+          method: 'POST',
+          body: JSON.stringify({
+            serverName: document.getElementById('server-name').value,
+            userName: document.getElementById('user-name').value,
+            password: document.getElementById('password').value,
+            folders: (state.folders || []).map((folder) => folder.path),
+            step: 'identity',
+          }),
+        });
+        setupStep = 2;
+        await load();
+      } catch (error) {
+        document.getElementById('err').textContent = error.message;
+      }
+    };
+  } else if (step === 2) {
+    document.getElementById('add-folder').onclick = () => openPicker();
+    document.getElementById('back').onclick = () => { setupStep = 1; render(); };
+    document.querySelectorAll('[data-remove]').forEach((button) => {
+      button.onclick = async () => {
+        const remaining = (state.folders || []).map((folder) => folder.path).filter((value) => value !== button.dataset.remove);
+        await api('/setup', { method: 'POST', body: JSON.stringify({ folders: remaining, step: 'folders' }) });
+        await load();
+      };
+    });
+    document.getElementById('finish').onclick = async () => {
+      setupStep = 3;
+      renderSetup();
+      try {
+        await api('/setup', { method: 'POST', body: JSON.stringify({ folders: (state.folders || []).map((folder) => folder.path), step: 'complete' }) });
+      } catch (error) {
+        document.getElementById('scan-line').textContent = error.message;
+      }
+      await load();
+    };
+  } else {
+    const tick = async () => {
+      await load();
+      const failed = state && state.status && state.status.scan && state.status.scan.status === 'failed';
+      if (failed) {
+        const line = document.getElementById('scan-line');
+        if (line) line.textContent = 'The scan failed: ' + (state.status.scan.error || 'something went wrong.');
+        return;
+      }
+      const done = state && state.setupComplete && state.status && !state.status.scanning;
+      if (done) {
+        const button = document.getElementById('to-dash');
+        if (button) {
+          button.disabled = false;
+          button.onclick = () => { setupStep = 1; render(); };
+        }
+        const line = document.getElementById('scan-line');
+        if (line) line.textContent = state.status.items.toLocaleString() + ' titles ready.';
+        return;
+      }
+      if (state && !state.setupComplete && setupStep === 3) { renderSetup(); setTimeout(tick, 1500); }
+      else if (state && state.status && state.status.scanning) setTimeout(tick, 1500);
+    };
+    if (state && state.status && state.status.scanning) setTimeout(tick, 1500);
+    else {
+      const button = document.getElementById('to-dash');
+      if (button) { button.disabled = false; button.onclick = () => { setupStep = 1; render(); }; }
+    }
+  }
+}
+
+function skippedFiles() {
+  return (state && state.status && state.status.skipped) || [];
+}
+
+/** Which page of the dashboard is open: the landing page, or one category behind a hash. */
+const SECTIONS = {
+  library: { name: 'Library', hint: 'The folders Miru reads, the scan that keeps them in step, and any file it could not place.' },
+  skipping: { name: 'Skipping', hint: 'Where intros and credits are, for the shows your files do not describe themselves.' },
+  addresses: { name: 'Addresses', hint: 'Where a TV, phone or Firestick finds this server on your network.' },
+  startup: { name: 'Startup', hint: 'Whether the server is already running when you sign in to Windows.' },
+  account: { name: 'Account', hint: 'The name and password every device signs in with.' },
+  metadata: { name: 'Metadata', hint: 'The Movie Database key that adds synopses, cast and extra artwork.' },
+  live: { name: 'Live TV', hint: 'A Tunarr channel playlist and guide, shown as Live TV in Miru.' },
+};
+
+function currentView() {
+  const hash = String(location.hash || '').replace(/^#\\/?/, '');
+  return SECTIONS[hash] ? hash : '';
+}
+
+function chevron() {
+  return '<svg class="chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';
+}
+
+function backChip(label) {
+  return '<button class="settings-back" type="button" data-back="1"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>' + esc(label) + '</button>';
+}
+
+function cardRow(id, name, hint, value) {
+  return '<a class="settings-card" href="#' + esc(id) + '">' +
+    '<span class="settings-card-copy"><span class="settings-card-name">' + esc(name) + '</span><span class="hint">' + esc(hint) + '</span></span>' +
+    '<span class="settings-card-value">' + esc(value) + '</span>' + chevron() + '</a>';
+}
+
+function renderLanding() {
+  const folders = state.folders || [];
+  const skipped = skippedFiles();
+  const urls = state.urls || [];
+  const libraryValue = state.status.scanning
+    ? 'Scanning…'
+    : state.status.items.toLocaleString() + ' titles · ' + countText(folders.length, 'folder', 'folders');
+  root.innerHTML =
+    '<header class="settings-head"><h1>Server settings</h1><p class="hint">Miru on this computer. Choose a category; nothing changes until you save it there.</p></header>' +
+    '<nav class="settings-menu" aria-label="Server settings">' +
+      '<section class="settings-group"><h2 class="settings-group-name">Your library</h2><div class="settings-cards">' +
+        cardRow(
+          'library',
+          'Library',
+          skipped.length > 0
+            ? 'Folders, scanning, and ' + countText(skipped.length, 'file', 'files') + ' the scan could not place.'
+            : 'Folders and the scan that keeps them in step.',
+          libraryValue,
+        ) +
+        cardRow('skipping', 'Skipping', 'Intro and credits points for shows your files do not describe.', state.skips ? countText(state.skips, 'show set', 'shows set') : 'Not set') +
+      '</div></section>' +
+      '<section class="settings-group"><h2 class="settings-group-name">This server</h2><div class="settings-cards">' +
+        cardRow('addresses', 'Addresses', 'Where your TV, phone or Firestick finds Miru.', countText(urls.length, 'address', 'addresses')) +
+        cardRow('startup', 'Startup', 'Keep the server running in the background.', state.startAtLogin ? 'Starts with Windows' : 'Started by hand') +
+      '</div></section>' +
+      '<section class="settings-group"><h2 class="settings-group-name">Account</h2><div class="settings-cards">' +
+        cardRow('account', 'Account', 'The name and password every device signs in with.', esc(state.userName) + (state.hasPassword ? ' · password set' : ' · no password')) +
+      '</div></section>' +
+      '<section class="settings-group"><h2 class="settings-group-name">Add-ons</h2><div class="settings-cards">' +
+        cardRow('metadata', 'Metadata', 'Synopses, cast and extra artwork from TMDb.', tmdbValue()) +
+        cardRow('live', 'Live TV', 'Channels and guide from your Tunarr server.', state.tunarrPlaylistUrl ? 'Connected' : 'Not set') +
+      '</div></section>' +
+    '</nav>' +
+    '<footer>Miru Server · ' + state.status.items.toLocaleString() + ' titles</footer>';
+}
+
+function renderLibrarySection() {
+  const folders = state.folders || [];
+  const skipped = skippedFiles();
+  const scanning = Boolean(state.status.scanning);
+  return '<section class="settings-section">' +
+    '<div class="block"><h3>Scan</h3>' +
+      '<div class="setting"><div class="setting-copy"><span class="setting-name" id="scan-state">' + esc(statusLine() || 'No scan has run yet.') + '</span>' +
+        '<span class="hint">A scan reads every folder below and is safe to run whenever you like.</span></div>' +
+        '<button class="btn primary" id="scan"' + (scanning ? ' disabled' : '') + '>' + (scanning ? 'Scanning…' : 'Scan now') + '</button></div>' +
+      '<div class="scan-panel" id="scan-panel">' + scanPanel() + '</div>' +
+      '<div class="error" id="err"></div>' +
+    '</div>' +
+    '<div class="block"><h3>Folders</h3>' +
+      (folders.length === 0
+        ? '<p class="hint">No folders yet. Add the folder that holds your films and shows.</p>'
+        : folders.map((folder) => '<div class="folder"><span class="path mono">' + esc(folder.path) + '</span><span class="count' + (folder.exists ? '' : ' missing') + '">' + esc(countLine(folder)) + '</span><button class="btn small ghost" data-remove="' + esc(folder.path) + '">Remove</button></div>').join('')) +
+      '<div class="actions"><button class="btn" id="add-folder">Add folder</button></div>' +
+    '</div>' +
+    (skipped.length > 0
+      ? '<div class="block"><h3>Not in the library</h3>' +
+          '<p class="hint">The scan found these but did not add them. Rename one like <span class="mono">Show S01E02.mkv</span>, then scan again.</p>' +
+          skipped.slice(0, 12).map((entry) => '<div class="folder"><span class="path mono">' + esc(entry.file) + '</span></div><p class="hint" style="margin:2px 2px 12px">' + esc(entry.reason) + '</p>').join('') +
+          (skipped.length > 12 ? '<p class="hint">and ' + (skipped.length - 12) + ' more.</p>' : '') +
+        '</div>'
+      : '') +
+    '</section>';
+}
+
+function renderAddressesSection() {
+  const urls = state.urls || [];
+  const local = urls.find((url) => /127\\.0\\.0\\.1|localhost/.test(url)) || urls[0] || '';
+  // Everything that is not the address opened here is offered as a network address, so a server
+  // pinned to one interface shows that address once rather than twice.
+  const lan = urls.filter((url) => url !== local);
+  return '<section class="settings-section"><div class="block"><h3>On this computer</h3>' +
+    (local
+      ? '<div class="address"><span class="mono">' + esc(local) + '</span><a class="btn small" href="' + esc(local) + '" target="_blank" rel="noreferrer">Open</a></div>'
+      : '<p class="hint">No address is available yet.</p>') +
+    '</div>' +
+    '<div class="block"><h3>On your network</h3>' +
+      (lan.length > 0
+        ? lan.map((url) => '<div class="address"><span class="mono">' + esc(url) + '</span><button class="btn small ghost" data-copy="' + esc(url) + '">Copy</button></div>').join('')
+        : '<p class="hint">Miru is listening only on this computer, so a TV or phone cannot reach it. This address works in a browser here.</p>') +
+      '<p class="hint">Use a 192.168 address on your TV, Firestick or phone. The app finds this server on its own when it is on the same network.</p>' +
+      (lan.length > 0 ? '<div class="actions"><button class="btn ghost" id="copy-all">Copy all addresses</button></div>' : '') +
+    '</div></section>';
+}
+
+function renderStartupSection() {
+  return '<section class="settings-section"><div class="block">' +
+    '<div class="setting"><div class="setting-copy"><span class="setting-name">Start Miru when I sign in to Windows</span>' +
+      '<span class="hint">The tray app keeps the server running in the background. Use the tray menu to open it, restart it or quit.</span></div>' +
+      '<input type="checkbox" id="startup"' + (state.startAtLogin ? ' checked' : '') + ' aria-label="Start Miru when I sign in to Windows" /></div>' +
+    '</div></section>';
+}
+
+function renderAccountSection() {
+  return '<section class="settings-section">' +
+    '<div class="block"><h3>Sign-in</h3>' +
+      '<div class="setting"><div class="setting-copy"><span class="setting-name">Account name</span><span class="hint">Every television and phone signs in with this name.</span></div><span class="mono">' + esc(state.userName) + '</span></div>' +
+    '</div>' +
+    '<div class="block"><h3>Password</h3>' +
+      // A real form, so Enter in either box saves. Plain divs left Enter doing nothing at all,
+      // which read as a password that saved and then went back to the old one.
+      '<form id="password-form">' +
+        '<div class="row"><div class="field" style="margin:0"><label for="new-password">' + (state.hasPassword ? 'Change password' : 'Set a password') + '</label><input id="new-password" type="password" autocomplete="new-password" placeholder="' + (state.hasPassword ? 'New password' : 'No password is set') + '" /></div>' +
+        '<div class="field" style="margin:0"><label for="confirm-password">Confirm</label><input id="confirm-password" type="password" autocomplete="new-password" /></div></div>' +
+        '<div class="actions"><span class="spacer"></span><button class="btn primary" id="save-password" type="submit">Save password</button></div><div class="error" id="pw-err"></div><div class="hint" id="pw-note"></div>' +
+      '</form>' +
+    '</div></section>';
+}
+
+let skipSeries = null;
+let skipLoading = false;
+let skipSelected = '';
+let skipNote = '';
+
+function renderSkippingSection() {
+  if (!skipSeries) {
+    if (!skipLoading) {
+      skipLoading = true;
+      api('/skip')
+        .then((data) => {
+          skipSeries = data.series || [];
+          skipLoading = false;
+          if (currentView() === 'skipping') render();
+        })
+        .catch((error) => {
+          skipLoading = false;
+          skipNote = error.message;
+          if (currentView() === 'skipping') render();
+        });
+    }
+    return '<section class="settings-section"><div class="block"><p class="hint">' + esc(skipNote || 'Loading your shows…') + '</p></div></section>';
+  }
+  if (skipSeries.length === 0) {
+    return '<section class="settings-section"><div class="block"><p class="hint">No shows are in the library yet. Scan a folder that holds one and come back.</p></div></section>';
+  }
+  const chosen = skipSeries.find((show) => show.Id === skipSelected) || skipSeries[0];
+  const range = chosen.Skip || {};
+  return '<section class="settings-section">' +
+    '<div class="block"><h3>Set by hand</h3>' +
+      '<p class="hint">One range covers every episode of the show. Times are in seconds; credits are measured back from the end, so a show whose credits start at 41:30 of a 43:00 episode is 90.</p>' +
+      '<div class="field"><label for="skip-series">Show</label><select id="skip-series">' +
+        skipSeries.map((show) => '<option value="' + esc(show.Id) + '"' + (show.Id === chosen.Id ? ' selected' : '') + '>' + esc(show.Name) + (show.Skip ? ' · set' : '') + '</option>').join('') +
+      '</select></div>' +
+      '<div class="row">' +
+        '<div class="field"><label for="skip-intro-start">Intro starts (seconds)</label><input id="skip-intro-start" type="number" min="0" step="1" value="' + (range.introStart == null ? '' : range.introStart) + '" placeholder="e.g. 15" /></div>' +
+        '<div class="field"><label for="skip-intro-end">Intro ends (seconds)</label><input id="skip-intro-end" type="number" min="0" step="1" value="' + (range.introEnd == null ? '' : range.introEnd) + '" placeholder="e.g. 95" /></div>' +
+      '</div>' +
+      '<div class="field"><label for="skip-credits">Credits start this many seconds before the end</label><input id="skip-credits" type="number" min="0" step="1" value="' + (range.creditsOffset == null ? '' : range.creditsOffset) + '" placeholder="e.g. 90" /></div>' +
+      '<div class="actions"><button class="btn" id="skip-clear" type="button">Clear this show</button><span class="spacer"></span><button class="btn primary" id="skip-save" type="button">Save</button></div>' +
+      '<div class="hint" id="skip-note">' + esc(skipNote) + '</div><div class="error" id="skip-err"></div>' +
+    '</div>' +
+    '<div class="block"><h3>From the files themselves</h3>' +
+      '<p class="hint">A file whose own chapters are named “Intro”, “Opening”, “End Credits” or “Outro” already offers a skip without anything set here. A range set above wins over the chapter for the same type.</p>' +
+      '<p class="hint">When a file has neither, Miru asks TheIntroDB — a community list of intro, recap and credits times — once per episode and keeps the answer, so a show nobody has timed simply plays without a skip.</p>' +
+    '</div>' +
+  '</section>';
+}
+
+function renderMetadataSection() {
+  return '<section class="settings-section"><div class="block"><h3>The Movie Database</h3>' +
+    '<p class="hint">Synopses, cast and extra artwork come from The Movie Database. Miru works without a key; a free key from your TMDb account turns the extra details on.</p>' +
+    '<div class="field"><label for="tmdb-key">TMDb API key</label>' +
+      '<div class="key-row"><input id="tmdb-key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your API key" /><button class="btn small ghost" id="tmdb-reveal" type="button">Show</button></div></div>' +
+    '<p class="hint" id="tmdb-state">' + esc(tmdbLine()) + '</p>' +
+    '<div class="actions"><span class="spacer"></span>' + (state.tmdb && state.tmdb.saved ? '<button class="btn small ghost" id="tmdb-remove" type="button">Remove saved key</button>' : '') + '<button class="btn primary" id="tmdb-save" type="button">Save key</button></div>' +
+    '<div class="hint" id="tmdb-note"></div><div class="error" id="tmdb-err"></div>' +
+  '</div></section>';
+}
+
+function renderLiveSection() {
+  return '<section class="settings-section"><div class="block"><h3>Tunarr</h3>' +
+    '<p class="hint">Connect Miru directly to Tunarr. Enter the channel playlist and XMLTV guide URLs. This connection does not use Jellyfin or Plex.</p>' +
+    '<div class="field"><label for="tunarr-playlist">M3U playlist URL</label><input id="tunarr-playlist" type="url" value="' + esc(state.tunarrPlaylistUrl || '') + '" placeholder="http://192.168.1.x:8000/api/channels.m3u" /></div>' +
+    '<div class="field"><label for="tunarr-xmltv">XMLTV guide URL</label><input id="tunarr-xmltv" type="url" value="' + esc(state.tunarrXmltvUrl || '') + '" placeholder="http://192.168.1.x:8000/api/xmltv.xml" /></div>' +
+    '<div class="actions"><span class="spacer"></span><button class="btn primary" id="tunarr-save" type="button">Save Tunarr settings</button></div>' +
+    '<div class="hint" id="tunarr-note"></div><div class="error" id="tunarr-err"></div>' +
+  '</div></section>';
+}
+
+function renderSection(view) {
+  const section = SECTIONS[view];
+  root.innerHTML =
+    '<header class="settings-head">' + backChip('Settings') + '<h1>' + esc(section.name) + '</h1><p class="hint">' + esc(section.hint) + '</p></header>' +
+    (view === 'library' ? renderLibrarySection()
+      : view === 'skipping' ? renderSkippingSection()
+      : view === 'addresses' ? renderAddressesSection()
+      : view === 'startup' ? renderStartupSection()
+      : view === 'account' ? renderAccountSection()
+      : view === 'metadata' ? renderMetadataSection()
+      : renderLiveSection());
+  wire(view);
+}
+
+function wire(view) {
+  const back = root.querySelector('[data-back]');
+  if (back) back.onclick = () => { location.hash = ''; };
+
+  if (view === 'library') {
+    const scan = document.getElementById('scan');
+    if (scan) scan.onclick = async () => {
+      try {
+        await api('/scan', { method: 'POST', body: '{}' });
+        await load();
+      } catch (error) {
+        document.getElementById('err').textContent = error.message;
+        await load().catch(() => {});
+      }
+    };
+    const cancelScan = document.getElementById('scan-cancel');
+    if (cancelScan) cancelScan.onclick = async () => {
+      cancelScan.disabled = true;
+      try {
+        await api('/scan/cancel', { method: 'POST', body: '{}' });
+        await load();
+      } catch (error) {
+        document.getElementById('err').textContent = error.message;
+      }
+    };
+    document.getElementById('add-folder').onclick = () => openPicker();
+    root.querySelectorAll('[data-remove]').forEach((button) => {
+      button.onclick = async () => {
+        const remaining = (state.folders || []).map((folder) => folder.path).filter((value) => value !== button.dataset.remove);
+        try {
+          await api('/config', { method: 'POST', body: JSON.stringify({ folders: remaining }) });
+          await load();
+        } catch (error) {
+          document.getElementById('err').textContent = error.message;
+        }
+      };
+    });
+    return;
+  }
+
+  if (view === 'skipping') {
+    const select = document.getElementById('skip-series');
+    if (!skipSeries || skipSeries.length === 0) return;
+    if (select) {
+      select.value = skipSeries.some((show) => show.Id === skipSelected) ? skipSelected : skipSeries[0].Id;
+      select.onchange = () => { skipSelected = select.value; skipNote = ''; render(); };
+    }
+    const save = async (range, message = 'Saved. The app offers these the next time an episode starts.') => {
+      const target = document.getElementById('skip-err');
+      target.textContent = '';
+      try {
+        await api('/skip', { method: 'POST', body: JSON.stringify(Object.assign({ seriesId: select.value }, range)) });
+        const data = await api('/skip');
+        skipSeries = data.series || [];
+        skipNote = message;
+        render();
+      } catch (error) {
+        target.textContent = error.message;
+      }
+    };
+    const saveButton = document.getElementById('skip-save');
+    if (saveButton) saveButton.onclick = () => void save({
+      introStart: document.getElementById('skip-intro-start').value,
+      introEnd: document.getElementById('skip-intro-end').value,
+      creditsOffset: document.getElementById('skip-credits').value,
+    });
+    const clear = document.getElementById('skip-clear');
+    if (clear) clear.onclick = () => void save({ introStart: null, introEnd: null, creditsOffset: null }, "Cleared. The file's own chapters apply again.");
+    return;
+  }
+
+  if (view === 'addresses') {
+    root.querySelectorAll('[data-copy]').forEach((button) => {
+      button.onclick = () => navigator.clipboard.writeText(button.dataset.copy).then(() => { button.textContent = 'Copied'; });
+    });
+    const all = document.getElementById('copy-all');
+    if (all) all.onclick = () => navigator.clipboard.writeText((state.urls || []).join('\\n'));
+    return;
+  }
+
+  if (view === 'startup') {
+    const startup = document.getElementById('startup');
+    if (startup) startup.onchange = async (event) => {
+      try {
+        await api('/startup', { method: 'POST', body: JSON.stringify({ startAtLogin: event.target.checked }) });
+      } catch (error) {
+        event.target.checked = !event.target.checked;
+      }
+    };
+    return;
+  }
+
+  if (view === 'account') {
+    const savePassword = async () => {
+      const first = document.getElementById('new-password').value;
+      const second = document.getElementById('confirm-password').value;
+      const target = document.getElementById('pw-err');
+      target.textContent = '';
+      if (!first && !second) { target.textContent = 'Type the new password in both boxes, then save.'; return; }
+      if (first !== second) { target.textContent = 'The two passwords are not the same.'; return; }
+      try {
+        await api('/password', { method: 'POST', body: JSON.stringify({ password: first }) });
+        document.getElementById('new-password').value = '';
+        document.getElementById('confirm-password').value = '';
+        // Saving redraws the page, so the confirmation is written into the card that replaces it.
+        await load();
+        const note = document.getElementById('pw-note');
+        if (note) note.textContent = 'Password saved. It is used from now on, after a restart too.';
+      } catch (error) {
+        target.textContent = error.message;
+      }
+    };
+    const passwordForm = document.getElementById('password-form');
+    if (passwordForm) passwordForm.onsubmit = (event) => { event.preventDefault(); void savePassword(); };
+    return;
+  }
+
+  if (view === 'metadata') {
+    const tmdbKey = document.getElementById('tmdb-key');
+    const tmdbReveal = document.getElementById('tmdb-reveal');
+    tmdbReveal.onclick = () => {
+      const showing = tmdbKey.type === 'text';
+      tmdbKey.type = showing ? 'password' : 'text';
+      tmdbReveal.textContent = showing ? 'Show' : 'Hide';
+    };
+    document.getElementById('tmdb-save').onclick = async () => {
+      const note = document.getElementById('tmdb-note');
+      const target = document.getElementById('tmdb-err');
+      note.textContent = '';
+      target.textContent = '';
+      if (!tmdbKey.value.trim()) {
+        target.textContent = 'Enter the key from your TMDb account first.';
+        return;
+      }
+      const button = document.getElementById('tmdb-save');
+      button.disabled = true;
+      try {
+        const result = await api('/tmdb', { method: 'POST', body: JSON.stringify({ key: tmdbKey.value }) });
+        // The box is cleared before the redraw, so the key is not left sitting in the page either.
+        tmdbKey.value = '';
+        tmdbKey.type = 'password';
+        await load();
+        const saved = document.getElementById('tmdb-note');
+        if (saved) saved.textContent = result.fromEnvironment
+          ? 'Key saved. The environment key is still the one in use.'
+          : 'Key saved. Metadata lookups use it from now on.';
+      } catch (error) {
+        target.textContent = error.message;
+        button.disabled = false;
+      }
+    };
+    const tmdbRemove = document.getElementById('tmdb-remove');
+    if (tmdbRemove) tmdbRemove.onclick = async () => {
+      const target = document.getElementById('tmdb-err');
+      target.textContent = '';
+      tmdbRemove.disabled = true;
+      try {
+        await api('/tmdb', { method: 'POST', body: JSON.stringify({ remove: true }) });
+        await load();
+        const note = document.getElementById('tmdb-note');
+        if (note) note.textContent = 'Saved key removed.';
+      } catch (error) {
+        target.textContent = error.message;
+        tmdbRemove.disabled = false;
+      }
+    };
+    return;
+  }
+
+  const tunarrSave = document.getElementById('tunarr-save');
+  if (tunarrSave) tunarrSave.onclick = async () => {
+    const note = document.getElementById('tunarr-note');
+    const target = document.getElementById('tunarr-err');
+    note.textContent = '';
+    target.textContent = '';
+    tunarrSave.disabled = true;
+    try {
+      await api('/tunarr', { method: 'POST', body: JSON.stringify({
+        playlistUrl: document.getElementById('tunarr-playlist').value,
+        xmltvUrl: document.getElementById('tunarr-xmltv').value,
+      }) });
+      await load();
+      const saved = document.getElementById('tunarr-note');
+      if (saved) saved.textContent = 'Tunarr settings saved. The Live TV library is now available in Miru.';
+    } catch (error) {
+      target.textContent = error.message;
+      tunarrSave.disabled = false;
+    }
+  };
+}
+
+function renderDashboard() {
+  const view = currentView();
+  if (view) {
+    renderSection(view);
+    return;
+  }
+  renderLanding();
+}
+
+let shownSignature = '';
+
+function stateSignature(data) {
+  return JSON.stringify({
+    setup: data.setupComplete,
+    name: data.serverName,
+    user: data.userName,
+    hasPassword: data.hasPassword,
+    startup: data.startAtLogin,
+    items: data.items,
+    folders: data.folders,
+    lastScan: data.status && data.status.lastScan,
+    scan: data.status && data.status.scan,
+    skipped: data.status && data.status.skipped,
+    skips: data.skips,
+    urls: data.urls,
+    port: data.port,
+    tunarrPlaylistUrl: data.tunarrPlaylistUrl,
+    tunarrXmltvUrl: data.tunarrXmltvUrl,
+  });
+}
+
+async function load(quiet) {
+  const data = await api('/state');
+  const signature = stateSignature(data);
+  // A quiet poll that found nothing new does not redraw the page, so a box being typed in keeps
+  // its text and focus; a scan started elsewhere still shows up, and its end is drawn once.
+  if (quiet && signature === shownSignature) return;
+  shownSignature = signature;
+  state = data;
+  document.getElementById('brand-name').textContent = data.serverName;
+  document.getElementById('sign-out').hidden = !data.hasPassword;
+  document.getElementById('open-app').href = data.localUrl || '/';
+  if (!data.setupComplete && location.pathname.indexOf('setup') === -1) {
+    history.replaceState(null, '', '/setup');
+  }
+  if (data.setupComplete && location.pathname.indexOf('setup') !== -1) {
+    history.replaceState(null, '', '/admin');
+  }
+  render();
+}
+
+function render() {
+  if (!state) return;
+  if (!state.setupComplete) renderSetup();
+  else renderDashboard();
+}
+
+window.addEventListener('hashchange', () => {
+  if (!state || !state.setupComplete) return;
+  render();
+  window.scrollTo({ top: 0 });
+});
+
+// Folder picker
+let pickerPath = '';
+async function showFolder(target) {
+  const data = await api('/browse' + (target ? '?path=' + encodeURIComponent(target) : ''));
+  pickerPath = data.path;
+  document.getElementById('pick-count').textContent = data.videos + (data.videos === 1 ? ' video here' : ' videos here');
+  document.getElementById('crumbs').innerHTML =
+    '<span class="mono" style="flex:1">' + esc(data.path) + '</span>' +
+    data.drives.map((drive) => '<button class="btn small ghost" data-drive="' + esc(drive.path) + '">' + esc(drive.name) + '</button>').join('') +
+    '<button class="btn small ghost" data-drive="' + esc(data.home) + '">Home</button>';
+  document.getElementById('crumbs').querySelectorAll('[data-drive]').forEach((button) => {
+    button.onclick = () => showFolder(button.dataset.drive);
+  });
+  document.getElementById('pick-up').disabled = !data.parent;
+  document.getElementById('pick-up').onclick = () => { if (data.parent) showFolder(data.parent); };
+  document.getElementById('listing').innerHTML = data.dirs.length
+    ? data.dirs.map((dir) => '<button data-dir="' + esc(dir.path) + '">📁 <span>' + esc(dir.name) + '</span></button>').join('')
+    : '<div class="empty">No folders you can read here.</div>';
+  document.getElementById('listing').querySelectorAll('[data-dir]').forEach((button) => {
+    button.onclick = () => showFolder(button.dataset.dir);
+  });
+}
+
+function openPicker() {
+  document.getElementById('picker').classList.add('open');
+  showFolder(pickerPath || '').catch(() => {});
+}
+
+document.getElementById('pick-close').onclick = () => document.getElementById('picker').classList.remove('open');
+document.getElementById('pick-use').onclick = async () => {
+  const current = (state.folders || []).map((folder) => folder.path);
+  if (current.some((value) => value.toLowerCase() === pickerPath.toLowerCase())) {
+    document.getElementById('picker').classList.remove('open');
+    return;
+  }
+  const next = current.concat(pickerPath);
+  try {
+    if (state.setupComplete) await api('/config', { method: 'POST', body: JSON.stringify({ folders: next }) });
+    else await api('/setup', { method: 'POST', body: JSON.stringify({ folders: next, step: 'folders' }) });
+    document.getElementById('picker').classList.remove('open');
+    await load();
+  } catch (error) {
+    document.getElementById('pick-count').textContent = error.message;
+  }
+};
+
+document.getElementById('sign-out').onclick = async () => {
+  await api('/logout', { method: 'POST', body: '{}' }).catch(() => {});
+  state = null;
+  renderLogin();
+};
+
+load().catch(() => { if (!state) renderLogin(); });
+// Follow the server, including a scan started from the app or another browser. The signature check
+// in load() means an unchanged page is not redrawn, and the last read always lands after the scan
+// stops, so the page cannot be left saying "Scanning…" forever.
+setInterval(() => { load(true).catch(() => {}); }, 2500);
+</script>
+</body>
+</html>`
+}

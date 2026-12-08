@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto"
-import { createReadStream, promises as fs, statSync } from "node:fs"
+import { createReadStream, promises as fs, readdirSync, statSync } from "node:fs"
 import http from "node:http"
 import type { IncomingMessage, ServerResponse } from "node:http"
 import net from "node:net"
@@ -7,6 +7,7 @@ import type { AddressInfo } from "node:net"
 import os from "node:os"
 import path from "node:path"
 import dgram from "node:dgram"
+import { Readable } from "node:stream"
 import { spawn, type ChildProcess } from "node:child_process"
 import {
   SHOW_LIBRARY_ID,
@@ -19,6 +20,8 @@ import {
   type UserItemData,
 } from "./mediaLibrary"
 import { handleAdmin, type AdminBridge, type AdminStats } from "./admin"
+import { SkipStore, segmentsFor, type MediaSegment, type SegmentType, type SkipRange } from "./segments"
+import { IntroDb } from "./introdb"
 import {
   compareShadow,
   compareTvmazeShadow,
@@ -36,6 +39,46 @@ import { selectSimilar, SIMILAR_LIMIT } from "./similar"
 import { createScanJob, type ScanState } from "./scanJob"
 import { hashPassword, isLoopbackHost, serverAddresses, type MiruConfig } from "./config"
 import { discoverServers } from "./discover"
+import { tunarrChannel, tunarrChannels, tunarrConfigured, tunarrLibrary, tunarrPrograms, type TunarrChannel } from "./tunarr"
+import { enrichGuidePrograms } from "./guideMeta"
+
+/**
+ * The tray can start Miru before a user's updated PATH is visible to background processes.
+ * Resolve the common Windows package-manager installs as well as ordinary PATH entries so live
+ * transcodes do not silently fail with `spawn ffmpeg ENOENT`.
+ */
+function resolveFfmpeg(preferred?: string) {
+  const explicit = (preferred || process.env.MIRU_FFMPEG || "").trim()
+  const candidates: string[] = []
+  if (explicit) candidates.push(explicit)
+  const executable = process.platform === "win32" ? "ffmpeg.exe" : "ffmpeg"
+  for (const folder of (process.env.PATH || "").split(path.delimiter).filter(Boolean)) {
+    candidates.push(path.join(folder, executable))
+  }
+  const local = process.env.LOCALAPPDATA
+  if (process.platform === "win32" && local) {
+    const packages = path.join(local, "Microsoft", "WinGet", "Packages")
+    try {
+      for (const packageName of readdirSync(packages)) {
+        if (!/ffmpeg/i.test(packageName)) continue
+        const packageDir = path.join(packages, packageName)
+        for (const version of readdirSync(packageDir)) {
+          candidates.push(path.join(packageDir, version, "bin", executable))
+        }
+      }
+    } catch {
+      // FFmpeg is optional until a feature needs to transcode.
+    }
+  }
+  for (const candidate of candidates) {
+    try {
+      if (statSync(candidate).isFile()) return candidate
+    } catch {
+      // Try the next known location.
+    }
+  }
+  return explicit || executable
+}
 
 /**
  * Miru's own media server: the library on this machine, answered in the shapes the client
@@ -44,6 +87,11 @@ import { discoverServers } from "./discover"
  */
 
 const VERSION = "10.10.7"
+
+function publicTunarrChannel(channel: TunarrChannel) {
+  const { TunarrLogo, TunarrGuideId: _guideId, TunarrStreamUrl: _streamUrl, ...item } = channel
+  return { ...item, ImageTags: TunarrLogo ? { Primary: "tunarr" } : undefined }
+}
 /**
  * How many of one show's episodes a search page may hold.
  *
@@ -358,7 +406,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
   const cacheDir = options.cacheDir ?? path.join(process.cwd(), ".miru-server")
   let roots = options.roots ?? defaultLibraryPaths()
   const log = options.log ?? ((message: string) => console.log(message))
-  const ffmpeg = options.ffmpeg || process.env.MIRU_FFMPEG || "ffmpeg"
+  const ffmpeg = resolveFfmpeg(options.ffmpeg)
   let userName = options.userName || process.env.MIRU_USER || "Miru"
   let password = options.password ?? process.env.MIRU_PASSWORD ?? ""
   let serverName = options.serverName || process.env.MIRU_SERVER_NAME || "Miru Server"
@@ -385,7 +433,16 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
 
   // What people have changed by hand, and the artwork they chose: read from disk at start, kept in
   // memory beside the library, and never written into the library itself.
-  const libraryMeta = createLibraryMeta({ cacheDir, metadata, entries: () => library.entries, log })
+  const libraryMeta = createLibraryMeta({
+    cacheDir,
+    metadata,
+    entries: () => library.entries,
+    log,
+    // A wordmark downloaded from the provider is drawn at the size the app shows it at once, in
+    // the background, so the first page that draws it is answered from the copy - unless the file
+    // is one the serving path hands over as it is.
+    warmArt: (file) => void drawLogoCopy(file),
+  })
 
   /**
    * The film collections the library already holds the makings of.
@@ -517,10 +574,52 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
   const store = new StateStore(path.join(cacheDir, "state.json"))
   await store.load()
   await libraryMeta.load()
+  // The intro and credits points a household set by hand. Chapter answers are read from the files
+  // on every scan and need no file of their own; this one holds only what a person typed.
+  const skips = new SkipStore(path.join(cacheDir, "segments.json"))
+  await skips.load()
+  // Where intros and credits are for files that do not name them: asked once per episode, kept.
+  const introDb = new IntroDb(path.join(cacheDir, "introdb.json"), { base: process.env.MIRU_INTRODB_URL, log })
+  await introDb.load()
 
   let lastScan: string | null = null
   let library: MediaLibrary = { libraries: [], entries: new Map(), playable: [], skipped: [], errors: 0 }
   let folderStats: AdminStats["folders"] = []
+
+  /**
+   * The third answer, for the kinds a file does not already answer. TheIntroDB is asked only when
+   * chapters and a hand-set range leave a gap, so a well-described file costs no request at all.
+   */
+  // A title the matcher cannot place is not searched for again this run: an unmatched show would
+  // otherwise cost a provider search on every episode start.
+  const matchAttempted = new Set<string>()
+  const withIntroDb = async (entry: LibraryEntry, current: MediaSegment[]): Promise<MediaSegment[]> => {
+    if (process.env.MIRU_INTRODB === "0") return current
+    const kinds: SegmentType[] = ["Recap", "Preview", "Intro", "Outro"]
+    const missing = kinds.filter((type) => !current.some((segment) => segment.Type === type))
+    if (missing.length === 0) return current
+    const item = entry.item
+    const series = item.Type === "Episode" && item.SeriesId ? library.entries.get(item.SeriesId)?.item : undefined
+    const subject = series || item
+    const meta = { Id: subject.Id, Name: subject.Name, Type: subject.Type, ProductionYear: subject.ProductionYear }
+    // A remembered match costs nothing; without one, let the matcher look the title up once.
+    let match = await metadata.knownMatch(meta).catch(() => null)
+    if (!match && !matchAttempted.has(meta.Id)) {
+      matchAttempted.add(meta.Id)
+      match = await metadata.match(meta).catch(() => null)
+    }
+    if (!match) return current
+    const found = await introDb.segments({
+      tmdbId: match.tmdbId,
+      kind: match.kind,
+      season: item.Type === "Episode" ? item.ParentIndexNumber ?? null : null,
+      episode: item.Type === "Episode" ? item.IndexNumber ?? null : null,
+      durationTicks: entry.durationTicks,
+      itemId: item.Id,
+    })
+    const extra = found.filter((segment) => missing.includes(segment.Type))
+    return extra.length > 0 ? [...current, ...extra].sort((a, b) => a.StartTicks - b.StartTicks) : current
+  }
 
   const user = () => ({ Id: userId, Name: userName, HasPassword: Boolean(options.store ? Boolean(options.store.config().passwordHash) : password), PrimaryImageTag: undefined })
 
@@ -584,6 +683,17 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     return target === base || target.startsWith(base.endsWith(path.sep) ? base : base + path.sep)
   }
 
+  // The wordmarks are filled in and drawn once the server is up. Both passes read constants this
+  // function declares further down, so a scan that starts before the function has finished - the
+  // first scan of a server told not to defer it - must not start them: `warmingReady` is turned on
+  // after the server is listening, and every scan after that warms them as it commits.
+  let warmingReady = false
+  let logoCopiesRun = false
+  /** The copy pass as it stands, so a server that stops can wait for its encoder to finish. */
+  let logoCopiesDone: Promise<void> | null = null
+  /** Set when the server stops, so a background pass does not start another picture. */
+  let closed = false
+
   const scanJob = createScanJob({
     scan: ({ signal, onProgress }) =>
       // The folders are copied so a change made while this scan runs is read by the next one.
@@ -592,8 +702,20 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     commit: async (next) => {
       library = next
       // The provider's stored answers become the overlay every page reads: a scan is where the
-      // library is rebuilt, so it is where the overlay is rebuilt with it.
+      // library is rebuilt, so it is where the overlay is rebuilt with it. The answers read for the
+      // library that has just been replaced are dropped first - a film the scan has added has none
+      // yet, and without this it would carry no score until the server restarted.
+      libraryMeta.forgetFacts()
       void libraryMeta.warmFacts()
+      // A title the library holds and the provider can name is drawn with its wordmark where one
+      // exists, even if the artwork job never visited it: a scan is when the library is known, so
+      // it is where the wordmarks it is missing are fetched. Both passes only start once the
+      // server is listening (`warmingReady`): the first scan of a server told not to defer it runs
+      // before the drawing code has its constants in place, and a download would reach into them.
+      if (warmingReady) {
+        void libraryMeta.warmLogos()
+        warmLogoCopies()
+      }
       // A film added or removed changes the collections: the next page builds them again.
       collections.invalidate()
       // And it changes what a shelf could be drawn from. The index is read again on the next
@@ -842,18 +964,28 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         return true
       })
     }
+    // The provider overlay is applied more than once to the same row - the search filters read it,
+    // the sort reads it, and the page draws it - so it is worked out once for this request.
+    const shownItems = new Map<string, MediaItem>()
+    const shownItem = (entry: { item: MediaItem }) => {
+      const known = shownItems.get(entry.item.Id)
+      if (known) return known
+      const next = libraryMeta.apply(entry.item)
+      shownItems.set(entry.item.Id, next)
+      return next
+    }
     // What a viewer searches for is the name they were shown, so every match is made against the
     // item as the app draws it: the provider's episode title rather than the release file name the
     // row no longer says, and a show's official title rather than the folder it was read from.
     if (search) {
       pool = pool.filter((entry) => {
-        const shown = libraryMeta.apply(entry.item)
+        const shown = shownItem(entry)
         return shown.Name.toLowerCase().includes(search) || (shown.SeriesName || "").toLowerCase().includes(search)
       })
     }
     if (startsWith) {
       pool = pool.filter((entry) => {
-        const shown = libraryMeta.apply(entry.item)
+        const shown = shownItem(entry)
         return shown.Name.toLowerCase().startsWith(startsWith) || (shown.SeriesName || "").toLowerCase().startsWith(startsWith)
       })
     }
@@ -862,6 +994,14 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       .split(",")
       .map((value) => value.trim().toLowerCase())
       .filter(Boolean)
+    // A rating or a release date is the provider's answer, and the overlay that carries it is read
+    // once per run: straight after a restart - before any page has needed a title - it is empty,
+    // and the first Rating sort would compare zeros and hand the list back in the order it arrived
+    // in, with Rating ticked. Reading it here is a walk over stored answers, not the network, and
+    // the walk already in flight is the one waited for.
+    if (sortFields.some((field) => field === "communityrating" || field === "criticrating" || field === "premieredate")) {
+      await libraryMeta.warmFacts()
+    }
     if (sortFields.includes("random")) {
       pool = [...pool]
       for (let index = pool.length - 1; index > 0; index -= 1) {
@@ -870,13 +1010,15 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       }
     } else {
       const descending = q("SortOrder").toLowerCase() === "descending"
-      // A list sorted by name is read by the names on screen, so it is sorted under those names: a
-      // show the provider titled, or an episode it named, must not sit wherever its folder or file
-      // name used to be - that is how a retitled series came to sit between two neighbours it does
-      // not belong between. A search is the same question asked of every kind at once. No other
-      // sort is reshaped: a date or a year is the library's own either way.
-      const byName = search || sortFields.some((field) => field === "sortname" || field === "name")
-      const rows = pool.map((entry) => ({ entry, item: byName ? libraryMeta.apply(entry.item) : entry.item }))
+      // Every sort is read off the item as the app draws it, never off the bare file record: a
+      // rating or a release date the file does not carry is filled from the provider, so sorting on
+      // the file's empty field put the whole library in one heap and handed it back in the order it
+      // arrived in - a library asked for by Rating came back alphabetical, and the viewer's sort
+      // looked like it had not been applied at all. The name is the same question: a show the
+      // provider titled, or an episode it named, must sit between the neighbours it is shown
+      // between, not wherever its folder or file name used to be. A search is every kind asked at
+      // once, under the same names.
+      const rows = pool.map((entry) => ({ entry, item: shownItem(entry) }))
       // A year, a release date or a watched date the server did not give is not a value, so a
       // title without one stands after everything dated - in either direction - instead of leading
       // the oldest list as if it were from year zero, or the most recently watched list as if it
@@ -917,13 +1059,59 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
 
   // ---------------------------------------------------------------- media streaming
 
-  async function serveFile(req: IncomingMessage, res: ServerResponse, file: string, contentType: string) {
+  /**
+   * How long a browser may keep a picture, and the tag that lets it ask for the one it holds.
+   *
+   * Minutes rather than a day, and `immutable` is never claimed: the scan's tag names the file,
+   * not what is in it, so a poster replaced under the same name (`folder.jpg` swapped in the
+   * dashboard) keeps the URL. Ten minutes keeps a browsing session off the network and still lets
+   * a new picture arrive while the viewer is in the room; after that the conditional request
+   * answers 304 and costs a header rather than the picture.
+   */
+  const ART_CACHE = "public, max-age=600"
+  /** The width a title's wordmark is drawn at: the width the app asks for (`logoSrc`), which is
+   *  wide enough for the 92-pixel box a hero draws at the density of a television. */
+  const LOGO_WIDTH = 800
+  /** A wordmark no heavier than this is served as it is. Starting an encoder to reproduce a small
+   *  picture at the size it already is costs about two seconds on Windows and buys nothing. */
+  const LOGO_AS_IS = 256 * 1024
+  /** A wordmark's URL carries the tag of the picture it names, so a browser may keep it for good:
+   *  a new choice is a new URL, and a picture that cannot have changed is never asked for again. */
+  const LOGO_CACHE = "public, max-age=31536000, immutable"
+
+  /**
+   * Answer with a file, by byte ranges where the client asked for one.
+   *
+   * `options` is how a picture says it may be kept: `cache` names a freshness, and a browser that
+   * already holds the picture is answered 304 from the `if-none-match` it sent rather than the
+   * bytes again. The media passes nothing and is answered `no-store`, as it always was, with its
+   * ranges read from the file as it is now.
+   */
+  async function serveFile(
+    req: IncomingMessage,
+    res: ServerResponse,
+    file: string,
+    contentType: string,
+    options?: { cache: string; etag?: string },
+  ) {
     let stat
     try {
       stat = await fs.stat(file)
     } catch {
       notFound(res)
       return
+    }
+    const cache = options?.cache || "no-store"
+    // A picture is tagged by the file's own size and time (or by the key the copy was drawn under),
+    // so a browser can ask whether the one it holds is still the one on disk.
+    const tag = options ? options.etag || `"${md5(`${file}|${stat.size}|${stat.mtimeMs}`)}"` : undefined
+    if (tag) {
+      const given = req.headers["if-none-match"]
+      if (typeof given === "string" && given.split(",").some((value) => value.trim() === tag)) {
+        res.writeHead(304, { ...CORS, etag: tag, "cache-control": cache })
+        res.end()
+        return
+      }
     }
     const range = typeof req.headers.range === "string" ? req.headers.range : ""
     if (range) {
@@ -933,14 +1121,16 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         const start = hasStart ? Number(match[1]) : Math.max(0, stat.size - Number(match[2]))
         const end = hasStart && match[2] !== "" ? Math.min(Number(match[2]), stat.size - 1) : stat.size - 1
         if (start <= end) {
-          res.writeHead(206, {
+          const headers: Record<string, string | number> = {
             ...CORS,
             "content-type": contentType,
             "content-length": end - start + 1,
             "content-range": `bytes ${start}-${end}/${stat.size}`,
             "accept-ranges": "bytes",
-            "cache-control": "no-store",
-          })
+            "cache-control": cache,
+          }
+          if (tag) headers.etag = tag
+          res.writeHead(206, headers)
           if (req.method === "HEAD") {
             res.end()
             return
@@ -953,13 +1143,15 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         }
       }
     }
-    res.writeHead(200, {
+    const headers: Record<string, string | number> = {
       ...CORS,
       "content-type": contentType,
       "content-length": stat.size,
       "accept-ranges": "bytes",
-      "cache-control": "no-store",
-    })
+      "cache-control": cache,
+    }
+    if (tag) headers.etag = tag
+    res.writeHead(200, headers)
     if (req.method === "HEAD") {
       res.end()
       return
@@ -970,81 +1162,189 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     stream.pipe(res)
   }
 
-  function run(binary: string, args: string[]) {
-    return new Promise<{ ok: boolean; stderr: string }>((resolve) => {
-      const child = spawn(binary, args, { windowsHide: true, stdio: ["ignore", "ignore", "pipe"] })
+  /**
+   * Run a binary, and answer with its exit status and what it said.
+   *
+   * `stdout` is only collected when asked for: ffmpeg writes a picture to a file and its words are
+   * only interesting when it fails, while ffprobe's answer is the line it prints. Both are kept to
+   * the end of their stream, where the error and the answer are, rather than the progress spam in
+   * between.
+   */
+  function run(binary: string, args: string[], wanted?: "stdout") {
+    return new Promise<{ ok: boolean; stdout: string; stderr: string }>((resolve) => {
+      const child = spawn(binary, args, {
+        windowsHide: true,
+        stdio: ["ignore", wanted ? "pipe" : "ignore", "pipe"],
+      })
+      let stdout = ""
       let stderr = ""
+      child.stdout?.on("data", (chunk: Buffer) => {
+        stdout = (stdout + chunk.toString()).slice(0, 4096)
+      })
       child.stderr?.on("data", (chunk: Buffer) => {
         stderr = (stderr + chunk.toString()).slice(-2000)
       })
-      child.on("error", (error) => resolve({ ok: false, stderr: error.message }))
-      child.on("close", (code) => resolve({ ok: code === 0, stderr }))
+      child.on("error", (error) => resolve({ ok: false, stdout: "", stderr: error.message }))
+      child.on("close", (code) => resolve({ ok: code === 0, stdout: stdout.trim(), stderr }))
     })
   }
 
-  const frames = new Map<string, Promise<string | null>>()
+  /**
+   * The ffprobe that sits beside the ffmpeg this server transcodes with.
+   *
+   * The two are built and installed together, and `resolveFfmpeg` already knows how to find one of
+   * them past a tray that started before the viewer's PATH was updated. Asking the folder it
+   * resolved keeps the picture probe working where an `ffprobe` on PATH does not.
+   */
+  const ffprobe = (() => {
+    const beside = path.join(path.dirname(ffmpeg), process.platform === "win32" ? "ffprobe.exe" : "ffprobe")
+    try {
+      if (statSync(beside).isFile()) return beside
+    } catch {
+      // Not beside it: an ordinary PATH entry is the next place to look.
+    }
+    return process.env.MIRU_FFPROBE || (process.platform === "win32" ? "ffprobe.exe" : "ffprobe")
+  })()
+
+  /** Pictures being written, by the file they are written to, so two asks of one picture are one run. */
+  const drawing = new Map<string, Promise<string | null>>()
+  /** How many shelf pictures may be drawn at once. A first visit asks for a hundred posters and
+   *  ffmpeg is a process per picture: four at a time keeps the shelf arriving without the CPU
+   *  disappearing. */
+  const ART_SLOTS = 4
+  /** The JPEG quality a shelf picture is drawn at. A card is a few hundred pixels wide and the
+   *  picture is never shown larger than the ask, so a middle setting keeps every edge a television
+   *  can see and the file in the tens of kilobytes; the near-lossless end cost two to three times
+   *  the bytes for detail that the card throws away. */
+  const ART_QUALITY = 5
+  /** The same picture when it carries transparency, where the scale runs the other way: a WebP
+   *  quality of 80 keeps the cut-out edge of a wordmark and still weighs a tenth of the PNG. */
+  const ART_WEBP_QUALITY = 80
+  /** The widest copy this server draws. A 4K panel is 3840 across and a backdrop is asked for at
+   *  the screen's own width, so this is the size a 4K television is answered with - no picture is
+   *  ever drawn wider than the panel it will fill. */
+  const ART_MAX_WIDTH = 3840
+  /** From this width a picture is full-screen art rather than a card's, and it is the one size
+   *  where the file that was found may already be the copy the screen needs (see `serveArt`). */
+  const FULL_ART_FROM = 1600
+  /** How many full-screen pictures may be drawn at once. A hero asks for one at a time, and its
+   *  draw is not counted against the shelf's four so it never waits behind sixty posters; but a
+   *  search page or a screensaver warms several backdrops in a burst, and twenty 3,840-wide lanczos
+   *  encodes beside a live transcode is a television that stutters. Two keeps the picture that fills
+   *  the screen ahead of the shelf without the burst becoming a stampede. */
+  const SCREEN_SLOTS = 2
+  /** Bytes per pixel above which a JPEG is a provider's near-lossless copy rather than a picture
+   *  compressed for a screen. A frame compressed for a television runs around a tenth to a fifth of
+   *  a byte a pixel; the backdrops this library holds run 0.4 to 0.6, so a 1920-wide one can weigh a
+   *  megabyte where a copy drawn for a 1080p panel weighs a quarter of that. */
+  const ART_HEAVY = 0.3
+  const drawWaiting: (() => void)[] = []
+  let drawRunning = 0
+
+  /**
+   * A picture written once into the cache folder, answered with the file it was written to.
+   *
+   * The two pictures this server draws are the same job: a frame cut from the film and a poster
+   * scaled to the width of a card are each named by the file they will be written to, and if that
+   * file is not there - or a run is already writing it - the drawing is done once and every asker
+   * is answered from the one result. What is drawn is the caller's: the frame path seeks into the
+   * film and crops to a shape, the artwork path scales a picture that already has one.
+   *
+   * `slots` is how many drawings may run at once, and only the shelf passes it. A frame is drawn
+   * for one screen at a time and is not counted, so a shelf arriving never holds a frame back and
+   * a frame never spends the shelf's budget.
+   */
+  async function drawTo(target: string, draw: () => Promise<boolean>, slots?: number) {
+    // A drawing that is running is waited for before the file is looked for: the encoder creates
+    // the file when it starts, so an ask that looked first would be answered with a copy that is
+    // still being written - an empty or half-finished picture.
+    const running = drawing.get(target)
+    if (running) return running
+    // The promise is registered before anything is awaited, and the file is looked for inside it:
+    // two asks that arrive together would otherwise both find no drawing and both start one, and
+    // the second would write the file the first is still writing.
+    const promise = (async () => {
+      try {
+        await fs.access(target)
+        return target
+      } catch {
+        // Drawn on the first ask, then served from disk.
+      }
+      if (slots) {
+        if (drawRunning >= slots) await new Promise<void>((resolve) => drawWaiting.push(resolve))
+        drawRunning += 1
+      }
+      try {
+        await fs.mkdir(path.dirname(target), { recursive: true })
+        const made = await draw()
+        // A drawing that failed can still have left part of a file behind, and the next ask would
+        // be answered with it: what was not drawn is taken away so the picture is drawn again.
+        if (!made) await fs.rm(target, { force: true })
+        return made ? target : null
+      } finally {
+        if (slots) {
+          drawRunning -= 1
+          drawWaiting.shift()?.()
+        }
+      }
+    })()
+    drawing.set(target, promise)
+    try {
+      return await promise
+    } finally {
+      drawing.delete(target)
+    }
+  }
 
   /** A JPEG frame from the film, cropped to the shape the client asked for. */
   async function frameFor(entry: LibraryEntry, file: string, portrait: boolean, width: number) {
     const key = md5(`${file}|${portrait ? "portrait" : "wide"}|${width}`)
     const target = path.join(cacheDir, "images", `${key}.jpg`)
-    try {
-      await fs.access(target)
-      return target
-    } catch {
-      // Generated on first ask, then served from disk.
-    }
-    const running = frames.get(target)
-    if (running) return running
-    const promise = (async () => {
-      await fs.mkdir(path.dirname(target), { recursive: true })
-      const even = Math.max(160, Math.min(1920, Math.round(width / 2) * 2))
-      const height = portrait ? Math.round((even * 3) / 2 / 2) * 2 : Math.round((even * 9) / 16 / 2) * 2
-      // The JPEG encoder wants full-range 8-bit YUV; a film is usually limited-range and often
-      // 10-bit, so the frame is converted here rather than left to fail in the encoder.
-      const filter = `scale=${even}:${height}:force_original_aspect_ratio=increase,crop=${even}:${height},format=yuvj420p`
-      const duration = entry.durationTicks / TICKS
-      const preferred = duration > 1 ? Math.min(Math.max(duration * 0.12, 0.5), duration - 0.5) : 0
-      // A short clip has no frame ten percent in that is worth seeking to; and a seek past the end
-      // is not an error to ffmpeg, it simply writes nothing, so the head of the film is tried too.
-      const attempts = preferred > 0.25 ? [preferred, 0] : [0]
-      let failure = ""
-      for (const at of attempts) {
-        const result = await run(ffmpeg, [
-          "-hide_banner",
-          "-loglevel",
-          "error",
-          ...(at > 0 ? ["-ss", at.toFixed(2)] : []),
-          "-i",
-          file,
-          "-frames:v",
-          "1",
-          "-vf",
-          filter,
-          "-q:v",
-          "3",
-          "-y",
-          target,
-        ])
-        if (result.ok) {
-          const written = await fs.access(target).then(
-            () => true,
-            () => false,
-          )
-          if (written) return target
-        } else {
-          failure = result.stderr
-        }
+    return drawTo(target, () => drawFrame(entry, file, target, portrait, width))
+  }
+
+  /** The drawing half of `frameFor`: seek into the film and cut one frame to the shape asked for. */
+  async function drawFrame(entry: LibraryEntry, file: string, target: string, portrait: boolean, width: number) {
+    const even = Math.max(160, Math.min(1920, Math.round(width / 2) * 2))
+    const height = portrait ? Math.round((even * 3) / 2 / 2) * 2 : Math.round((even * 9) / 16 / 2) * 2
+    // The JPEG encoder wants full-range 8-bit YUV; a film is usually limited-range and often
+    // 10-bit, so the frame is converted here rather than left to fail in the encoder.
+    const filter = `scale=${even}:${height}:force_original_aspect_ratio=increase,crop=${even}:${height},format=yuvj420p`
+    const duration = entry.durationTicks / TICKS
+    const preferred = duration > 1 ? Math.min(Math.max(duration * 0.12, 0.5), duration - 0.5) : 0
+    // A short clip has no frame ten percent in that is worth seeking to; and a seek past the end
+    // is not an error to ffmpeg, it simply writes nothing, so the head of the film is tried too.
+    const attempts = preferred > 0.25 ? [preferred, 0] : [0]
+    let failure = ""
+    for (const at of attempts) {
+      const result = await run(ffmpeg, [
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        ...(at > 0 ? ["-ss", at.toFixed(2)] : []),
+        "-i",
+        file,
+        "-frames:v",
+        "1",
+        "-vf",
+        filter,
+        "-q:v",
+        "3",
+        "-y",
+        target,
+      ])
+      if (result.ok) {
+        const written = await fs.access(target).then(
+          () => true,
+          () => false,
+        )
+        if (written) return true
+      } else {
+        failure = result.stderr
       }
-      log(`Could not draw artwork from ${path.basename(file)}${failure ? `: ${failure}` : ""}`)
-      return null
-    })()
-    frames.set(target, promise)
-    try {
-      return await promise
-    } finally {
-      frames.delete(target)
     }
+    log(`Could not draw artwork from ${path.basename(file)}${failure ? `: ${failure}` : ""}`)
+    return false
   }
 
   /** A file to draw artwork from: a season and a series have none, so the first episode is used. */
@@ -1053,23 +1353,370 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     return playableEntries().find((candidate) => candidate.file && candidate.ancestors.includes(entry.item.Id))?.file
   }
 
+  /** Whether a file the scan named is still there to be served. */
+  const onDisk = (file: string) => fs.access(file).then(
+    () => true,
+    () => false,
+  )
+
+  /**
+   * A tag is the scan's word that artwork exists, and that word outlives the file it names: a
+   * `folder.jpg` tidied away, or a film's whole folder deleted, leaves an entry promising a picture
+   * that is no longer there. When there is nothing left to serve, the claim goes with it, so the app
+   * draws its placeholder instead of asking for the same 404 on every visit. The wordmark is a file
+   * of its own and is left alone; a rescan puts the tags back if the artwork returns.
+   */
+  function forgetArtwork(entry: LibraryEntry) {
+    const logo = entry.item.ImageTags?.Logo
+    if (!entry.item.ImageTags?.Primary && !entry.item.BackdropImageTags?.length) return
+    entry.item.ImageTags = logo ? { Logo: logo } : {}
+    entry.item.BackdropImageTags = []
+  }
+
+  /**
+   * A copy of a picture at the width it is drawn at, drawn once and kept on disk.
+   *
+   * The width is the only thing asked of it and the picture's own shape is kept (`-2`); a picture
+   * narrower than the ask is left at its own width, so a card asking for 400 is never answered with
+   * a 320-wide poster blown up to it. `ART_QUALITY` is the encoder setting that decides what the
+   * picture weighs.
+   *
+   * A JPEG is drawn as a JPEG. Anything that can carry transparency - a wordmark cut out of its
+   * background, artwork a provider keeps as a PNG - is drawn as a WebP instead: it keeps the alpha
+   * that a JPEG would flatten onto black, and a provider's logo, which can be eight thousand pixels
+   * of PNG, comes out in the tens of kilobytes rather than the hundreds a scaled PNG still weighs.
+   *
+   * A full-screen picture is drawn as wide as the screen asks - up to a 4K panel's 3840 - where a
+   * card is never drawn past 480. It keeps the same encoder setting as a card: at 3100 across, a
+   * copy drawn at this setting and one drawn a step gentler were indistinguishable at 1:1, and the
+   * gentler copy cost a quarter more bytes for the difference.
+   *
+   * The cache key carries the file's size and mtime, so a poster replaced on disk is drawn again
+   * rather than served from the copy of the one before it, and the encoder's settings, so changing
+   * how hard it works redraws rather than serving copies made the old way.
+   */
+  async function scaledArt(
+    file: string,
+    width: number,
+  ): Promise<{ file: string; etag: string; mime: string } | null> {
+    let stat
+    try {
+      stat = await fs.stat(file)
+    } catch {
+      return null
+    }
+    const even = artAsk(width)
+    const jpeg = /\.jpe?g$/i.test(file)
+    const kind = jpeg ? "jpg" : "webp"
+    // One setting for every picture, and the one name carries into both the cache key and the
+    // encoder below: a key that said one quality while the bytes were drawn at another would serve
+    // the old copy for ever.
+    const quality = jpeg ? ART_QUALITY : ART_WEBP_QUALITY
+    const key = md5(`${file}|${stat.size}|${stat.mtimeMs}|${even}|q${quality}|${kind}`)
+    const target = path.join(cacheDir, "images", `art-${key}.${kind}`)
+    const done = { file: target, etag: `"art-${key}"`, mime: jpeg ? "image/jpeg" : "image/webp" }
+    const drawn = await drawTo(
+      target,
+      async () => {
+        const result = await run(ffmpeg, [
+          "-hide_banner",
+          "-loglevel",
+          "error",
+          "-i",
+          file,
+          "-frames:v",
+          "1",
+          "-vf",
+          // The JPEG encoder wants full-range 8-bit YUV, where a picture with alpha must keep it.
+          `scale='min(${even},iw)':-2:flags=lanczos${jpeg ? ",format=yuvj420p" : ""}`,
+          ...(jpeg
+            ? ["-q:v", String(quality)]
+            : ["-c:v", "libwebp", "-quality", String(quality), "-compression_level", "6"]),
+          "-y",
+          target,
+        ])
+        if (!result.ok) return false
+        return fs.access(target).then(
+          () => true,
+          () => false,
+        )
+      },
+      // A backdrop is drawn for one screen at a time, like a frame, and is not counted against the
+      // shelf's budget: sixty posters arriving at once must not hold the picture that fills the
+      // screen behind them. On a cold cache that wait was measured at 1.4 seconds - the one picture
+      // the viewer is looking at, arriving last.
+      even < FULL_ART_FROM ? ART_SLOTS : SCREEN_SLOTS,
+    )
+    return drawn ? done : null
+  }
+
+  /**
+   * A picture's own size, read from its header instead of from an encoder.
+   *
+   * The three formats a wordmark comes in answer in their first few dozen bytes: PNG in its IHDR
+   * chunk, JPEG by walking its markers to the frame header, WebP in the chunk that starts the
+   * picture. ffprobe would give the same answer, but it costs about a second to start on Windows -
+   * the same second this whole path exists to avoid - so the bytes are read here.
+   */
+  function headerSize(buffer: Buffer): { width: number; height: number } | null {
+    if (buffer.length < 24) return null
+    // PNG: an eight-byte signature, then the IHDR chunk, whose width and height lead it.
+    if (buffer.readUInt32BE(0) === 0x89504e47 && buffer.readUInt32BE(4) === 0x0d0a1a0a) {
+      return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) }
+    }
+    // WebP: "RIFF" ... "WEBP", then a chunk that starts with VP8 (lossy), VP8L (lossless) or VP8X
+    // (extended), each stating the canvas in its own way.
+    if (buffer.length >= 30 && buffer.toString("ascii", 0, 4) === "RIFF" && buffer.toString("ascii", 8, 12) === "WEBP") {
+      const chunk = buffer.toString("ascii", 12, 16)
+      if (chunk === "VP8X") return { width: 1 + buffer.readUIntLE(24, 3), height: 1 + buffer.readUIntLE(27, 3) }
+      if (chunk === "VP8L") {
+        const bits = buffer.readUInt32LE(21)
+        return { width: 1 + (bits & 0x3fff), height: 1 + ((bits >> 14) & 0x3fff) }
+      }
+      if (chunk === "VP8 ") return { width: buffer.readUInt16LE(26) & 0x3fff, height: buffer.readUInt16LE(28) & 0x3fff }
+      return null
+    }
+    // JPEG: segments start with FF and a marker; the frame header is where the size is.
+    if (buffer[0] === 0xff && buffer[1] === 0xd8) {
+      let at = 2
+      while (at + 9 < buffer.length) {
+        if (buffer[at] !== 0xff) {
+          at += 1
+          continue
+        }
+        const marker = buffer[at + 1]
+        // Markers that carry no length, and a run of FF padding, are stepped over.
+        if (marker === 0xd8 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7) || marker === 0xff) {
+          at += marker === 0xff ? 1 : 2
+          continue
+        }
+        const length = buffer.readUInt16BE(at + 2)
+        const frame = marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc
+        if (frame) return { width: buffer.readUInt16BE(at + 7), height: buffer.readUInt16BE(at + 5) }
+        if (length < 2) return null
+        at += 2 + length
+      }
+    }
+    return null
+  }
+
+  /** A picture file's own size, or null when its format is not one this reads. */
+  async function pictureSize(file: string): Promise<{ width: number; height: number } | null> {
+    const handle = await fs.open(file, "r").catch(() => null)
+    if (!handle) return null
+    try {
+      const head = Buffer.alloc(64 * 1024)
+      const { bytesRead } = await handle.read(head, 0, head.length, 0)
+      return headerSize(head.subarray(0, bytesRead))
+    } catch {
+      return null
+    } finally {
+      await handle.close().catch(() => {})
+    }
+  }
+
+  /**
+   * Draw the copy of a wordmark the app draws, when the file needs one.
+   *
+   * A light picture is served as it is only while it is no wider than the box: a 130 KB PNG can be
+   * seven thousand pixels across, and a television decoding that for a caption-high box is worse
+   * than waiting once for a copy. Everything else - heavy, wide, or a format whose size cannot be
+   * read - is drawn here, once, and the copy is kept.
+   */
+  async function drawLogoCopy(file: string) {
+    const bytes = await fs.stat(file).then((info) => info.size, () => 0)
+    if (bytes > 0 && bytes <= LOGO_AS_IS) {
+      const size = await pictureSize(file)
+      if (size && size.width <= artAsk(LOGO_WIDTH)) return
+    }
+    await scaledArt(file, LOGO_WIDTH).catch(() => null)
+  }
+
+  /**
+   * Draw a copy of every wordmark the library holds, so the first page that shows one is not
+   * waiting on an encoder.
+   *
+   * Two at a time, in the background, and only once per run: the copies are kept on disk beside
+   * every other drawn picture, so after the first pass this walks a list of names and finds the
+   * work already done - about two seconds for a thousand wordmarks. The newest are drawn first,
+   * because the newest titles are the ones a hero features and a viewer opens.
+   */
+  function warmLogoCopies() {
+    if (logoCopiesRun) return
+    logoCopiesRun = true
+    logoCopiesDone = (async () => {
+      const files = await libraryMeta.logoFiles()
+      let index = 0
+      const draw = async () => {
+        while (index < files.length) {
+          if (closed) return
+          // A picture the viewer is watching is not held up for a wordmark: while the server is
+          // encoding, the pass waits. It resumes the moment the encoder stops.
+          while (!closed && [...encodings.values()].some((encoding) => encoding.child && !encoding.exited)) {
+            await new Promise((resolve) => setTimeout(resolve, 5000))
+          }
+          const file = files[index]
+          index += 1
+          // A wordmark light enough to be served as it is needs no copy, and one that is light but
+          // wide does: `drawLogoCopy` owns that rule for both this pass and the download hook.
+          await drawLogoCopy(file)
+        }
+      }
+      await Promise.all([draw(), draw()])
+    })().catch(() => {})
+  }
+
+  /** The width a picture is drawn at: even, because both encoders prefer it, never below a
+   *  thumbnail and never above a 4K panel - a backdrop is asked for at the screen's own width, and
+   *  a screen wider than 3840 is answered with the 3840 copy the panel can show. */
+  function artAsk(width: number) {
+    return Math.max(160, Math.min(ART_MAX_WIDTH, Math.round(width / 2) * 2))
+  }
+
+  /** Pictures already measured, by the file's own size and time - the same word `scaledArt` draws
+   *  its cache key from. */
+  const artSizes = new Map<string, { width: number; height: number; bytes: number } | null>()
+
+  /**
+   * How wide a picture on disk is, asked once per file.
+   *
+   * A full-screen picture is the one thing this server may serve as it was found, and that decision
+   * needs the picture's own width: the same 3.7 MB backdrop is exactly right for a 4K panel and six
+   * times what a 1080p one needs. ffprobe reads the header in a few milliseconds, so the answer is
+   * kept by the file's size and time until a different file replaces it.
+   */
+  async function artSize(file: string) {
+    let stat
+    try {
+      stat = await fs.stat(file)
+    } catch {
+      return null
+    }
+    const key = `${file}|${stat.size}|${stat.mtimeMs}`
+    if (artSizes.has(key)) return artSizes.get(key) ?? null
+    const out = await run(
+      ffprobe,
+      ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", file],
+      "stdout",
+    )
+    const match = out.ok ? /^(\d+),(\d+)/.exec(out.stdout) : null
+    const size = match ? { width: Number(match[1]), height: Number(match[2]), bytes: stat.size } : null
+    // A scan of a hundred titles asks about a hundred backdrops; the map is a cache of a handful of
+    // answers, not a second library.
+    if (artSizes.size > 800) artSizes.clear()
+    artSizes.set(key, size)
+    return size
+  }
+
+  /**
+   * Serve a picture at the width the app draws it at.
+   *
+   * A scan finds artwork at whatever size the provider or the folder kept - a two-thousand-pixel
+   * poster for a card 168 pixels wide, a nine-thousand-pixel wordmark for a logo box - and this
+   * server used to hand that file over whole: a shelf of a hundred posters was tens of megabytes
+   * for the television to download and decode. A picture is now drawn once at the width asked for
+   * and served from that copy, so a shelf is small enough to arrive quickly and to keep in the
+   * browser for the next visit.
+   *
+   * Full-screen art was the exception, and it was the expensive one: a backdrop is asked for at the
+   * screen's own width - 1920 on a 1080p panel, up to 3840 on a 4K one - and the file that was found
+   * was handed over at whatever size the provider kept, so a 1920-wide screen could download a 3.7
+   * MB 4K backdrop, and a 4 MB 1920 PNG, for a picture it would draw at 1920. It is now drawn at
+   * the width asked for, like every card, which is where the saving is; the copy is only left alone
+   * when there is nothing to save - a JPEG already no wider than the screen asks for, and already
+   * compressed to fit it, which is the same picture at the same size. PNG and WebP artwork is
+   * always drawn, because a lossless file that size is many times the bytes of the frame it holds.
+   */
+  async function serveArt(
+    req: IncomingMessage,
+    res: ServerResponse,
+    file: string,
+    width: number,
+    // How long a browser may keep the answer. A title's wordmark names its own version in the URL
+    // (`tag`), so it is kept for good; every other picture keeps the ten-minute freshness the rest
+    // of the art path uses.
+    cache: string = ART_CACHE,
+  ) {
+    const found = IMAGE_MIME[path.extname(file).toLowerCase()] || "image/jpeg"
+    if (width >= FULL_ART_FROM) {
+      const size = await artSize(file)
+      const asked = artAsk(width)
+      // A JPEG no wider than the screen asks for is usually the copy that screen needs, and is
+      // served as it is. Two things make it not: a picture wider than the screen (drawn down to it
+      // above), and one heavy for its pixels - a provider's near-lossless copy is the same picture
+      // the panel will draw, at three or four times the bytes. The heavy test is held back at the
+      // 4K ask, where the file is already the panel's own size: drawing it again cannot make it
+      // smaller without softening the one screen that can see the difference.
+      if (size && /^\.jpe?g$/i.test(path.extname(file)) && size.width <= asked) {
+        const heavy = asked < ART_MAX_WIDTH && size.bytes / (size.width * size.height) > ART_HEAVY
+        if (!heavy) {
+          await serveFile(req, res, file, found, { cache })
+          return
+        }
+      }
+    }
+    const scaled = await scaledArt(file, width)
+    if (scaled) {
+      await serveFile(req, res, scaled.file, scaled.mime, { cache, etag: scaled.etag })
+      return
+    }
+    // A picture ffmpeg cannot draw is still the picture the app asked for: serve the found file.
+    await serveFile(req, res, file, found, { cache })
+  }
+
   async function sendImage(req: IncomingMessage, res: ServerResponse, entry: LibraryEntry, imageUrl: URL, type: string) {
     // A title's logo is its wordmark, and it only ever comes from the provider: a frame of the film
-    // is not a logo, so there is nothing here to fall back to.
+    // is not a logo, so there is nothing here to fall back to. It is drawn like any other picture
+    // - to the width asked for, as a WebP because a wordmark is cut out of its background and must
+    // keep that edge - since a provider's logo can be many megabytes of PNG for a slot the height
+    // of a caption.
     if (type.toLowerCase() === "logo") {
       const logo = libraryMeta.chosenFile(entry.item.Id, "logo")
       if (!logo) {
         notFound(res)
         return
       }
-      await serveFile(req, res, logo, IMAGE_MIME[path.extname(logo).toLowerCase()] || "image/png")
+      // A record can outlive its file: the wordmark is withdrawn rather than advertised, so the app
+      // draws the name and the next fill downloads it again (see `forgetLogo`).
+      if (!(await onDisk(logo))) {
+        await libraryMeta.forgetLogo(entry.item.Id)
+        notFound(res)
+        return
+      }
+      const asked = Number(imageUrl.searchParams.get("maxWidth")) || LOGO_WIDTH
+      // The URL names the version of the picture it asks for, so the answer may be kept for good.
+      const cache = imageUrl.searchParams.get("tag") ? LOGO_CACHE : ART_CACHE
+      // A wordmark small enough to hand over as it is: no encoder is started for it, so the title
+      // arrives in milliseconds rather than after the two seconds an ffmpeg start costs. Only a
+      // heavy original is drawn down to the box, and that copy is kept (see `warmLogoCopies`).
+      const bytes = await fs.stat(logo).then((info) => info.size, () => 0)
+      if (bytes > 0 && bytes <= LOGO_AS_IS) {
+        // Light is not enough: a 130 KB PNG can be seven thousand pixels across, and the file is
+        // only handed over as it is when it is no wider than the box it is drawn in. A wider one is
+        // drawn down instead, once, and the copy is kept.
+        const size = await pictureSize(logo)
+        if (size && size.width <= artAsk(asked)) {
+          const found = IMAGE_MIME[path.extname(logo).toLowerCase()] || "image/png"
+          await serveFile(req, res, logo, found, { cache })
+          return
+        }
+      }
+      await serveArt(req, res, logo, asked, cache)
       return
     }
+    // The width the picture will be drawn at. The app asks for it on every card and every page
+    // (`maxWidth`), and what it is answered with is scaled to it below rather than handed over at
+    // whatever size the provider or the folder kept.
+    const portrait = type.toLowerCase() === "primary" && (entry.item.Type === "Movie" || entry.item.Type === "Series")
+    const requested = Number(imageUrl.searchParams.get("maxWidth")) || 0
+    const width = requested > 0 ? requested : portrait ? 400 : 1280
     // A poster or backdrop chosen from the provider is served from its downloaded copy, so the app
     // asks this server for it exactly as it asks for the library's own artwork.
+    // A file named by the scan or by the provider can be gone since it was named, so it is checked
+    // before it is served: the next source that still exists draws the picture instead of a 404.
     const chosen = libraryMeta.chosenFile(entry.item.Id, type.toLowerCase() === "backdrop" ? "backdrop" : "poster")
-    if (chosen) {
-      await serveFile(req, res, chosen, IMAGE_MIME[path.extname(chosen).toLowerCase()] || "image/jpeg")
+    if (chosen && (await onDisk(chosen))) {
+      await serveArt(req, res, chosen, width)
       return
     }
     const sidecar =
@@ -1078,20 +1725,21 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         : type.toLowerCase() === "thumb"
           ? entry.art.thumb || entry.art.primary
           : entry.art.primary
-    if (sidecar) {
-      await serveFile(req, res, sidecar, IMAGE_MIME[path.extname(sidecar).toLowerCase()] || "image/jpeg")
+    if (sidecar && (await onDisk(sidecar))) {
+      await serveArt(req, res, sidecar, width)
       return
     }
     const file = descendantFile(entry)
     if (!file) {
+      forgetArtwork(entry)
       notFound(res)
       return
     }
-    const portrait = type.toLowerCase() === "primary" && (entry.item.Type === "Movie" || entry.item.Type === "Series")
-    const requested = Number(imageUrl.searchParams.get("maxWidth")) || 0
-    const width = requested > 0 ? requested : portrait ? 400 : 1280
     const frame = await frameFor(entry, file, portrait, width)
     if (!frame) {
+      // Only a film that is no longer there withdraws the claim: a frame that could not be drawn
+      // from a file still on disk is not a reason to stop advertising art the next ask may draw.
+      if (!(await onDisk(file))) forgetArtwork(entry)
       notFound(res)
       return
     }
@@ -1239,6 +1887,91 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     throw new Error("ffmpeg did not produce a segment in time.")
   }
 
+  async function ensureTunarrEncoding(channel: TunarrChannel) {
+    const key = md5("tunarr|" + channel.Id)
+    const dir = path.join(cacheDir, "hls", key)
+    const playlist = path.join(dir, "out.m3u8")
+    const running = encodings.get(key)
+    if (running && !running.exited) {
+      const idle = Date.now() - running.lastUsed
+      running.lastUsed = Date.now()
+      tunarrTrace(`ffmpeg reuse channel=${channel.Id} idle=${idle}ms`)
+      return running
+    }
+
+    await fs.rm(dir, { recursive: true, force: true })
+    await fs.mkdir(dir, { recursive: true })
+    const input = channel.TunarrStreamUrl
+    if (!input) throw new Error("Tunarr did not provide a stream URL for this channel.")
+    const args = [
+      "-hide_banner", "-loglevel", "error", "-nostdin", "-rw_timeout", "20000000",
+      "-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "3",
+      "-i", input, "-map", "0:v:0?", "-map", "0:a:0?",
+      "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p",
+      "-profile:v", "high", "-level", "4.1", "-force_key_frames", "expr:gte(t,n_forced*4)",
+      "-c:a", "aac", "-b:a", "192k", "-ac", "2",
+      "-f", "hls", "-hls_time", "4", "-hls_list_size", "6",
+      "-hls_flags", "delete_segments+append_list+omit_endlist",
+      "-hls_segment_filename", path.join(dir, "seg%05d.ts"), playlist,
+    ]
+
+    for (const [otherKey, other] of encodings) {
+      if (otherKey === key || other.itemId !== channel.Id || other.exited) continue
+      other.child?.kill()
+      encodings.delete(otherKey)
+      discard(other.dir)
+    }
+
+    tunarrTrace(`ffmpeg start channel=${channel.Id} input=${redacted(input)}`)
+    const child = spawn(ffmpeg, args, { windowsHide: true, stdio: ["ignore", "ignore", "pipe"] })
+    const encoding: Encoding = { key, itemId: channel.Id, dir, playlist, child, stderr: "", exited: false, lastUsed: Date.now() }
+    child.stderr?.on("data", (chunk: Buffer) => {
+      encoding.stderr = (encoding.stderr + chunk.toString()).slice(-4000)
+    })
+    child.on("error", (error) => {
+      encoding.stderr = error.message
+      encoding.exited = true
+    })
+    child.on("close", () => {
+      encoding.exited = true
+      if (process.env.MIRU_TUNARR_DEBUG) {
+        const last = encoding.stderr.split(/\r?\n/).filter(Boolean).slice(-2).join(" | ")
+        tunarrTrace(`ffmpeg exited channel=${channel.Id}${last ? ": " + last : ""}`)
+      }
+    })
+    encodings.set(key, encoding)
+
+    // A player is waiting on this request, and its HTTP read timeout is shorter than a cold
+    // Tunarr channel takes to produce its first segment. So the wait is capped: whatever has been
+    // written by then is answered, and an empty playlist is served as a live one that has not
+    // filled yet. The player reloads it, exactly as it would any live playlist.
+    const started = Date.now()
+    const deadline = started + 1_500
+    while (Date.now() < deadline) {
+      const text = await fs.readFile(playlist, "utf8").catch(() => "")
+      if (text.includes("#EXTINF")) {
+        tunarrTrace(`ffmpeg first segment channel=${channel.Id} after ${Date.now() - started}ms`)
+        return encoding
+      }
+      if (encoding.exited) throw new Error(encoding.stderr || "ffmpeg stopped before the first Tunarr segment was written.")
+      await new Promise((resolve) => setTimeout(resolve, 150))
+    }
+    if (encoding.exited) throw new Error(encoding.stderr || "ffmpeg stopped before the first Tunarr segment was written.")
+    tunarrTrace(`ffmpeg still warming up channel=${channel.Id} after ${Date.now() - started}ms`)
+    return encoding
+  }
+
+  function rewriteTunarrPlaylist(text: string, channelId: string, key: string, apiKey: string) {
+    const prefix = "/Tunarr/Transcode/" + encodeURIComponent(channelId) + "/hls/" + key + "/"
+    const suffix = apiKey ? "?api_key=" + encodeURIComponent(apiKey) : ""
+    return text.split("\n").map((line) => {
+      const trimmed = line.trim()
+      if (!trimmed) return line
+      if (trimmed.startsWith("#")) return line
+      return prefix + trimmed + suffix
+    }).join("\n")
+  }
+
   /** Segment URIs are written relative to this playlist, so the client resolves them where it found it. */
   function rewritePlaylist(text: string, key: string, apiKey: string) {
     const suffix = apiKey ? `?api_key=${encodeURIComponent(apiKey)}` : ""
@@ -1333,7 +2066,9 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         ...CORS,
         "content-type": WEB_MIME[path.extname(file).toLowerCase()] || "application/octet-stream",
         "content-length": body.length,
-        "cache-control": path.basename(file) === "index.html" ? "no-cache" : "public, max-age=600",
+          "cache-control": ["index.html", "miru-update.json", "miru.apk"].includes(path.basename(file))
+            ? "no-store"
+            : "public, max-age=600",
       })
       res.end(body)
       return true
@@ -1359,6 +2094,16 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     if (accept.includes("text/html")) return sendWebFile(res, path.join(webDir, "index.html"))
     return false
   }
+
+  /**
+   * Where a Live TV request stopped, for when a player on the television refuses a channel and the
+   * ordinary log says nothing. Written only with MIRU_TUNARR_DEBUG=1, so a normal server run never
+   * mentions it, and the player's key is blanked from every address before it is logged.
+   */
+  const tunarrTrace = (message: string) => {
+    if (process.env.MIRU_TUNARR_DEBUG) log("[tunarr] " + message)
+  }
+  const redacted = (value: string) => value.replace(/([?&]api_key=)[^&]*/g, "$1…")
 
   async function handle(req: IncomingMessage, res: ServerResponse) {
     const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`)
@@ -1394,6 +2139,16 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
           return { configured: environment || saved, saved, fromEnvironment: environment }
         },
         scan: () => scanJob.state(),
+        skip: {
+          series: () =>
+            [...library.entries.values()]
+              .filter((entry) => entry.item.Type === "Series")
+              .map((entry) => ({ Id: entry.item.Id, Name: entry.item.Name, Skip: skips.forSeries(entry.item.Id) }))
+              .sort((a, b) => a.Name.localeCompare(b.Name)),
+          save: async (seriesId: string, range: SkipRange) => {
+            await skips.setSeries(seriesId, range)
+          },
+        },
         startScan,
         cancelScan: () => scanJob.cancel(),
         stats,
@@ -1460,6 +2215,158 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     const tokenUser = token ? store.userIdFor(token) : ""
     if (!tokenUser) {
       sendJson(res, 401, { Message: "Unauthorized." })
+      return
+    }
+
+    if (parts[0] === "Tunarr" && parts[1] === "Stream" && parts[2] && options.store) {
+      const config = options.store.config()
+      const channel = await tunarrChannel(config, decodeURIComponent(parts[2])).catch(() => null)
+      const upstreamUrl = channel?.TunarrStreamUrl
+      if (!channel || !upstreamUrl) {
+        tunarrTrace(`stream channel=${parts[2]} not found: no channel or no stream address`)
+        notFound(res)
+        return
+      }
+      const requested = q("resource")
+      tunarrTrace(
+        `stream channel=${channel.Id} request=${redacted(url.pathname + url.search)} resource=${requested ? redacted(requested) : "the channel's own address"}`,
+      )
+      let target: URL
+      try {
+          target = new URL(requested || upstreamUrl)
+        const allowed = new URL(upstreamUrl)
+        if (!["http:", "https:"].includes(target.protocol) || target.origin !== allowed.origin) throw new Error("Invalid Tunarr stream resource.")
+      } catch {
+        sendJson(res, 400, { Message: "Invalid Tunarr stream resource." })
+        return
+      }
+      const controller = new AbortController()
+      res.once("close", () => controller.abort())
+      try {
+        const headers: Record<string, string> = {}
+        if (typeof req.headers.range === "string") headers.range = req.headers.range
+        const upstream = await fetch(target, { headers, signal: controller.signal })
+        const contentType = upstream.headers.get("content-type") || ""
+        const isPlaylist = target.pathname.toLowerCase().endsWith(".m3u8") || contentType.toLowerCase().includes("mpegurl")
+        tunarrTrace(`stream channel=${channel.Id} upstream status=${upstream.status} type=${contentType || "none"} playlist=${isPlaylist}`)
+        if (isPlaylist) {
+          const text = await upstream.text()
+          // The player's key travels on the rewritten addresses too: a player that authenticates by
+          // query rather than by header would otherwise be refused the variant and its segments.
+          const key = q("api_key")
+          const suffix = key ? "&api_key=" + encodeURIComponent(key) : ""
+          const rewritten = text.split(/\r?\n/).map((line) => {
+            const trim = line.trim()
+            const wrap = (value: string) => {
+              try {
+                const child = new URL(value, target)
+                if (child.origin !== target.origin) return value
+                // The child keeps its own file name so a player that sniffs the container from the
+                // extension (ffmpeg and VLC do) still recognises a segment or a playlist.
+                const name = path.posix.basename(child.pathname) || "stream"
+                return (
+                  "/Tunarr/Stream/" +
+                  encodeURIComponent(channel.Id) +
+                  "/" +
+                  encodeURIComponent(name) +
+                  "?resource=" +
+                  encodeURIComponent(child.toString()) +
+                  suffix
+                )
+              } catch {
+                return value
+              }
+            }
+            if (!trim) return line
+            if (!trim.startsWith("#")) return wrap(trim)
+            return line.replace(/URI="([^"]+)"/g, (_match, value: string) => 'URI="' + wrap(value) + '"')
+          }).join("\n")
+          tunarrTrace(`stream channel=${channel.Id} playlist answered: ${rewritten.length} bytes`)
+          res.writeHead(upstream.status, { "content-type": contentType || "application/vnd.apple.mpegurl", "cache-control": "no-store" })
+          res.end(rewritten)
+          return
+        }
+        const outgoing: Record<string, string> = {}
+        for (const name of ["content-type", "content-length", "content-range", "accept-ranges", "cache-control"]) {
+          const value = upstream.headers.get(name)
+          if (value) outgoing[name] = value
+        }
+        tunarrTrace(
+          `stream channel=${channel.Id} body answered: status=${upstream.status} length=${outgoing["content-length"] || "unknown"}`,
+        )
+        res.writeHead(upstream.status, outgoing)
+        if (upstream.body) {
+          // A player that stops a segment mid-flight aborts the upstream request, and the body it
+          // was reading then fails. Without this the whole server dies with the viewer's choice.
+          const body = Readable.fromWeb(upstream.body as import("node:stream/web").ReadableStream)
+          body.on("error", () => res.destroy())
+          res.on("close", () => body.destroy())
+          body.pipe(res)
+        } else res.end()
+      } catch (error) {
+        tunarrTrace(`stream channel=${channel.Id} failed: ${error instanceof Error ? error.message : String(error)}`)
+        if (!res.headersSent) sendJson(res, 502, { Message: error instanceof Error ? error.message : "Tunarr stream could not be reached." })
+        else res.end()
+      }
+      return
+    }
+
+    if (parts[0] === "Tunarr" && parts[1] === "Transcode" && parts[2] && options.store) {
+      const channel = await tunarrChannel(options.store.config(), decodeURIComponent(parts[2])).catch(() => null)
+      if (!channel) {
+        notFound(res)
+        return
+      }
+      if (parts[3] === "master.m3u8") {
+        tunarrTrace(`transcode master channel=${channel.Id} request=${redacted(url.pathname + url.search)}`)
+        const encoding = await ensureTunarrEncoding(channel).catch((error: Error) => {
+          log("Tunarr playback transcode failed for " + channel.Name + ": " + error.message)
+          tunarrTrace(`transcode master channel=${channel.Id} failed: ${error.message}`)
+          sendText(res, 500, error.message)
+          return null
+        })
+        if (!encoding) return
+        const playSessionId = q("PlaySessionId")
+        if (playSessionId) {
+          const keys = sessions.get(playSessionId) || new Set<string>()
+          keys.add(encoding.key)
+          sessions.set(playSessionId, keys)
+        }
+        encoding.lastUsed = Date.now()
+        const text = await fs.readFile(encoding.playlist, "utf8").catch(() => "")
+        if (!text) {
+          tunarrTrace(
+            `transcode master channel=${channel.Id} answered with no segments yet (ffmpeg running=${!encoding.exited})`,
+          )
+          // The channel is still warming up: a live playlist with nothing in it yet is a valid
+          // answer, and the player reloads it instead of reporting a failed playback.
+          sendText(
+            res,
+            200,
+            "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:0\n",
+            "application/vnd.apple.mpegurl",
+          )
+          return
+        }
+        tunarrTrace(
+          `transcode master channel=${channel.Id} answered with segments=${(text.match(/#EXTINF/g) || []).length} running=${!encoding.exited}`,
+        )
+        sendText(res, 200, rewriteTunarrPlaylist(text, channel.Id, encoding.key, q("api_key")), "application/vnd.apple.mpegurl")
+        return
+      }
+      if (parts[3] === "hls" && parts[4] && parts[5] && /^seg\d+\.ts$/.test(parts[5])) {
+        const encoding = encodings.get(parts[4])
+        if (!encoding || encoding.itemId !== channel.Id) {
+          tunarrTrace(`transcode segment channel=${channel.Id} ${parts[5]} refused: no encoding ${parts[4]}`)
+          notFound(res)
+          return
+        }
+        encoding.lastUsed = Date.now()
+        await serveFile(req, res, path.join(encoding.dir, parts[5]), "video/mp2t")
+        tunarrTrace(`transcode segment channel=${channel.Id} ${parts[5]} status=${res.statusCode}`)
+        return
+      }
+      notFound(res)
       return
     }
 
@@ -1674,6 +2581,10 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
           return
         }
         await metadata.setMatch(metaItem, tmdbId, kind, String(body.title || ""), Number(body.year) || undefined)
+        // A match is what makes a wordmark possible for a title: the titles that still have none
+        // are asked for one now, so the page the viewer opens after identifying a show is drawn
+        // with the show's logo rather than its name.
+        void libraryMeta.warmLogos()
         // Episodes named by the previous match are forgotten, so a correction cannot leave another
         // show's titles under this one.
         await libraryMeta.forgetEpisodes(metaItem.Id).catch(() => {})
@@ -1820,7 +2731,9 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       // offers the two it has, exactly as it did before collections were derived.
       const index = await collectionIndex()
       const libraries = index.library ? [...library.libraries, index.library] : library.libraries
-      sendJson(res, 200, { Items: libraries.map(view), TotalRecordCount: libraries.length })
+      const items = libraries.map(view)
+      if (options.store && tunarrConfigured(options.store.config())) items.push(tunarrLibrary() as MediaItem)
+      sendJson(res, 200, { Items: items, TotalRecordCount: items.length })
       return
     }
 
@@ -1860,21 +2773,28 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
        * and every other query are untouched by this.
        */
       if (parts[3] === "Worth") {
+        const all = q("All") === "1"
         const asked = Number(q("Limit"))
-        const limit = Number.isFinite(asked) && asked > 0 ? Math.min(Math.floor(asked), WORTH_LIMIT) : WORTH_LIMIT
+        const limit = all
+          ? Number.MAX_SAFE_INTEGER
+          : Number.isFinite(asked) && asked > 0
+            ? Math.min(Math.floor(asked), WORTH_LIMIT)
+            : WORTH_LIMIT
         const exclude = new Set(
           q("ExcludeIds")
             .split(",")
             .map((value) => value.trim())
             .filter(Boolean),
         )
-        for (const entry of playableEntries()) {
-          if (entry.item.Type !== "Movie") continue
-          const data = userDataOf(entry)
-          if (data.PlaybackPositionTicks && !data.Played) exclude.add(entry.item.Id)
+        if (!all) {
+          for (const entry of playableEntries()) {
+            if (entry.item.Type !== "Movie") continue
+            const data = userDataOf(entry)
+            if (data.PlaybackPositionTicks && !data.Played) exclude.add(entry.item.Id)
+          }
         }
         const seed = q("Seed") || `${Date.now().toString(36)}:${Math.random().toString(36).slice(2)}`
-        const shelf = selectWorth(await worthFilms(), { seed, limit, exclude })
+        const shelf = selectWorth(await worthFilms(), { seed, limit, exclude, all })
         const items = shelf.picks.map((pick) => ({
           ...view(pick.entry),
           CommunityRating: pick.rating,
@@ -1892,6 +2812,13 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       if (!itemId) {
         sendJson(res, 200, await queryItems(url))
         return
+      }
+      if (options.store && tunarrConfigured(options.store.config())) {
+        const channel = await tunarrChannel(options.store.config(), decodeURIComponent(itemId)).catch(() => null)
+        if (channel) {
+          sendJson(res, 200, { ...publicTunarrChannel(channel), UserData: {} })
+          return
+        }
       }
       // A collection and the folder that lists them answer to ids the scan never made.
       const entry = library.entries.get(itemId) || (await collectionIndex()).entries.get(itemId)
@@ -1997,6 +2924,45 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     }
 
     if (parts[0] === "Items" && parts[1]) {
+      if (options.store && tunarrConfigured(options.store.config())) {
+        const channel = await tunarrChannel(options.store.config(), decodeURIComponent(parts[1])).catch(() => null)
+        if (channel && parts[2] === "PlaybackInfo" && method === "POST") {
+          const playSessionId = randomBytes(16).toString("hex")
+          const source = channel.MediaSources[0]
+          tunarrTrace(
+            `playback info channel=${channel.Id} direct=${source.DirectStreamUrl} transcode=/Tunarr/Transcode/${encodeURIComponent(channel.Id)}/master.m3u8 session=${playSessionId}`,
+          )
+          sendJson(res, 200, {
+            PlaySessionId: playSessionId,
+            MediaSources: [{
+              ...source,
+              TranscodingUrl: "/Tunarr/Transcode/" + encodeURIComponent(channel.Id) + "/master.m3u8?PlaySessionId=" + encodeURIComponent(playSessionId),
+              TranscodingSubProtocol: "HLS",
+            }],
+          })
+          return
+        }
+        if (channel && parts[2] === "Images" && parts[3] === "Primary" && channel.TunarrLogo) {
+          try {
+            const image = await fetch(channel.TunarrLogo, { signal: AbortSignal.timeout(8_000) })
+            if (!image.ok) throw new Error("Tunarr logo unavailable")
+            const bytes = Buffer.from(await image.arrayBuffer())
+            res.writeHead(200, {
+              "content-type": image.headers.get("content-type") || "image/jpeg",
+              "content-length": bytes.length,
+              "cache-control": "public, max-age=3600",
+            })
+            res.end(bytes)
+          } catch {
+            notFound(res)
+          }
+          return
+        }
+        if (channel && !parts[2]) {
+          sendJson(res, 200, { ...publicTunarrChannel(channel), UserData: {} })
+          return
+        }
+      }
       const entry = library.entries.get(parts[1]) || (await collectionIndex()).entries.get(parts[1])
       if (!entry) {
         notFound(res)
@@ -2093,13 +3059,82 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       return
     }
 
-    if (parts[0] === "Genres" || parts[0] === "Persons" || parts[0] === "LiveTv") {
+    if (parts[0] === "LiveTv") {
+      const config = options.store?.config()
+      if (!config || !tunarrConfigured(config)) {
+        sendJson(res, 200, { Items: [], TotalRecordCount: 0 })
+        return
+      }
+      try {
+        const channels = await tunarrChannels(config)
+        if (parts[1] === "Channels") {
+          const items = channels.map(publicTunarrChannel)
+          sendJson(res, 200, { Items: items, TotalRecordCount: items.length })
+          return
+        }
+        if (parts[1] === "Programs") {
+          const start = Date.parse(q("MinEndDate")) || 0
+          const end = Date.parse(q("MaxStartDate")) || Number.MAX_SAFE_INTEGER
+          const ids = new Set(q("channelIds").split(",").filter(Boolean))
+          const programs = enrichGuidePrograms(
+            await tunarrPrograms(config, channels),
+            library.entries,
+            (item) => libraryMeta.apply(item),
+            (seriesId) => libraryMeta.warmSeries(seriesId),
+          )
+          const items = programs.filter((program) => {
+            const begins = Date.parse(program.StartDate)
+            const finishes = Date.parse(program.EndDate)
+            return finishes >= start && begins <= end && (ids.size === 0 || ids.has(program.ChannelId))
+          })
+          sendJson(res, 200, { Items: items, TotalRecordCount: items.length })
+          return
+        }
+        // The hours the guide actually holds, so the guide can refuse to step outside them.
+        // Tunarr generates a rolling window - from the programme airing now to roughly half a day
+        // ahead - and a request for anything outside it matches no programme at all, so without
+        // this the viewer could not tell a quiet channel from a window the tuner never fills.
+        if (parts[1] === "Guide") {
+          const programs = await tunarrPrograms(config, channels)
+          const starts = programs.map((program) => Date.parse(program.StartDate)).filter((at) => Number.isFinite(at))
+          const ends = programs.map((program) => Date.parse(program.EndDate)).filter((at) => Number.isFinite(at))
+          sendJson(res, 200, {
+            Start: starts.length ? new Date(Math.min(...starts)).toISOString() : "",
+            End: ends.length ? new Date(Math.max(...ends)).toISOString() : "",
+          })
+          return
+        }
+        sendJson(res, 200, { Items: [], TotalRecordCount: 0 })
+      } catch (error) {
+        sendJson(res, 502, { Message: error instanceof Error ? error.message : "Miru could not read Tunarr." })
+      }
+      return
+    }
+
+    if (parts[0] === "Genres") {
       sendJson(res, 200, { Items: [], TotalRecordCount: 0 })
       return
     }
 
+    // People are not items in this library: there is no favorite flag on a person, and this server
+    // has nothing to answer for one. An empty success is not that answer - a viewer's shelf would
+    // read it as "this server knows about people, and you have none", and offer a People category
+    // that can never hold anything. A server that cannot answer for people says so, which is what
+    // the app reads to offer the category to the servers that can (Jellyfin 10.9 and later) and not
+    // to this one.
+    if (parts[0] === "Persons") {
+      sendJson(res, 404, { Message: "This server does not answer for people." })
+      return
+    }
+
     if (parts[0] === "MediaSegments") {
-      sendJson(res, 200, { Items: [] })
+      // Jellyfin's shape: a typed interval per segment, in ticks. The file's own chapters answer,
+      // a range set by hand wins for the type it covers, and TheIntroDB fills what is left.
+      const entry = library.entries.get(decodeURIComponent(parts[1] || ""))
+      const range = entry ? skips.forSeries(entry.item.SeriesId) : null
+      const fromFile = entry ? segmentsFor(entry.item.Id, entry.durationTicks, entry.chapters || [], range) : []
+      const items = entry ? await withIntroDb(entry, fromFile) : fromFile
+      sendJson(res, 200, { Items: items, TotalRecordCount: items.length })
       return
     }
 
@@ -2229,6 +3264,12 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
   const address = server.address() as AddressInfo
   boundPort = address.port
   boundHost = address.address
+  // Listening, and every constant the drawing path reads is in place: the wordmarks the library is
+  // missing are fetched and the copies of the ones it has are drawn, in the background. A title
+  // opened in the first seconds is then answered from a copy rather than after an encoder.
+  warmingReady = true
+  void libraryMeta.warmLogos()
+  warmLogoCopies()
 
   // A broadcast that advertises a loopback address is a broadcast no television can use, so the
   // discovery responder only runs when the socket really is reachable, and it names the address the
@@ -2240,6 +3281,10 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       : null
 
   const close = async () => {
+    closed = true
+    // A pass that is drawing a wordmark holds a file an exited server would leave half-written:
+    // it is waited for, which is one encoder's worth of time rather than the rest of the list.
+    await logoCopiesDone?.catch(() => {})
     clearInterval(idle)
     for (const encoding of encodings.values()) {
       if (encoding.child && !encoding.exited) encoding.child.kill()

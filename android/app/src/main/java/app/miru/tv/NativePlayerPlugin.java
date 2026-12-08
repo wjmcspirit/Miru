@@ -49,6 +49,19 @@ public class NativePlayerPlugin extends Plugin {
     private ExoPlayer player;
     private PlayerView view;
     private String mediaUrl = "";
+    private String mediaMime = "";
+    private String mediaSubtitle = "";
+    /** One retry of the same address with the other container: see onPlayerError. */
+    private boolean retriedContainer = false;
+    /**
+     * The token the screen started this player with, reported with every state change.
+     *
+     * A player is released and replaced for every new attempt, but a report it queued just before
+     * being released can still arrive after the replacement is playing - and an error from the
+     * player that was replaced then lands on a picture that is running fine. The screen knows
+     * which attempt it started, so each report carries the token and the stale one is ignored.
+     */
+    private volatile String session = "";
     private String cueSize = "medium";
     private float cueRaise = 8f;
     private boolean ticking = false;
@@ -84,12 +97,32 @@ public class NativePlayerPlugin extends Plugin {
 
         @Override
         public void onPlayerError(PlaybackException error) {
+            // A live channel whose address is really an HLS playlist is refused by every
+            // progressive extractor (ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED): the server's own
+            // address for a tuner channel carries no .m3u8 suffix, so the plan guessed MPEG-TS.
+            // The same address is tried once more as HLS before the failure is reported.
+            if (!retriedContainer && error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED) {
+                retriedContainer = true;
+                String retryMime = isHls(mediaMime) ? "" : MimeTypes.APPLICATION_M3U8;
+                Log.i(TAG, "retrying " + redact(mediaUrl) + " as " + (retryMime.isEmpty() ? "a sniffed container" : retryMime));
+                if (retry(retryMime)) return;
+            }
             String detail = error.getErrorCodeName();
             if (error.getMessage() != null) detail = detail + ": " + error.getMessage();
             Log.e(TAG, detail, error);
             publish(detail);
         }
     };
+
+    private static boolean isHls(String mime) {
+        return MimeTypes.APPLICATION_M3U8.equalsIgnoreCase(mime)
+            || "application/x-mpegurl".equalsIgnoreCase(mime)
+            || "application/vnd.apple.mpegurl".equalsIgnoreCase(mime);
+    }
+
+    private static String redact(String url) {
+        return url.replaceAll("([?&]api_key=)[^&]*", "$1…");
+    }
 
     @PluginMethod
     public void play(PluginCall call) {
@@ -101,6 +134,7 @@ public class NativePlayerPlugin extends Plugin {
         double start = call.getDouble("startSeconds", 0d);
         String subtitle = call.getString("subtitleUrl", "");
         String mimeType = call.getString("mimeType", "");
+        session = call.getString("session", "");
         JSObject headers = call.getObject("headers", new JSObject());
         Activity activity = getActivity();
         if (activity == null) {
@@ -141,24 +175,15 @@ public class NativePlayerPlugin extends Plugin {
                 } catch (RuntimeException ignored) {
                     /* Playback continues if the device refuses a wake lock. */
                 }
-                MediaItem.Builder item = new MediaItem.Builder().setUri(url);
-                String lower = url.toLowerCase(Locale.US);
                 String mime = mimeType == null ? "" : mimeType.trim();
-                if (!mime.isEmpty()) {
-                    item.setMimeType(mime);
-                } else if (lower.contains(".m3u8")) {
-                    item.setMimeType(MimeTypes.APPLICATION_M3U8);
-                } else if (lower.contains("livestreamfiles") || lower.contains(".ts") || lower.contains("mpegts")) {
-                    item.setMimeType(MimeTypes.VIDEO_MP2T);
-                } else if (lower.contains(".mp4") || lower.contains(".m4v")) {
-                    item.setMimeType(MimeTypes.VIDEO_MP4);
-                } else if (lower.contains(".mkv")) {
-                    item.setMimeType(MimeTypes.VIDEO_MATROSKA);
-                }
-                if (subtitle != null && !subtitle.isEmpty()) item.setSubtitleConfigurations(sidecar(subtitle));
-                exo.setMediaItem(item.build(), Math.max(0L, (long) (start * 1000)));
+                MediaItem item = mediaItem(url, mime, subtitle);
+                exo.setMediaItem(item, Math.max(0L, (long) (start * 1000)));
                 exo.addListener(listener);
                 mediaUrl = url;
+                mediaMime = mime;
+                mediaSubtitle = subtitle == null ? "" : subtitle;
+                retriedContainer = false;
+                Log.i(TAG, "play " + redact(url) + " mime=" + (mime.isEmpty() ? "none" : mime));
                 view.setPlayer(exo);
                 view.setVisibility(View.VISIBLE);
                 revealed = false;
@@ -361,6 +386,42 @@ public class NativePlayerPlugin extends Plugin {
         view = created;
     }
 
+    /** The media item for an address, named by the plan's mime or by what the address looks like. */
+    private MediaItem mediaItem(String url, String mime, String subtitle) {
+        MediaItem.Builder item = new MediaItem.Builder().setUri(url);
+        String lower = url.toLowerCase(Locale.US);
+        if (isHls(mime) || (mime.isEmpty() && lower.contains(".m3u8"))) {
+            // Only this spelling makes DefaultMediaSourceFactory build an HLS source; the
+            // `application/vnd.apple.mpegurl` spelling is read as a progressive file.
+            item.setMimeType(MimeTypes.APPLICATION_M3U8);
+        } else if (!mime.isEmpty()) {
+            item.setMimeType(mime);
+        } else if (lower.contains("livestreamfiles") || lower.contains(".ts") || lower.contains("mpegts")) {
+            item.setMimeType(MimeTypes.VIDEO_MP2T);
+        } else if (lower.contains(".mp4") || lower.contains(".m4v")) {
+            item.setMimeType(MimeTypes.VIDEO_MP4);
+        } else if (lower.contains(".mkv")) {
+            item.setMimeType(MimeTypes.VIDEO_MATROSKA);
+        }
+        if (subtitle != null && !subtitle.isEmpty()) item.setSubtitleConfigurations(sidecar(subtitle));
+        return item.build();
+    }
+
+    /**
+     * Prepares the same address again with the other container, at the position it had reached.
+     * The plan and the address can disagree about whether a live channel is an HLS playlist or a
+     * raw transport stream, and the server's address for a tuner channel often carries no suffix
+     * to say which. Returns false when there is nothing to retry with.
+     */
+    private boolean retry(String mime) {
+        if (player == null || mediaUrl.isEmpty()) return false;
+        MediaItem item = mediaItem(mediaUrl, mime, mediaSubtitle);
+        player.setMediaItem(item, Math.max(0L, player.getCurrentPosition()));
+        player.prepare();
+        player.play();
+        return true;
+    }
+
     private MediaCodecSelector safeDecoders() {
         return (mimeType, requiresSecureDecoder, requiresTunnelingDecoder) -> {
             List<androidx.media3.exoplayer.mediacodec.MediaCodecInfo> infos = MediaCodecSelector.DEFAULT.getDecoderInfos(
@@ -403,6 +464,7 @@ public class NativePlayerPlugin extends Plugin {
             data.put("buffering", PlayerState.buffering(hasPlayer, state));
             data.put("ended", PlayerState.ended(hasPlayer, state));
             data.put("rendered", revealed);
+            data.put("session", session);
             if (error != null) data.put("error", error);
             notifyListeners("state", data);
         } catch (RuntimeException failure) {

@@ -144,7 +144,7 @@ export function isTextField(node: HTMLElement) {
  * is on the page, the row the viewer came for may still be to come, so neither the landing nor a
  * borrowed seat rests the remote on a row of cards yet. See `landingControl`.
  */
-function pageIsDrawing() {
+export function pageIsDrawing() {
   return Boolean(document.querySelector(".main .status"))
 }
 
@@ -185,6 +185,11 @@ export function landingControl(nodes: HTMLElement[]): HTMLElement | null {
   return (
     shown.find((node) => node.closest(".episode, .card")) ||
     shown.find((node) => node.closest(".hero, .detail-hero")) ||
+    // A guide lands in its listings, not on the panel's Watch action and not on its time
+    // controls: the panel follows whatever the viewer is on, and landing on Watch would open a
+    // channel on the first press of OK.
+    shown.find((node) => node.closest(".live-guide-cell, .live-guide-channel")) ||
+    shown.find((node) => !node.closest(".live-guide-detail")) ||
     shown[0] ||
     null
   )
@@ -258,6 +263,34 @@ export function landOn(node: HTMLElement) {
   // is; a restoration still waiting for that route is no longer what they asked for.
   stopRestore()
   focusNode(node, false)
+}
+
+/**
+ * Put the remote back on a control after the page lost the one it had.
+ *
+ * Android's WebView drops the focused element when it loses and regains focus (Chromium bug
+ * 41379383): the television's screensaver takes the picture, and coming back leaves
+ * document.activeElement on the body, or on a control that is no longer one. Every D-pad press
+ * then has nowhere to move from, so the remote looks dead - the page still draws, but nothing
+ * answers - until the app is restarted. The page answers with the landing a newly opened screen
+ * gets, once, when it is on screen again.
+ *
+ * The player and an open overlay are left alone: they answer the remote's keys themselves, and a
+ * press there is not a press on the page behind them.
+ *
+ * Returns true when there is nothing more to do - the remote already rests on a control, or the
+ * screen owns its own keys - and false while the page has no control to land on yet, so the
+ * caller can look again as the screen finishes laying out at the size the window came back with.
+ */
+export function restoreRemoteFocus(): boolean {
+  if (document.querySelector(".player, .tool-pop, .trailer-pop, .description-pop")) return true
+  const items = focusables()
+  const current = document.activeElement
+  if (current instanceof HTMLElement && items.includes(current)) return true
+  const content = landingControl(items)
+  if (!content) return false
+  landOn(content)
+  return true
 }
 
 /** Put the remote on a control, bringing it into view where the viewer already is. */
@@ -336,6 +369,7 @@ function menuOptions(pop: HTMLElement) {
 function focusNode(node: HTMLElement, column = true) {
   markFocus(node)
   if (place(node) === "main" && !node.closest(".tool-pop, .trailer-pop, .description-pop")) returnMain = node
+  if (node.classList.contains("live-guide-cell")) returnGuide = node
   rememberSeat(node)
   node.focus({ preventScroll: true })
   if (node.closest(".side")) {
@@ -378,6 +412,15 @@ function reveal(node: HTMLElement, column = true) {
 function placeReveal(node: HTMLElement, column = true) {
   const scroller = node.closest(".scroller")
   if (scroller instanceof HTMLElement) scrollRow(scroller, node)
+  // A dialog scrolls itself: its wall of artwork, or its own sheet, is the box the remote brings a
+  // control into view inside - and the page under the scrim is not moved at all, so closing the
+  // dialog leaves the viewer where they were.
+  const dialog = node.closest(".match-scrim")
+  if (dialog instanceof HTMLElement) {
+    const box = node.closest<HTMLElement>(".art-grid") || node.closest<HTMLElement>(".match-dialog")
+    if (box) scrollInside(box, node)
+    return
+  }
   const main = node.closest(".main")
   if (!(main instanceof HTMLElement) || !column) return
   const view = () => main.getBoundingClientRect()
@@ -409,6 +452,23 @@ function placeReveal(node: HTMLElement, column = true) {
     placeWithin(main, node)
     return
   }
+  // The guide reads as one block: its hours are pinned above the listings, and the listings scroll
+  // under them inside the guide's own box rather than with the page. A focused listing is brought
+  // into view inside that box - both ways, so a guide wider than the screen follows the remote
+  // sideways as well - and the box itself is only moved on the page when it has left it.
+  const guide = node.closest<HTMLElement>(".live-guide-table")
+  if (guide) {
+    const box = node.closest<HTMLElement>(".live-guide-scroll")
+    if (!box) {
+      placeWithin(main, node)
+      return
+    }
+    const screen = main.getBoundingClientRect()
+    const frame = box.getBoundingClientRect()
+    if (frame.top < screen.top + 8 || frame.bottom > screen.bottom - 8) placeWithin(main, box)
+    scrollInside(box, node)
+    return
+  }
   const row = node.closest<HTMLElement>(".row, .season-block")
   if (hero && !row) {
     const rect = node.getBoundingClientRect()
@@ -421,7 +481,9 @@ function placeReveal(node: HTMLElement, column = true) {
     return
   }
   if (row) {
-    park(main, row, 4)
+    // Full-bleed screens put the rail over the scroll column. Keep the row below the
+    // rail's bottom edge so its heading and posters never slide underneath the tabs.
+    park(main, row, 8)
     return
   }
   const band = containerOf(node)
@@ -472,7 +534,18 @@ function placeWithin(main: HTMLElement, node: HTMLElement, pad = 16) {
  * remote moves along a row - which is the whole page lurching under the viewer.
  */
 function park(main: HTMLElement, target: HTMLElement, pad: number) {
-  const delta = (target.getBoundingClientRect().top - main.getBoundingClientRect().top) / scrollScale(main) - pad
+  const mainTop = main.getBoundingClientRect().top
+  const scale = scrollScale(main)
+  // The navigation is fixed above the scroll column on some layouts and overlays the top of it
+  // on full-bleed screens. Always measure the actual visible rail: otherwise a D-pad move parks
+  // the focused row at the column's top while the rail is covering it.
+  const rail = document.querySelector<HTMLElement>(".shell > .side")
+  const railRect = rail?.getBoundingClientRect()
+  const railInset = railRect && railRect.bottom > mainTop && railRect.top < window.innerHeight
+    ? Math.max(0, (railRect.bottom - mainTop) / scale)
+    : 0
+  const top = Math.max(pad, railInset + pad)
+  const delta = (target.getBoundingClientRect().top - mainTop) / scale - top
   if (Math.abs(delta) < 3) return
   const max = main.scrollHeight - main.clientHeight
   main.scrollTop = Math.max(0, Math.min(max, main.scrollTop + delta))
@@ -585,7 +658,7 @@ function stepList(current: FocusItem, items: FocusItem[], key: "ArrowUp" | "Arro
 }
 
 const BAND =
-  ".scroller, .grid, .card-board, .episodes, .library-icons, .letter-row, .filter-row, .actions, .meta-links, .settings-head, .settings-menu, .settings-tabs, .settings-row, .row-item, .choice, .seconds, .search-picks, .search-hits, .search-browse, .search-voice-row, .key-row, .person-filmography"
+  ".scroller, .grid, .card-board, .episodes, .library-icons, .letter-row, .filter-row, .actions, .meta-links, .settings-head, .settings-menu, .settings-tabs, .settings-row, .row-item, .choice, .seconds, .search-picks, .search-hits, .search-browse, .search-voice-row, .key-row, .person-filmography, .live-guide-table, .art-tabs, .art-grid, .manage-grid, .manage-toolbar, .manage-filters, .manage-rows, .manage-job-buttons"
 
 function containerOf(node: HTMLElement) {
   return node.closest<HTMLElement>(BAND)
@@ -600,7 +673,21 @@ function kind(band: HTMLElement): "strip" | "grid" | "list" {
     // as a grid: sideways along a row, and a whole row at a time up and down.
     band.classList.contains("search-picks") ||
     band.classList.contains("search-hits") ||
-    band.classList.contains("search-browse")
+    // The Live TV guide is a table of channels by time. It is walked as a grid - sideways along
+    // one channel's listings, and a row at a time up and down - and, being a band, it is also
+    // what a press of Down from the rail lands on. Without that the press had no band between the
+    // rail and the Channels grid under the guide, so it skipped the whole guide.
+    band.classList.contains("live-guide-table") ||
+    band.classList.contains("search-browse") ||
+    // The artwork picker is a wall of posters or backdrops: sideways along a row, a row at a time
+    // up and down. The Metadata screen's grid is read the same way: cards and the actions under
+    // them are one wrapping surface, not a stack of unrelated rows.
+    band.classList.contains("art-grid") ||
+    band.classList.contains("manage-grid") ||
+    // The Metadata filters wrap onto more than one line at narrow widths; they are one band,
+    // entered at their beginning, so Down from a filter reaches the titles instead of skipping
+    // them for whichever action happens to sit nearest.
+    band.classList.contains("manage-filters")
   ) {
     return "grid"
   }
@@ -622,10 +709,21 @@ function kind(band: HTMLElement): "strip" | "grid" | "list" {
     band.classList.contains("settings-tabs") ||
     band.classList.contains("settings-head") ||
     band.classList.contains("choice") ||
-    band.classList.contains("seconds")
+    band.classList.contains("seconds") ||
+    // The picker's Posters/Backdrops tabs, and the buttons under the wall: one line each, walked
+    // sideways, with Up and Down leaving for the wall or landing on it.
+    band.classList.contains("art-tabs") ||
+    // The Metadata toolbar is one line above the filters. Registering it keeps Down on a
+    // deliberate path: View -> filters -> first title. The action cluster sits at the right of a
+    // row, so a geometric answer used to land on Clear match, one unconfirmed press away from
+    // changing the library.
+    band.classList.contains("manage-toolbar") ||
+    band.classList.contains("manage-job-buttons")
   ) {
     return "strip"
   }
+  // The Metadata list's rows are one list band: Down walks title to title, through every action
+  // in a row first, and Up comes back the other way.
   return "list"
 }
 
@@ -767,6 +865,14 @@ function enterRow(from: FocusItem, items: FocusItem[]) {
   const pool = inside.length > 0 ? inside : items
   const within = pool.filter((item) => item.rect.right > box.left + 4 && item.rect.left < box.right - 4)
   const list = within.length > 0 ? within : pool
+  // A wrapping grid is entered at its own beginning - the first row on screen - keeping the column
+  // the press came from. Measuring the whole grid instead answered with whichever row happened to
+  // line up with the control the press came from, which on the Live TV guide was a listing several
+  // channels down: the guide was entered part way through, past its first rows.
+  if (kind(band) === "grid") {
+    const rows = gridRows(ordered(list))
+    return nearestColumn(shownRows(rows)[0] || rows[0] || list, from)
+  }
   return nearestColumn(list, from)
 }
 
@@ -776,6 +882,10 @@ function alive(node: HTMLElement | null): node is HTMLElement {
 
 let returnSide: HTMLElement | null = null
 let returnMain: HTMLElement | null = null
+// The last listing the remote was on in the guide. The guide's panel stands above its grid rather
+// than inside it, so Down from the panel's Watch action has no listing of its own to land in: the
+// viewer returns to the card they were reading, not to the timeline's NOW control.
+let returnGuide: HTMLElement | null = null
 
 // ---------------------------------------------------------------------------
 // Returning to where the viewer was
@@ -792,7 +902,7 @@ let returnMain: HTMLElement | null = null
 
 /** The lists a control can live in. A control's identity is only unique inside one. */
 const SECTIONS =
-  ".row, .season-block, .episode-block, .search-group, .grid, .card-board, .episodes, .library-icons, .letter-row, .filter-row, .settings-menu"
+  ".row, .season-block, .episode-block, .search-group, .grid, .card-board, .episodes, .manage-grid, .manage-toolbar, .manage-filters, .manage-rows, .library-icons, .letter-row, .filter-row, .settings-menu"
 
 /** Bands that scroll on their own, so where they were scrolled is part of the seat. */
 const LANES = ".scroller, .grid, .card-board, .episodes, .library-icons, .letter-row, .settings-menu"
@@ -1286,9 +1396,43 @@ export function moveFocus(key: string) {
     if (adjust && adjust(key)) return
   }
   const active = document.activeElement instanceof HTMLElement ? document.activeElement : null
-  const items = focusSnapshot(sidewaysScope(key, active))
+  // An open dialog owns the remote. A press that arrives while focus is still on the page behind
+  // the scrim lands inside the dialog instead, and every press after it is measured in the dialog
+  // only: its tabs, its wall of artwork and the buttons under it, never the manage page's rows
+  // showing through. Escape still closes it - that press is the overlay's own, not this engine's.
+  const dialog = document.querySelector<HTMLElement>(".match-scrim")
+  const scope = dialog || undefined
+  if (dialog && (!active || !dialog.contains(active))) {
+    const controls = focusSnapshot(dialog).map((item) => item.node)
+    // The dialog's own close button is the first control in its markup and the last thing a viewer
+    // pressing a direction wants: a tab or a picture is where a dialog opens for the remote.
+    const first =
+      controls.find((node) => node.getAttribute("role") === "tab" && node.getAttribute("aria-selected") === "true") ||
+      controls.find((node) => node.getAttribute("role") === "tab") ||
+      controls.find((node) => node.classList.contains("art-choice")) ||
+      landingControl(controls)
+    if (first) {
+      focusNode(first)
+      return
+    }
+  }
+  const activeBand = active && (key === "ArrowUp" || key === "ArrowDown") ? containerOf(active) : null
+  const verticalGrid = activeBand && kind(activeBand) === "grid" ? activeBand : null
+  let items = focusSnapshot(sidewaysScope(key, active) || verticalGrid || scope)
   if (items.length === 0) return
-  const current = active ? items.find((item) => item.node === active) || null : null
+  let current = active ? items.find((item) => item.node === active) || null : null
+  // A vertical press inside a wrapping library grid only needs the cards in that grid. Measuring
+  // every control on a long page for each D-pad step makes the TV remote feel hesitant. Expand to
+  // the full page only at the grid edge, when the next press must leave it for another section.
+  if (verticalGrid && current && (key === "ArrowUp" || key === "ArrowDown")) {
+    const next = nearest(current, items, key)
+    if (next) {
+      focusNode(next.node)
+      return
+    }
+    items = focusSnapshot(scope)
+    current = items.find((item) => item.node === active) || null
+  }
   if (!current) {
     // A control that is still connected and focusable is only missing from this
     // frame's snapshot: its focus is valid, so leave it where it is and let the
@@ -1361,10 +1505,28 @@ export function moveFocus(key: string) {
   if (key === "ArrowUp" || key === "ArrowDown") {
     const dir = key === "ArrowDown" ? 1 : -1
     if (!band) {
+      if (key === "ArrowDown" && current.node.classList.contains("live-guide-watch")) {
+        const back = alive(returnGuide) ? returnGuide : main.find((item) => item.node.classList.contains("live-guide-cell"))?.node || null
+        if (back) {
+          focusNode(back)
+          return
+        }
+      }
       const next = nearest(current, main, key)
       if (next) focusNode(next.node)
       else if (dir < 0) focusMenu(current.node, side.map((item) => item.node))
       return
+    }
+    // The guide's panel stands above its grid rather than inside it, so Up from the top row would
+    // otherwise leave the guide for the navigation rail and the panel's Watch action could never be
+    // reached from the remote. Inside the grid Up still steps by channel; only where there is no
+    // channel above does the press reach the panel, and the press after that reaches the rail.
+    if (key === "ArrowUp" && band.classList.contains("live-guide-table") && !nearest(current, inside, key)) {
+      const watch = main.find((item) => item.node.classList.contains("live-guide-watch"))
+      if (watch) {
+        focusNode(watch.node)
+        return
+      }
     }
     // A stack is walked a control at a time: the press steps to the next control in the row, and
     // only at the row's own end does it leave for the band above or below. This is what puts
@@ -1406,6 +1568,7 @@ export function resetFocusState() {
   lane = 0
   menuSeat = -1
   returnSide = null
+  returnGuide = null
   returnMain = null
 }
 

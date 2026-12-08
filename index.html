@@ -31,8 +31,8 @@
         place-items: center;
         background: #000;
       }
-      /* The width the native splash draws the logo at, in design units: 840 of the 1500 the
-         television layout is drawn on, which is 56% of the screen. The script below (and
+      /* The width the native splash draws the logo at, in design units: 764 of the effective
+         1364-unit TV canvas, which is 56% of the screen. The script below (and
          src/main.tsx, which re-runs it) sets --boot-logo-width to that once the root zoom is
          on, so the boot splash and the splash behind it are the same size. Without it - a
          plain browser, or a shell with no document-start script support - the fallback keeps
@@ -42,7 +42,8 @@
     <script>
       /**
        * Miru draws its television layout on a 1500px-wide canvas that is scaled to fill
-       * the screen with a root `zoom`, the way the Android shell does.
+       * the screen with a root `zoom`, the way the Android shell does. A 10% TV-only boost makes
+       * the controls and labels more comfortable to read from the couch.
        *
        * It is applied here, in the head, so it is already in force for the very first paint.
        * Applying it later - which is what used to happen, from src/main.tsx once the app
@@ -54,19 +55,32 @@
        */
       window.miruFitTelevision = function () {
         var capacitor = window.Capacitor
-        if (!capacitor || typeof capacitor.isNativePlatform !== "function") return
-        if (!capacitor.isNativePlatform()) return
         var width = window.innerWidth
         var height = window.innerHeight
         if (width < 200 || height < 200) return
-        var scale = width / 1500
+        var nativeApp = Boolean(capacitor && typeof capacitor.isNativePlatform === "function" && capacitor.isNativePlatform())
+        var handheld = nativeApp ? width < 900 : width < 600
         var root = document.documentElement
+        root.classList.toggle("handheld", handheld)
+        // Phones and narrow browser windows use the document's real viewport and responsive
+        // layout. Only a native television uses the 1500-unit canvas below.
+        if (!nativeApp || handheld) {
+          root.style.removeProperty("zoom")
+          root.style.removeProperty("--app-scale")
+          root.style.removeProperty("--app-height")
+          root.style.removeProperty("--boot-logo-width")
+          return
+        }
+        // Give the Android TV interface a modest 10% size increase. The layout still fits the
+        // screen because zoom also narrows its CSS canvas; the poster rows and navigation keep
+        // their own overflow behavior rather than being clipped at the edges.
+        var scale = (width / 1500) * 1.1
         root.style.zoom = String(scale)
         root.style.setProperty("--app-scale", String(scale))
         root.style.setProperty("--app-height", Math.round(height / scale) + "px")
-        // 840 design units of 1500 is 56% of the screen: the width @drawable/splash draws the
+        // 764 design units of the effective 1364-wide canvas is 56% of screen: the width the native splash draws the
         // logo at, so the native splash and the boot splash are the same size.
-        root.style.setProperty("--boot-logo-width", "840px")
+        root.style.setProperty("--boot-logo-width", "764px")
       }
       window.miruFitTelevision()
     </script>

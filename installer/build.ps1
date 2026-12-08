@@ -53,6 +53,33 @@ $webFiles = @(Get-ChildItem $distRoot -Recurse -File |
     Sort-Object)
 if (-not (Test-Path (Join-Path $distRoot 'index.html'))) { throw "The web app was not found in $distRoot." }
 
+# The installer carries both the web app's update metadata and the APK it offers. Check that
+# they describe the version in package.json before either is packed into the executable.
+$version = (Get-Content 'package.json' -Raw | ConvertFrom-Json).version
+$updatePath = Join-Path $distRoot 'miru-update.json'
+if (-not (Test-Path $updatePath)) { throw "The update manifest was not found at $updatePath." }
+$updateVersion = (Get-Content $updatePath -Raw | ConvertFrom-Json).version
+if ($updateVersion -ne $version) {
+    throw "The update manifest says $updateVersion but package.json says $version. Rebuild the web app before packaging the server."
+}
+
+$apkPath = Join-Path $distRoot 'miru.apk'
+if (-not (Test-Path $apkPath)) { throw "The update APK was not found at $apkPath." }
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$apkZip = [System.IO.Compression.ZipFile]::OpenRead($apkPath)
+try {
+    $entry = $apkZip.GetEntry('assets/public/miru-update.json')
+    if (-not $entry) { throw 'The update APK has no version manifest in its assets.' }
+    $reader = New-Object System.IO.StreamReader($entry.Open())
+    try { $apkVersion = ($reader.ReadToEnd() | ConvertFrom-Json).version } finally { $reader.Dispose() }
+} finally {
+    $apkZip.Dispose()
+}
+if ($apkVersion -ne $version) {
+    throw "The update APK says $apkVersion but package.json says $version. Rebuild the APK before packaging the server."
+}
+Note "Web app and APK both report $version"
+
 $serverHash = (Get-FileHash "$work\server.cjs" -Algorithm SHA256).Hash.Substring(0, 12)
 $webHash = (Get-FileHash (Join-Path $distRoot 'index.html') -Algorithm SHA256).Hash.Substring(0, 8)
 $stamp = "$serverHash-$webHash"
@@ -84,7 +111,6 @@ Copy-Item 'tray\miru.ps1' (Join-Path $out 'tray\miru.ps1') -Force
 Copy-Item 'tray\miru-tray.ico' (Join-Path $out 'tray\miru-tray.ico') -Force
 
 Step 'Building the installer'
-$version = (Get-Content 'package.json' -Raw | ConvertFrom-Json).version
 $wix = (Get-Command wix.exe -ErrorAction SilentlyContinue)
 if (-not $wix) { $wix = Join-Path $env:USERPROFILE '.dotnet\tools\wix.exe' } else { $wix = $wix.Source }
 if (-not (Test-Path $wix)) { throw 'The WiX Toolset was not found. Install it with: dotnet tool install --global wix' }

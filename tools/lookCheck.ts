@@ -107,7 +107,11 @@ check(
 )
 check(
   "the wash is tinted with the artwork's own colour, read from the side of it the viewer is looking at",
-  /getImageData\(11, 4, 21, 12\)/.test(stage) && /setFocus\(artworkFocus\(image\)\)/.test(stage),
+  /getImageData\(11, 4, 21, 12\)/.test(stage) &&
+    // The focus is read once and shared by the wash and the frame that is kept, so the assertion
+    // takes either the call written inline or the one the picture is stored with.
+    (/setFocus\(artworkFocus\(image\)\)/.test(stage) ||
+      (/const nextFocus = artworkFocus\(image\)/.test(stage) && /setFocus\(nextFocus\)/.test(stage))),
   "Stage.tsx",
 )
 check(
@@ -236,7 +240,14 @@ check(
   "the screen with the full-bleed feature puts its rail over the picture, not above it",
   /\.shell\.full-bleed \{\s*\n\s*grid-template-rows: minmax\(0, 1fr\)/.test(css) &&
     /\.shell\.full-bleed > \.main \{\s*\n\s*padding-top: 0/.test(css) &&
-    /const fullBleed = location\.pathname === "\/"/.test(readFileSync("src/components/Shell.tsx", "utf8")),
+    /const fullBleed =[\s\S]{0,80}?location\.pathname === "\/"/.test(readFileSync("src/components/Shell.tsx", "utf8")) &&
+      // A category of Favorites is that same screen, so the family is what the shell tests - stated
+      // once, for both the rail's placement and the boundary's key. An exact `/favorites` left the
+      // rail in its own row above the picture on `/favorites/movies`.
+      /const FAVORITES_SCREEN = \/\^\\\/favorites\(\\\/\|\$\)\//.test(readFileSync("src/components/Shell.tsx", "utf8")) &&
+      // The error boundary is keyed on that same screen, so opening a category does not rebuild
+      // the page and put the loading screen over a shelf that has not changed.
+      /const screenKey = favoritesScreen \? "\/favorites" : location\.pathname/.test(readFileSync("src/components/Shell.tsx", "utf8")),
   "styles.css and Shell.tsx",
 )
 check(
@@ -251,6 +262,46 @@ check(
   /\.hero\.hero-carousel\.cinema \{[\s\S]{0,600}?border-radius: 0/.test(css) &&
     !/\.hero\.hero-carousel\.cinema[^{]*\{[^}]*margin-top: -/.test(css),
   "styles.css",
+)
+
+// --------------------------------------------------------------------------- the artwork picker
+
+/* Settings → Titles and artwork → Artwork opens a wall of the provider's posters and backdrops to
+   pick from. Each tile's height comes from its own shape (`aspect-ratio`), and the wall is capped
+   with a scroll (`max-height`). A grid whose rows are left at `auto` is squeezed to that cap and
+   each tile then paints past its row, over the row below: measured at 1500×1090 the rows were 64px
+   tall while every backdrop was 158px, so the whole wall overlapped and nothing could be chosen.
+   The rows are sized to their tiles instead, which is what `grid-auto-rows: max-content` states. */
+const artGrid = rule(".art-grid")
+// Every rule written for the wall, not just the first: a later one that put the rows back to `auto`
+// would still leave `max-content` in the file and pass a check that only looked for it anywhere.
+// Any rule whose selector mentions the wall counts - `.match-dialog .art-grid` is just as able to
+// put the rows back to `auto`, and a regex anchored on the class alone would miss it.
+const artGridRows = [...css.replace(/\r\n/g, "\n").matchAll(/([^{}]*\.art-grid[^{}]*)\{([^}]*)\}/g)]
+  .map((rule) => /grid-auto-rows:\s*([^;]+)/.exec(rule[2])?.[1].trim())
+  .filter((value): value is string => Boolean(value))
+check(
+  "the artwork picker's rows are as tall as the pictures in them, so no tile covers the next",
+  artGridRows.length > 0 &&
+    artGridRows.every((value) => value === "max-content") &&
+    /max-height:/.test(artGrid) &&
+    /overflow:\s*auto/.test(artGrid) &&
+    // The tile's height comes from its own shape, which is why the row has to follow it.
+    /aspect-ratio:\s*2 \/ 3/.test(rule(".art-choice")) &&
+    /aspect-ratio:\s*16 \/ 9/.test(rule(".art-grid.backdrop .art-choice")),
+  artGridRows.join(", ") || "no rows rule found",
+)
+check(
+  "and the wall's tile is ringed when the remote rests on it, like every other control",
+  /\.art-choice:focus,\s*\n\.art-choice:focus-visible,\s*\n\.art-choice\.dpad-focus \{/.test(css),
+  "styles.css",
+)
+// The same cap-and-scroll over aspect-ratio children is the trailer gallery's sheet, which had the
+// same squeeze: its stage keeps 336px while the rows around it were cut to 41.
+check(
+  "and the trailer gallery's sheet sizes its rows by what is in them for the same reason",
+  /grid-auto-rows:\s*max-content/.test(rule(".trailer-gallery .trailer-sheet")),
+  rule(".trailer-gallery .trailer-sheet"),
 )
 
 console.log(failures === 0 ? "\nAll look checks passed." : `\n${failures} check(s) failed.`)

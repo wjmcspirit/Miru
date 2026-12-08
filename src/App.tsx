@@ -20,6 +20,7 @@ import { PlayerPage } from "./pages/Player"
 import { ProfilesPage } from "./pages/Profiles"
 import { SearchPage } from "./pages/Search"
 import { SettingsPage } from "./pages/Settings"
+import { WorthWatchingPage } from "./pages/WorthWatching"
 import { usePrefs, useSession } from "./session"
 
 function RequireAuth() {
@@ -67,7 +68,12 @@ export function App() {
             provider's facts and the library's own copies of their work. */}
         <Route path="/person/:id" element={<PersonPage />} />
         <Route path="/search" element={<SearchPage />} />
-        <Route path="/favorites" element={<FavoritesPage />} />
+        {/* One screen with an address per category: `/favorites` is the whole shelf and
+            `/favorites/movies` is one of them, so Back from a category is the history step that
+            returns to the shelf - the browser's Back button, a remote's Back key and Android's all
+            end a screen the same way. */}
+        <Route path="/favorites/:category?" element={<FavoritesPage />} />
+        <Route path="/worth-watching" element={<WorthWatchingPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/settings/:section" element={<SettingsPage />} />
         <Route path="/manage" element={<ManagePage />} />

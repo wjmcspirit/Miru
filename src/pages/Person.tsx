@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useState, type CSSProperties } from "react"
 import { Link, useParams } from "react-router-dom"
 import { MediaImage } from "../components/Cards"
-import { artWidth, primarySrc } from "../lib/images"
+import { artWidth, backdropSrc, primarySrc } from "../lib/images"
 import { Loading } from "../components/Status"
 import { Synopsis } from "../components/Synopsis"
 import * as api from "../lib/api"
@@ -32,6 +32,7 @@ import { usePrefs } from "../session"
 export function PersonPage() {
   const { id = "" } = useParams()
   const { prefs } = usePrefs()
+  const layout = prefs.libraryStyle === "landscape" ? "wide" : "poster"
   const [state, setState] = useState<{ status: "loading" | "ready" | "error"; person: PersonProfile | null; library: PersonLibraryEntry[]; configured: boolean }>({
     status: "loading",
     person: null,
@@ -85,10 +86,10 @@ export function PersonPage() {
     )
   }
 
-  return <PersonBody profile={state.person} library={state.library} posterSize={prefs.posterSize} />
+  return <PersonBody profile={state.person} library={state.library} posterSize={prefs.posterSize} layout={layout} />
 }
 
-function PersonBody({ profile, library, posterSize }: { profile: PersonProfile; library: PersonLibraryEntry[]; posterSize: "small" | "medium" | "large" }) {
+function PersonBody({ profile, library, posterSize, layout }: { profile: PersonProfile; library: PersonLibraryEntry[]; posterSize: "small" | "medium" | "large"; layout: "poster" | "wide" }) {
   const local = useMemo(() => localByCredit(library), [library])
   const credits = useMemo(
     () => profile.credits.slice().sort((a, b) => (b.year || 0) - (a.year || 0) || a.title.localeCompare(b.title)),
@@ -97,10 +98,12 @@ function PersonBody({ profile, library, posterSize }: { profile: PersonProfile; 
   const lifespan = personLifespan(profile.birthday, profile.deathday)
   const facts = [lifespan, profile.placeOfBirth ? profile.placeOfBirth : ""].filter(Boolean).join("  ·  ")
   const department = profile.department ? (profile.department === "Acting" ? "Actor" : profile.department) : ""
+  const backdrop = library[0] ? backdropSrc(library[0].item) : null
+  const heroStyle = { "--person-backdrop": backdrop ? `url("${backdrop.replace(/"/g, "%22")}")` : "none" } as CSSProperties
 
   return (
     <article className="detail person-page person-profile">
-      <header className="detail-hero stage-copy person-hero">
+      <header className="detail-hero stage-copy person-hero" style={heroStyle}>
         <div className="detail-layout">
           <div className="poster-lg person-portrait">
             <MediaImage src={profile.profile || null} alt="" label={profile.name} />
@@ -116,10 +119,20 @@ function PersonBody({ profile, library, posterSize }: { profile: PersonProfile; 
             )}
           </div>
         </div>
+        {profile.profileImages?.find((image) => image !== profile.profile) ? (
+          <div className="person-side-portrait" aria-hidden="true">
+            <MediaImage
+              src={profile.profileImages.find((image) => image !== profile.profile) || null}
+              alt=""
+              label={profile.name}
+              loading="lazy"
+            />
+          </div>
+        ) : null}
       </header>
       <div className="detail-body">
-        <LibraryRow library={library} posterSize={posterSize} name={profile.name} />
-        <KnownForRow profile={profile} local={local} posterSize={posterSize} />
+        <LibraryRow library={library} posterSize={posterSize} name={profile.name} layout={layout} />
+        <KnownForRow profile={profile} local={local} posterSize={posterSize} layout={layout} />
         <Filmography credits={credits} local={local} />
       </div>
     </article>
@@ -138,10 +151,12 @@ function LibraryRow({
   library,
   posterSize,
   name,
+  layout,
 }: {
   library: PersonLibraryEntry[]
   posterSize: "small" | "medium" | "large"
   name: string
+  layout: "poster" | "wide"
 }) {
   if (library.length === 0) {
     return (
@@ -152,16 +167,16 @@ function LibraryRow({
     )
   }
   return (
-    <section className={`row person-library-row size-${posterSize}`}>
+    <section className="person-library-row">
       <div className="row-head">
         <h2>In your library</h2>
         <span className="person-row-note">
           {library.length} {library.length === 1 ? "title" : "titles"} you can watch
         </span>
       </div>
-      <div className="scroller">
+      <div className={`grid ${layout} person-library-grid size-${posterSize}`}>
         {library.map((entry) => (
-          <LibraryCard key={entry.item.Id} entry={entry} posterSize={posterSize} />
+          <LibraryCard key={entry.item.Id} entry={entry} posterSize={posterSize} layout={layout} />
         ))}
       </div>
     </section>
@@ -176,14 +191,14 @@ function LibraryRow({
  * provider credits one - the part the person played. That last line is why this is not the shared
  * poster card: a viewer looking at an actor's page wants to know who they were in it.
  */
-function LibraryCard({ entry, posterSize }: { entry: PersonLibraryEntry; posterSize: "small" | "medium" | "large" }) {
+function LibraryCard({ entry, posterSize, layout }: { entry: PersonLibraryEntry; posterSize: "small" | "medium" | "large"; layout: "poster" | "wide" }) {
   const { item, role } = entry
   const kind = item.Type === "Series" ? "Series" : "Movie"
   const meta = [item.ProductionYear ? String(item.ProductionYear) : "", kind].filter(Boolean).join("  ·  ")
   return (
-    <Link className="card poster library-card" data-stage="" to={`/item/${item.Id}`}>
+    <Link className={`card ${layout} library-card`} data-stage="" to={`/item/${item.Id}`}>
       <span className="card-art">
-        <MediaImage src={primarySrc(item, artWidth("poster", posterSize))} alt="" label={item.Name} />
+        <MediaImage src={primarySrc(item, artWidth(layout, posterSize))} alt="" label={item.Name} />
       </span>
       <span className="card-copy">
         <span className="card-title">{item.Name}</span>
@@ -205,10 +220,12 @@ function KnownForRow({
   profile,
   local,
   posterSize,
+  layout,
 }: {
   profile: PersonProfile
   local: Map<string, PersonLibraryEntry>
   posterSize: "small" | "medium" | "large"
+  layout: "poster" | "wide"
 }) {
   const known = profile.knownFor.filter((credit) => credit.title)
   if (known.length === 0) return null
@@ -220,14 +237,14 @@ function KnownForRow({
       </div>
       <div className="scroller">
         {known.map((credit) => (
-          <KnownCard key={creditKey(credit)} credit={credit} owned={local.get(creditKey(credit)) || null} />
+          <KnownCard key={creditKey(credit)} credit={credit} owned={local.get(creditKey(credit)) || null} layout={layout} />
         ))}
       </div>
     </section>
   )
 }
 
-function KnownCard({ credit, owned }: { credit: PersonCredit; owned: PersonLibraryEntry | null }) {
+function KnownCard({ credit, owned, layout }: { credit: PersonCredit; owned: PersonLibraryEntry | null; layout: "poster" | "wide" }) {
   const meta = [creditKind(credit), credit.year].filter(Boolean).join("  ·  ")
   const body = (
     <>
@@ -243,12 +260,12 @@ function KnownCard({ credit, owned }: { credit: PersonCredit; owned: PersonLibra
   )
   if (owned) {
     return (
-      <Link className="card poster known-card owned" to={`/item/${owned.item.Id}`}>
+      <Link className={`card ${layout} known-card owned`} to={`/item/${owned.item.Id}`}>
         {body}
       </Link>
     )
   }
-  return <div className="card poster known-card external">{body}</div>
+  return <div className={`card ${layout} known-card external`}>{body}</div>
 }
 
 /**

@@ -1,6 +1,9 @@
 import { promises as fs } from "node:fs"
 import path from "node:path"
 import { spawnSync } from "node:child_process"
+import { createHash } from "node:crypto"
+import { createServer } from "node:http"
+import type { AddressInfo } from "node:net"
 import { createMediaServer } from "../server/mediaServer"
 import { TICKS } from "../server/mediaLibrary"
 
@@ -26,11 +29,33 @@ function ffmpegRun(args: string[]) {
   if (result.status !== 0) throw new Error(`ffmpeg failed: ${(result.stderr || "").slice(-600)}`)
 }
 
+/** The size of the picture in a file, read from the header ffmpeg prints for it. */
+function imageSize(file: string) {
+  const result = spawnSync(ffmpeg, ["-hide_banner", "-i", file], { encoding: "utf8", windowsHide: true })
+  const match = /, (\d{2,5})x(\d{2,5})[ ,]/.exec(result.stderr || "")
+  return match ? { width: Number(match[1]), height: Number(match[2]) } : null
+}
+
 async function main() {
   await fs.rm(workspace, { recursive: true, force: true })
   const libraryDir = path.join(workspace, "library")
   const filmDir = path.join(libraryDir, "Sample Film (2020)")
   const showDir = path.join(libraryDir, "Sample Show", "Season 01")
+  // A show's series id is made from the folder the scan groups its episodes under, not the season
+  // folder inside it. The fixture below uses it before the scan has run.
+  const firstShowDir = path.join(libraryDir, "Sample Show")
+  const firstShowId = createHash("md5").update(`${firstShowDir}#series`).digest("hex")
+  // The film the second scan adds. Its folder is made just before the rescan; the provider's
+  // answer and match are written before the server starts, so the rescan is what puts them on the
+  // film. The id is the scan's own: a film's id is the md5 of its file's path.
+  const lateFolder = path.join(libraryDir, "Late Film (2024)")
+  const lateFile = path.join(lateFolder, "Late Film (2024).mkv")
+  const lateTmdbId = "9007"
+  const lateRating = 7.5
+  // A score the full show answer written later does not use, so the check below can prove the
+  // overlay read the pre-start copy rather than the file that replaces it.
+  const showFactRating = 7.3
+  const lateFilmId = createHash("md5").update(lateFile).digest("hex")
   await fs.mkdir(filmDir, { recursive: true })
   await fs.mkdir(showDir, { recursive: true })
 
@@ -76,7 +101,34 @@ async function main() {
     sample,
   ])
   await fs.copyFile(sample, path.join(filmDir, "Sample Film (2020).mkv"))
-  await fs.copyFile(sample, path.join(showDir, "Sample Show S01E01.mkv"))
+  // The show's episode carries its own chapter markers, so the server has a real segment answer to
+  // give: a chapter called Intro near the start is what the app turns into a skip button.
+  const chaptersFile = path.join(workspace, "chapters.txt")
+  await fs.writeFile(
+    chaptersFile,
+    ";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=200\nEND=3500\ntitle=Intro\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=3500\nEND=6000\ntitle=Chapter 1\n",
+  )
+  const chaptered = path.join(workspace, "chaptered.mkv")
+  ffmpegRun([
+    "-hide_banner",
+    "-loglevel",
+    "error",
+    "-y",
+    "-i",
+    sample,
+    "-f",
+    "ffmetadata",
+    "-i",
+    chaptersFile,
+    "-map",
+    "0",
+    "-map_metadata",
+    "1",
+    "-c",
+    "copy",
+    chaptered,
+  ])
+  await fs.copyFile(chaptered, path.join(showDir, "Sample Show S01E01.mkv"))
   // A second show, so "more like this" can be asked of a show and answered with another one.
   const secondShowDir = path.join(libraryDir, "Second Show", "Season 01")
   await fs.mkdir(secondShowDir, { recursive: true })
@@ -113,10 +165,59 @@ async function main() {
   ])
   await fs.writeFile(path.join(libraryDir, "notes.txt"), "Not a video.\n")
 
+  // A film that is about to be added is already known to the provider. The match store is read once
+  // per server run, so this has to be on disk before the server starts, and it names the film by the
+  // id the scan will give it. The answer beside it is what the rescan has to read: no folder is made
+  // for it yet, so the first scan cannot see the film, and the overlay it builds has no entry for
+  // it. Without the rescan rebuilding that overlay the film would carry no score until a restart.
+  //
+  // The overlay also needs one answer for a title that is already here. `warmFacts` treats a
+  // non-empty overlay as complete, so without it the old pass would happen to run again when asked
+  // about the new library and the check would pass for the wrong reason. A show's answer with one
+  // score is enough: it is a fact in the map, and it adds no score or genre to any film. The full
+  // answer is written over this file later; the overlay keeps this copy, while the shelf reads the
+  // file from disk.
+  const metaDir = path.join(workspace, "cache", "meta")
+  await fs.mkdir(metaDir, { recursive: true })
+  await fs.writeFile(path.join(metaDir, "tv-7001.json"), JSON.stringify({ at: Date.now(), value: { vote_average: showFactRating } }))
+  await fs.writeFile(
+    path.join(metaDir, `movie-${lateTmdbId}.json`),
+    JSON.stringify({
+      at: Date.now(),
+      value: { vote_average: lateRating },
+    }),
+  )
+  await fs.writeFile(
+    path.join(metaDir, "matches.json"),
+    JSON.stringify({
+      [`movie:${lateFilmId}`]: { kind: "movie", tmdbId: lateTmdbId, title: "Late Film", source: "auto" },
+      [`tv:${firstShowId}`]: { kind: "tv", tmdbId: "7001", title: "Sample Show", source: "auto" },
+    }),
+  )
+
   // A key in the environment would let the server ask a real provider about the collections these
   // checks build: nothing here talks to the network, so the key is taken out of the picture first.
   delete process.env.MIRU_TMDB_KEY
   delete process.env.TMDB_API_KEY
+
+  // TheIntroDB answers only for what a file does not name, and is never asked during a scan. A
+  // local stand-in answers here, so the check stays offline and the asks can be counted.
+  const introHits: string[] = []
+  const introStub = createServer((request, response) => {
+    introHits.push(String(request.url))
+    response.writeHead(200, { "content-type": "application/json" })
+    response.end(JSON.stringify({ intro: [], credits: [{ start_ms: 500, end_ms: 3900 }] }))
+  })
+  await new Promise<void>((resolve) => introStub.listen(0, "127.0.0.1", () => resolve()))
+  process.env.MIRU_INTRODB_URL = `http://127.0.0.1:${(introStub.address() as AddressInfo).port}/v4`
+
+  // Everything the server says is kept, so a scan that failed without failing a request is still
+  // visible to the checks: a library can be committed before the work after the commit throws.
+  const logged: string[] = []
+  const keepLog = (message: string) => {
+    logged.push(message)
+    console.log(`     ${message}`)
+  }
 
   const started = await createMediaServer({
     roots: [libraryDir],
@@ -125,9 +226,12 @@ async function main() {
     userName: "Tester",
     serverName: "Check Server",
     ffmpeg,
-    log: (message) => console.log(`     ${message}`),
+    log: keepLog,
   })
-  const base = `http://127.0.0.1:${started.port}`
+  // The wordmark checks at the end start the server again, on the same cache, so both the address
+  // and the server itself are kept in variables a block can replace.
+  let base = `http://127.0.0.1:${started.port}`
+  let running = started
   let token = ""
 
   const call = (pathname: string, init: RequestInit = {}) => {
@@ -193,6 +297,11 @@ async function main() {
     const sampleFilm = films.find((film) => film.Name.trim() === "Sample Film") || films[0]
     check("the film is in the library", films.length === 7, `${films.length} films`)
     check("its year came from the folder name", sampleFilm?.ProductionYear === 2020)
+    check(
+      "the film the second scan adds is not in the first scan",
+      !films.some((film) => film.Name.trim() === "Late Film"),
+      films.map((film) => film.Name).join(", "),
+    )
     const filmId = sampleFilm?.Id || ""
 
     const seriesList = await json(`/Users/${userId}/Items?ParentId=${showsId}&Recursive=true&IncludeItemTypes=Series`)
@@ -204,6 +313,7 @@ async function main() {
     )
     const seriesId = series.find((entry) => entry.Name === "Sample Show")?.Id || ""
     const secondSeriesId = series.find((entry) => entry.Name === "Second Show")?.Id || ""
+    check("the fixture names a show by the id the scan gives it", firstShowId === seriesId, `${firstShowId} vs ${seriesId}`)
 
     /* ------------------------------------------------------------------ collections
        The films above belong to a saga the server has never been asked about. What it has is the
@@ -217,8 +327,23 @@ async function main() {
     )
     check("and no Collections library either", libraries.length === 2)
 
-    const metaDir = path.join(workspace, "cache", "meta")
-    await fs.mkdir(metaDir, { recursive: true })
+    // The match store is read once per run. Ask for a rating sort here, before the fixtures below
+    // write their matches, so the read that fills the overlay has definitely happened: otherwise
+    // the first scan could still be reading the pre-start file after it has been replaced, and the
+    // ordinary film list would unexpectedly gain the scores of every fixture.
+    const earlyRating = await json(
+      `/Users/${userId}/Items?Recursive=true&IncludeItemTypes=Movie,Series&SortBy=CommunityRating&SortOrder=Descending&Fields=CommunityRating`,
+    )
+    check("a rating sort before the fixtures are written is answered", earlyRating.status === 200)
+    const earlyShow = (earlyRating.body as unknown as { Items: { Id: string; CommunityRating?: number }[] }).Items.find(
+      (entry) => entry.Id === seriesId,
+    )
+    check(
+      "the overlay already holds the show's score before the rescan",
+      earlyShow?.CommunityRating === showFactRating,
+      `${earlyShow?.CommunityRating ?? "-"}`,
+    )
+
     const catalogue: Record<
       string,
       { tmdbId: string; release?: string; collection?: { id: number; name: string }; rating?: number; genres?: { id: number; name: string }[] }
@@ -251,12 +376,16 @@ async function main() {
         }),
       )
     }
+    // The film the rescan adds is matched too, though it is not in the library yet: its answer is
+    // the one the rescan must read when it commits the new library.
+    seeded[`movie:${lateFilmId}`] = { kind: "movie", tmdbId: lateTmdbId, title: "Late Film", source: "auto" }
     // The shows are matched too, with the answers the provider gives shows: the "more like this"
     // row reads them, and the shelf never offers them.
     const tvSeeded: Record<string, { kind: string; tmdbId: string; title: string; source: string }> = {
       [`tv:${seriesId}`]: { kind: "tv", tmdbId: "7001", title: "Sample Show", source: "auto" },
       [`tv:${secondSeriesId}`]: { kind: "tv", tmdbId: "7002", title: "Second Show", source: "auto" },
     }
+    // The full answer replaces the pre-start copy; the overlay keeps the pre-start score.
     await fs.writeFile(
       path.join(metaDir, "tv-7001.json"),
       JSON.stringify({ at: Date.now(), value: { name: "Sample Show", vote_average: 8.1, genres: [{ name: "Drama" }, { name: "Crime" }] } }),
@@ -389,6 +518,21 @@ async function main() {
       shelf.Items.every((entry) => entry.Type === "Movie" || entry.Type === "Series"),
     )
     check("only the 7.5 shelf is offered", shelf.Threshold === 7.5, String(shelf.Threshold))
+
+    // A sort by a rating the file does not carry has to read the rating the app shows: the provider
+    // fills it, and a sort on the file's own empty field left the whole library in one heap - a
+    // library asked for by Rating came back in the order it arrived in, so the sort the viewer had
+    // just chosen looked like it had not been applied at all.
+    const ratedList = await json(
+      `/Users/${userId}/Items?ParentId=${moviesId}&Recursive=true&IncludeItemTypes=Movie&SortBy=CommunityRating&SortOrder=Descending&Fields=CommunityRating`,
+    )
+    const rated = (ratedList.body as unknown as { Items: { Name: string; CommunityRating?: number }[] }).Items
+    check(
+      "a library asked for by rating is in the order of the ratings it shows",
+      rated.length > 2 &&
+        rated.every((entry, index) => index === 0 || (rated[index - 1].CommunityRating ?? 0) >= (entry.CommunityRating ?? 0)),
+      rated.map((entry) => `${entry.Name}:${entry.CommunityRating ?? "-"}`).join(", "),
+    )
     const sameDay = await worthCall("Limit=20&Seed=check-day")
     check(
       "the same seed draws the same shelf, in the same order",
@@ -539,6 +683,13 @@ async function main() {
     const unfavorited = await json(`/Users/${userId}/Items?Filters=IsFavorite&IncludeItemTypes=Movie,Series,Episode,BoxSet`)
     check("and taken out of them again", !(unfavorited.body as unknown as { Items: { Id: string }[] }).Items.some((entry) => entry.Id === sagaId))
 
+    // People are not items, so there is no favourite flag to read for one. The shelf offers its
+    // People category only to a server that answers for people, and an empty success is not that
+    // answer: a viewer's app would read it as "this server knows about people, you have none" and
+    // offer a category that can never fill. The refusal is the contract.
+    const people = await call(`/Persons?userId=${userId}&isFavorite=true`)
+    check("the server does not pretend to answer for favourited people", people.status === 404)
+
     // The matches are what membership is read from: taking four of the five away leaves one film,
     // which is not a collection, and putting them back restores it under the same id.
     const keepOnly = Object.fromEntries(Object.entries(seeded).filter(([key]) => key.endsWith(earlyFilm.Id)))
@@ -569,6 +720,18 @@ async function main() {
     const episodeList = await json(`/Shows/${seriesId}/Episodes?userId=${userId}`)
     const episodes = (episodeList.body as unknown as { Items: { Id: string; Name: string; SeriesName?: string }[] }).Items
     check("the episode is listed under its series", episodes.length === 1 && episodes[0].SeriesName === "Sample Show")
+
+    // The segment answer the player reads: a file naming an Intro chapter offers exactly that, in
+    // ticks, and a film with no chapter of its own offers nothing rather than a made-up button.
+    const segmentList = await json(`/MediaSegments/${episodes[0]?.Id || ""}`)
+    const segments = (segmentList.body as unknown as { Items: { Type: string; StartTicks: number; EndTicks: number }[] }).Items || []
+    check("a named chapter becomes an intro segment", segments.some((segment) => segment.Type === "Intro"), JSON.stringify(segments))
+    check(
+      "the segment carries the chapter's own start and end",
+      segments[0]?.StartTicks === Math.round(0.2 * TICKS) && segments[0]?.EndTicks === Math.round(3.5 * TICKS),
+    )
+    const filmSegments = (await json(`/MediaSegments/${filmId}`)).body as unknown as { Items: unknown[] }
+    check("a file with no chapters and no match offers no segments", (filmSegments.Items || []).length === 0)
 
     // A favorite is a mark on the one item that was pressed, never on the folder around it: a show
     // can be hearted with none of its episodes hearted, and an episode can be hearted on its own
@@ -612,6 +775,38 @@ async function main() {
       `${imageBytes.byteLength} bytes`,
     )
 
+    // A card asks for the picture at the width it draws it. The scan found this poster at 320 wide
+    // and a card on a television is 168: the answer is a 200-wide picture, not the whole file - a
+    // shelf of a hundred of them is small enough to arrive quickly and to keep.
+    const sizedRes = await call(`/Items/${filmId}/Images/Primary?maxWidth=200&quality=90`)
+    const sizedPath = path.join(workspace, "sized.jpg")
+    await fs.writeFile(sizedPath, Buffer.from(await sizedRes.arrayBuffer()))
+    const sized = imageSize(sizedPath)
+    check("a poster is served at the width the card asks for", sized?.width === 200, JSON.stringify(sized))
+    // A shelf is drawn from the browser's own cache on the next visit: the answer is cacheable and
+    // carries the tag the browser asks about with it - and the ask that carries it back is a 304.
+    const cache = sizedRes.headers.get("cache-control") || ""
+    const etag = sizedRes.headers.get("etag") || ""
+    check("and the browser is told it may keep it", /max-age=\d+/.test(cache) && etag !== "", `${cache} ${etag}`)
+    const asked = await call(`/Items/${filmId}/Images/Primary?maxWidth=200&quality=90`, {
+      headers: { "If-None-Match": etag },
+    })
+    check("and an ask that already has it is answered without the picture", asked.status === 304, String(asked.status))
+
+    // The picture is never blown up to the ask: the poster beside this film is 320 wide, and a
+    // card asking for 400 is answered with the 320 it has rather than an enlarged copy.
+    const upAsk = await call(`/Items/${filmId}/Images/Primary?maxWidth=400`)
+    const upPath = path.join(workspace, "upsized.jpg")
+    await fs.writeFile(upPath, Buffer.from(await upAsk.arrayBuffer()))
+    check("and a picture smaller than the ask is not blown up to it", imageSize(upPath)?.width === 320, JSON.stringify(imageSize(upPath)))
+
+    // A nonsense width cannot leave a thumbnail-sized file behind: the same floor the frame path
+    // uses applies to a poster that was found on disk.
+    const tinyRes = await call(`/Items/${filmId}/Images/Primary?maxWidth=1`)
+    const tinyPath = path.join(workspace, "tiny.jpg")
+    await fs.writeFile(tinyPath, Buffer.from(await tinyRes.arrayBuffer()))
+    check("a nonsense width is floored at a readable thumbnail", imageSize(tinyPath)?.width === 160, JSON.stringify(imageSize(tinyPath)))
+
     const backdrop = await call(`/Items/${filmId}/Images/Backdrop?maxWidth=640`)
     const backdropBytes = await backdrop.arrayBuffer()
     check(
@@ -619,6 +814,33 @@ async function main() {
       backdrop.status === 200 && backdropBytes.byteLength > 1000,
       `${backdrop.status} ${backdrop.headers.get("content-type")} ${backdropBytes.byteLength} bytes`,
     )
+
+    // The scan found a poster beside the film, and a tag names that file; neither knows the file can
+    // go afterwards. With the poster deleted, the frame stands in for it rather than a 404.
+    await fs.rm(path.join(filmDir, "poster.jpg"), { force: true })
+    const posterGone = await call(`/Items/${filmId}/Images/Primary?maxWidth=200&quality=90`)
+    const posterGoneBytes = await posterGone.arrayBuffer()
+    check(
+      "a poster deleted after the scan falls back to a frame instead of a 404",
+      posterGone.status === 200 && posterGoneBytes.byteLength > 1000,
+      `${posterGone.status} ${posterGoneBytes.byteLength} bytes`,
+    )
+
+    // A film whose file is gone has nothing left to draw. The server stops advertising artwork for
+    // it, so the app draws its placeholder instead of asking for the same 404 on every visit.
+    const goneFilm = films.find((film) => film.Name.trim() === "Unmatched Film")
+    await fs.rm(path.join(libraryDir, "Unmatched Film (2018)", "Unmatched Film (2018).mkv"), { force: true })
+    const goneImage = await call(`/Items/${goneFilm?.Id}/Images/Primary?maxWidth=200`)
+    check("a film whose file is gone has no artwork to serve", goneImage.status === 404, String(goneImage.status))
+    const goneRecord = await json(`/Items/${goneFilm?.Id}`)
+    const goneBody = goneRecord.body as unknown as { ImageTags?: Record<string, string>; BackdropImageTags?: string[] }
+    check(
+      "and it stops advertising artwork it cannot serve",
+      !goneBody.ImageTags?.Primary && (goneBody.BackdropImageTags || []).length === 0,
+      `${JSON.stringify(goneBody.ImageTags)} ${JSON.stringify(goneBody.BackdropImageTags)}`,
+    )
+    // The film is put back for the rescan at the end, which counts what is on disk.
+    await fs.copyFile(sample, path.join(libraryDir, "Unmatched Film (2018)", "Unmatched Film (2018).mkv"))
 
     const ranged = await call(`/Videos/${filmId}/stream?Static=true&MediaSourceId=${filmId}`, {
       headers: { Range: "bytes=0-99" },
@@ -713,10 +935,10 @@ async function main() {
 
     // A rescan commits a new library, which is what the collections are read from. The film added
     // just before it is the signal that the new library has arrived: it is in no collection, so
-    // the collections must be the same ones afterwards, under the same id.
-    const lateFolder = path.join(libraryDir, "Late Film (2024)")
+    // the collections must be the same ones afterwards, under the same id. It is also the film the
+    // provider already answered for, so the rescan is where its score has to reach the library.
     await fs.mkdir(lateFolder, { recursive: true })
-    await fs.copyFile(sample, path.join(lateFolder, "Late Film (2024).mkv"))
+    await fs.copyFile(sample, lateFile)
     const refresh = await call("/Library/Refresh", { method: "POST" })
     check("the library can be rescanned without a restart", refresh.status === 204)
     let rescanned = false
@@ -735,8 +957,208 @@ async function main() {
       afterRescan.length === 1 && afterRescan[0].Id === sagaId && afterRescan[0].ChildCount === 5,
       `${afterRescan.length} collections`,
     )
+
+    // The rescan rebuilt the provider overlay for the new library. The film it added was not in the
+    // old library, and the overlay already held a fact for a show, so the old pass would have
+    // stopped early and left the film with nothing until a restart. The rating sort is what makes
+    // that visible, and running it both ways shows the film is placed by the score rather than by
+    // when it arrived.
+    const lateByRating = async (order: "Ascending" | "Descending") => {
+      const list = await json(
+        `/Users/${userId}/Items?ParentId=${moviesId}&Recursive=true&IncludeItemTypes=Movie&SortBy=CommunityRating&SortOrder=${order}&Fields=CommunityRating`,
+      )
+      return (list.body as unknown as { Items: { Id: string; Name: string; CommunityRating?: number }[] }).Items
+    }
+    const lateRated = await lateByRating("Descending")
+    const lateRatedFilm = lateRated.find((entry) => entry.Name.trim() === "Late Film")
+    const ratedDetail = (list: { Name: string; CommunityRating?: number }[]) =>
+      list.map((entry) => `${entry.Name}:${entry.CommunityRating ?? "-"}`).join(", ")
+    check(
+      "the fixture names the new film by the id the scan gives it",
+      lateRatedFilm?.Id === lateFilmId,
+      `${lateFilmId} vs ${lateRatedFilm?.Id || "missing"}`,
+    )
+    check(
+      "a film added by the second scan carries the provider answer already on disk",
+      lateRatedFilm?.CommunityRating === lateRating,
+      `${lateRatedFilm?.Name || "missing"}:${lateRatedFilm?.CommunityRating ?? "-"} (${ratedDetail(lateRated)})`,
+    )
+    check(
+      "and a rating sort puts it by that score, above every unrated film",
+      Boolean(lateRatedFilm) &&
+        lateRated[0]?.Id === lateRatedFilm?.Id &&
+        lateRated.every((entry, index) => index === 0 || (lateRated[index - 1].CommunityRating ?? 0) >= (entry.CommunityRating ?? 0)),
+      ratedDetail(lateRated),
+    )
+    const lateUp = await lateByRating("Ascending")
+    check(
+      "and turning the sort around puts it at the other end",
+      Boolean(lateRatedFilm) &&
+        lateUp[lateUp.length - 1]?.Id === lateRatedFilm?.Id &&
+        lateUp.every((entry, index) => index === 0 || (lateUp[index - 1].CommunityRating ?? 0) <= (entry.CommunityRating ?? 0)),
+      ratedDetail(lateUp),
+    )
+    // The show has a lower score of its own before the rescan, so a mixed sort has two rated titles
+    // to compare rather than only rated and unrated ones. The film must come first.
+    const ratedTogether = await json(
+      `/Users/${userId}/Items?Recursive=true&IncludeItemTypes=Movie,Series&SortBy=CommunityRating&SortOrder=Descending&Fields=CommunityRating`,
+    )
+    const together = (ratedTogether.body as unknown as { Items: { Id: string; Name: string; CommunityRating?: number }[] }).Items
+    check(
+      "and it sorts above the rated show, not only above unrated films",
+      together[0]?.Id === lateRatedFilm?.Id &&
+        together[1]?.Id === seriesId &&
+        together[1]?.CommunityRating === showFactRating,
+      ratedDetail(together),
+    )
+
+    // Last, because setting a match through the API replaces the fixture's matches file with the
+    // client's own copy, which the collection checks have finished reading by now. The route is
+    // how a viewer's choice reaches a running client; the same call is what makes TheIntroDB
+    // reachable for the show.
+    const setMatch = await json(`/miru/meta/${seriesId}/match`, {
+      method: "POST",
+      body: JSON.stringify({ tmdbId: "7001", kind: "tv", title: "Sample Show" }),
+    })
+    check("a show can be matched to a provider id", setMatch.status === 200)
+    const filled = (await json(`/MediaSegments/${episodes[0]?.Id || ""}`)).body as unknown as {
+      Items: { Type: string; StartTicks: number; EndTicks: number }[]
+    }
+    check(
+      "the database fills the credits the file does not name",
+      filled.Items.some((segment) => segment.Type === "Outro" && segment.StartTicks === 5_000_000 && segment.EndTicks === 39_000_000),
+      JSON.stringify(filled.Items),
+    )
+    const asksBefore = introHits.length
+    await json(`/MediaSegments/${episodes[0]?.Id || ""}`)
+    check("and the answer is kept, not asked for again", introHits.length === asksBefore, `${introHits.length} asks`)
+
+    check(
+      "the first scan finished without an error",
+      !logged.some((line) => /scan failed/i.test(line)),
+      logged.filter((line) => /scan failed/i.test(line)).join(" | "),
+    )
+
+    /* ------------------------------------------------------------------ wordmarks
+       A title's wordmark is downloaded by the metadata job and read when the server starts, so one
+       is planted in the artwork store and the server started again. A light picture is answered as
+       the file itself - starting an encoder to reproduce a small picture at its own size costs
+       seconds and buys nothing - and a heavy one is drawn down to the box the app shows it in. The
+       cache a wordmark is answered with is the one a browser may keep, and the list the app reads
+       names the logo so a page draws it instead of the title. */
+    const lateList = await json(`/Users/${userId}/Items?ParentId=${moviesId}&Recursive=true&IncludeItemTypes=Movie&Limit=100`)
+    const lateId = (lateList.body as unknown as { Items: { Id: string; Name: string }[] }).Items.find(
+      (entry) => entry.Name === "Late Film",
+    )?.Id
+    const wideId = (lateList.body as unknown as { Items: { Id: string }[] }).Items.find(
+      (entry) => entry.Id !== filmId && entry.Id !== lateId,
+    )?.Id
+    const artFolder = path.join(workspace, "cache", "meta", "art")
+    await fs.mkdir(artFolder, { recursive: true })
+    const lightLogo = path.join(artFolder, `${filmId}-logo.png`)
+    const heavyLogo = path.join(artFolder, `${lateId}-logo.png`)
+    // Light, but seven times the width of the box it is drawn in: small bytes are not the whole
+    // question, and this one must be drawn down rather than decoded whole on a television.
+    const wideLogo = path.join(artFolder, `${wideId}-logo.png`)
+    ffmpegRun(["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=red:s=320x120", "-frames:v", "1", "-y", lightLogo])
+    ffmpegRun(["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=blue:s=1400x200", "-frames:v", "1", "-y", wideLogo])
+    ffmpegRun([
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "nullsrc=s=1400x520,geq=random(1)*255:random(2)*255:random(3)*255",
+      "-frames:v",
+      "1",
+      "-y",
+      heavyLogo,
+    ])
+    const stamped = new Date().toISOString()
+    await fs.writeFile(
+      path.join(workspace, "cache", "meta", "artwork.json"),
+      JSON.stringify({
+        [filmId]: { logo: { path: "/light.png", file: lightLogo, tag: "light", at: stamped } },
+        [lateId]: { logo: { path: "/heavy.png", file: heavyLogo, tag: "heavy", at: stamped } },
+        [wideId]: { logo: { path: "/wide.png", file: wideLogo, tag: "wide", at: stamped } },
+      }),
+    )
+    await running.close()
+    running = await createMediaServer({
+      roots: [libraryDir],
+      cacheDir: path.join(workspace, "cache"),
+      port: 0,
+      userName: "Tester",
+      serverName: "Check Server",
+      ffmpeg,
+      log: keepLog,
+    })
+    base = `http://127.0.0.1:${running.port}`
+    const signedInAgain = await json("/Users/AuthenticateByName", {
+      method: "POST",
+      body: JSON.stringify({ Username: "Tester", Pw: "" }),
+    })
+    token = (signedInAgain.body as unknown as { AccessToken: string }).AccessToken
+    const named = await json(`/Users/${userId}/Items?ParentId=${moviesId}&Recursive=true&IncludeItemTypes=Movie&Limit=100`)
+    const filmWithLogo = (named.body as unknown as { Items: { Id: string; ImageTags?: { Logo?: string } }[] }).Items.find(
+      (entry) => entry.Id === filmId,
+    )
+    check("a list names a title's wordmark, so a page draws it instead of the name", filmWithLogo?.ImageTags?.Logo === "light")
+    const light = await call(`/Items/${filmId}/Images/Logo?maxWidth=800&tag=light`)
+    const lightBytes = Buffer.from(await light.arrayBuffer())
+    const lightSize = await fs.stat(lightLogo).then((info) => info.size, () => 0)
+    check(
+      "a light wordmark is answered as the file itself, not drawn again",
+      light.status === 200 && lightBytes.length === lightSize && lightSize > 0,
+      `${lightBytes.length} of ${lightSize} bytes`,
+    )
+    check(
+      "and with a cache a browser may keep, because the url carries the picture's tag",
+      (light.headers.get("cache-control") || "").includes("immutable"),
+      light.headers.get("cache-control") || "",
+    )
+    const wide = await call(`/Items/${wideId}/Images/Logo?maxWidth=800&tag=wide`)
+    check(
+      "a light wordmark wider than the box is drawn down, not sent whole",
+      wide.status === 200 && wide.headers.get("content-type") === "image/webp",
+      `${wide.status}, ${wide.headers.get("content-type")}`,
+    )
+    const heavy = await call(`/Items/${lateId}/Images/Logo?maxWidth=800&tag=heavy`)
+    const heavyBytes = Buffer.from(await heavy.arrayBuffer())
+    const heavySize = await fs.stat(heavyLogo).then((info) => info.size, () => 0)
+    check(
+      "a heavy wordmark is drawn down to the box it is shown in",
+      heavy.status === 200 &&
+        heavy.headers.get("content-type") === "image/webp" &&
+        heavyBytes.length > 1000 &&
+        heavyBytes.length * 4 < heavySize,
+      `${heavyBytes.length} of ${heavySize} bytes, ${heavy.headers.get("content-type")}`,
+    )
+    check(
+      "a drawn wordmark is kept for good too, because its url names the picture",
+      (heavy.headers.get("cache-control") || "").includes("immutable"),
+      heavy.headers.get("cache-control") || "",
+    )
+    const onceMore = await call(`/Items/${lateId}/Images/Logo?maxWidth=800&tag=heavy`)
+    check(
+      "and the copy it drew is what the next ask is answered from",
+      onceMore.status === 200 && Buffer.from(await onceMore.arrayBuffer()).length === heavyBytes.length,
+    )
+    // A picture that has gone is withdrawn rather than advertised: the app draws the name, and the
+    // next fill downloads the wordmark again.
+    await fs.rm(heavyLogo, { force: true })
+    const withdrawn = await call(`/Items/${lateId}/Images/Logo?maxWidth=800&tag=heavy`)
+    check("a wordmark whose file has gone is withdrawn, not broken", withdrawn.status === 404, `${withdrawn.status}`)
+    const afterWithdraw = await json(`/Users/${userId}/Items?ParentId=${moviesId}&Recursive=true&IncludeItemTypes=Movie&Limit=100`)
+    const lateFilm = (afterWithdraw.body as unknown as { Items: { Id: string; ImageTags?: { Logo?: string } }[] }).Items.find(
+      (entry) => entry.Id === lateId,
+    )
+    check("and the list stops naming it, so the title's name is drawn", !lateFilm?.ImageTags?.Logo)
   } finally {
-    await started.close()
+    await running.close().catch(() => {})
+    await new Promise<void>((resolve) => introStub.close(() => resolve()))
+    delete process.env.MIRU_INTRODB_URL
     await fs.rm(workspace, { recursive: true, force: true })
   }
 

@@ -798,7 +798,7 @@ for (const { panel, report } of await measureAll(browser, probe, PANELS)) {
   )
   check(
     `${panel.name} (${report.row}): the hero carries the title in its own box, its facts, its description and its actions`,
-    libraryCopy.height > 100 && libraryCopy.title >= 91.5 && libraryCopy.title <= 92.5,
+    libraryCopy.height > 100 && libraryCopy.title >= 112 && libraryCopy.title <= 113,
     `copy ${libraryCopy.height} tall, title box ${libraryCopy.title}`,
   )
   check(
