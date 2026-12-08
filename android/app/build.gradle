@@ -63,6 +63,21 @@ dependencies {
 
 apply from: 'capacitor.build.gradle'
 
+// `npx cap sync android` copies everything under public/ into the web assets, including
+// public/miru.apk - the APK the server offers to televisions. An app that packs that file ships a
+// stale copy of itself and grows by its size; a release built that way once came out at 17 MB.
+// release.ps1 moves the file aside for its own build, and this stops any other build from quietly
+// shipping it.
+def nestedUpdateApk = file('src/main/assets/public/miru.apk')
+tasks.register('checkNoNestedUpdateApk') {
+    doLast {
+        if (nestedUpdateApk.exists()) {
+            throw new GradleException('src/main/assets/public/miru.apk is present: cap sync copied the update APK into the web assets. Remove it before building (release.ps1 keeps it out of the way).')
+        }
+    }
+}
+tasks.named('preBuild').configure { dependsOn 'checkNoNestedUpdateApk' }
+
 try {
     def servicesJSON = file('google-services.json')
     if (servicesJSON.text) {
