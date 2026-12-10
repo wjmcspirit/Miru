@@ -182,6 +182,38 @@ export function timeLeft(program: Item, now = new Date()) {
   return rest ? `${hours}h ${rest}m left` : `${hours}h left`
 }
 
+/**
+ * How far the airing programme has run: 0 at its start, 1 at its end, null when it is not on the
+ * clock. The card draws its bar only when this is a number, so an ended listing cannot look live.
+ */
+export function liveProgress(program: Item | null, now = new Date()): number | null {
+  if (!program) return null
+  const start = programStart(program)
+  const end = programEnd(program)
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return null
+  const at = now.getTime()
+  if (at < start || at >= end) return null
+  return Math.min(1, Math.max(0, (at - start) / (end - start)))
+}
+
+/** The three lines a Live TV card carries: programme, channel, episode and time left. */
+export function liveCardLines(
+  program: Item | null,
+  channel: Pick<Item, "Name" | "ChannelNumber">,
+  now = new Date(),
+) {
+  const name = channel.Name || "Channel"
+  const number = channel.ChannelNumber ? String(channel.ChannelNumber) : ""
+  const labels = program ? programmeLabels(program) : { title: "", sub: "" }
+  const title = program?.SeriesName || labels.title || name
+  const time = program ? timeLeft(program, now) || (program.StartDate ? programTimeLabel(program) : "") : ""
+  return {
+    title,
+    channel: [name, number ? `CH ${number}` : ""].filter(Boolean).join(" • "),
+    detail: program ? [labels.sub, time].filter(Boolean).join(" · ") : "",
+  }
+}
+
 function episodeCode(program: Item) {
   const season = program.SeasonNumber ?? program.ParentIndexNumber
   const episode = program.EpisodeNumber ?? program.IndexNumber

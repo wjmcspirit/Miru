@@ -120,7 +120,7 @@ export function LiveTvGuide({
       }
     }
     const timer = window.setTimeout(() => {
-      void cachedLiveTvArtwork(userId, program, channel, "wide", "large", true).then((artwork) => {
+      void cachedLiveTvArtwork(userId, program, channel, "wide", "large").then((artwork) => {
         if (!closed) setHeroArtwork(artwork?.item || null)
       })
     }, 140)

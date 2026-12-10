@@ -20,6 +20,16 @@ export function HomeIcon(props: IconProps) {
   )
 }
 
+/** A television: a channel's station bug when the guide has no network logo. */
+export function TvIcon(props: IconProps) {
+  return (
+    <Base {...props}>
+      <rect x="3" y="6" width="18" height="13" rx="2.5" />
+      <path d="M8 22h8M12 19v3M8 2l4 4 4-4" />
+    </Base>
+  )
+}
+
 export function HeartIcon(props: IconProps) {
   return (
     <Base {...props}>

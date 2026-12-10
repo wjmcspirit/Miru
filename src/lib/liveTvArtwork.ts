@@ -1,9 +1,17 @@
 import * as api from "./api"
-import { artWidth, imageUrl } from "./images"
+import { artWidth, imageUrl, logoSrc } from "./images"
+import {
+  exactArtworkName,
+  liveArtKind,
+  liveArtworkOrder,
+  ownerKinds,
+  pickOwner,
+  sameArtworkName,
+  type ArtworkKind,
+  type ArtworkLayout,
+  type LiveArtKind,
+} from "./liveTvArt"
 import type { HomeCardSize, Item } from "./types"
-
-type ArtworkKind = "Backdrop" | "Thumb" | "Primary"
-type ArtworkLayout = "poster" | "wide"
 
 interface ArtworkCandidate {
   src: string
@@ -11,35 +19,21 @@ interface ArtworkCandidate {
   kind: ArtworkKind
 }
 
-export interface LiveTvArtwork {
-  /** The selected URL for a card; the Stage uses `item` to request this same tagged source at screen size. */
+interface PickedArtwork {
   src: string
   item: Item
-  ratio: number
+  kind: LiveArtKind
 }
 
-interface Choice {
-  primary: LiveTvArtwork | null
-  fallback: LiveTvArtwork | null
+export interface LiveTvArtwork extends PickedArtwork {
+  /** The show or film wordmark, drawn over a backdrop or a station template. */
+  logo: string | null
 }
 
 const LOOKUP_LIMIT = 160
 const LOOKUP_RATIO_LIMIT = 640
 const lookups = new Map<string, Promise<LiveTvArtwork | null>>()
 const ratios = new Map<string, Promise<number | null>>()
-
-function artworkName(value: string | undefined) {
-  return (value || "")
-    .toLowerCase()
-    .replace(/^the\s+/, "")
-    .replace(/[^a-z0-9]/g, "")
-}
-
-function sameArtworkName(left: string | undefined, right: string | undefined) {
-  const a = artworkName(left)
-  const b = artworkName(right)
-  return Boolean(a && b && (a === b || a.includes(b) || b.includes(a)))
-}
 
 function programEpisodeTitle(program: Item) {
   return (
@@ -51,27 +45,30 @@ function programEpisodeTitle(program: Item) {
 function programSeriesName(program: Item) {
   if (program.SeriesName) return program.SeriesName
   if (program.Name && program.EpisodeTitle && !sameArtworkName(program.Name, program.EpisodeTitle)) return program.Name
-  return program.Name && sameArtworkName(program.Name, program.ChannelName) ? program.Name : undefined
+  return program.Name
 }
 
 function findCurrentEpisode(program: Item, items: Item[]) {
   const title = programEpisodeTitle(program)
   if (!title) return null
   const seriesName = programSeriesName(program)
-  const named = items.filter((item) => item.Type === "Episode" && artworkName(item.Name) === artworkName(title))
+  const named = items.filter((item) => item.Type === "Episode" && exactArtworkName(item.Name, title))
   const compatible = named.filter((item) => {
     if (seriesName && item.SeriesName && !sameArtworkName(item.SeriesName, seriesName)) return false
     if (program.SeasonNumber != null && item.ParentIndexNumber != null && item.ParentIndexNumber !== program.SeasonNumber) return false
     if (program.EpisodeNumber != null && item.IndexNumber != null && item.IndexNumber !== program.EpisodeNumber) return false
     return true
   })
+  // An exact series name is stronger evidence than a substring match when two shows share a word.
+  const exactSeries = seriesName ? compatible.filter((item) => exactArtworkName(item.SeriesName, seriesName)) : []
+  const pool = exactSeries.length > 0 ? exactSeries : compatible
   return (
-    compatible.find(
+    pool.find(
       (item) =>
         (program.SeasonNumber == null || item.ParentIndexNumber === program.SeasonNumber) &&
         (program.EpisodeNumber == null || item.IndexNumber === program.EpisodeNumber),
     ) ||
-    compatible[0] ||
+    pool[0] ||
     null
   )
 }
@@ -101,44 +98,16 @@ function candidate(item: Item, kind: ArtworkKind, tag: string, width: number): A
   }
 }
 
-function ownCandidates(item: Item, width: number, layout: ArtworkLayout, kinds?: ArtworkKind[]): ArtworkCandidate[] {
+function ownCandidates(item: Item, width: number, layout: ArtworkLayout): ArtworkCandidate[] {
   const tags: Partial<Record<ArtworkKind, string>> = {
     Backdrop: item.BackdropImageTags?.[0],
     Thumb: item.ImageTags?.Thumb,
     Primary: item.ImageTags?.Primary || item.PrimaryImageTag,
   }
-  const order: ArtworkKind[] =
-    kinds ||
-    (layout === "poster" ? ["Primary", "Backdrop", "Thumb"] : ["Backdrop", "Thumb", "Primary"])
-  return order.flatMap((kind) => {
+  return liveArtworkOrder(layout).flatMap((kind) => {
     const tag = tags[kind]
     return tag ? [candidate(item, kind, tag, width)] : []
   })
-}
-
-function inheritedCandidates(item: Item, width: number, layout: ArtworkLayout): ArtworkCandidate[] {
-  const candidates: ArtworkCandidate[] = []
-  if (item.ParentBackdropItemId && item.ParentBackdropImageTags?.[0]) {
-    candidates.push(
-      candidate(
-        { Id: item.ParentBackdropItemId, Name: item.SeriesName || item.Name, Type: "Series" },
-        "Backdrop",
-        item.ParentBackdropImageTags[0],
-        width,
-      ),
-    )
-  }
-  if (item.ParentThumbItemId && item.ParentThumbImageTag) {
-    candidates.push(
-      candidate(
-        { Id: item.ParentThumbItemId, Name: item.SeriesName || item.Name, Type: "Series" },
-        "Thumb",
-        item.ParentThumbImageTag,
-        width,
-      ),
-    )
-  }
-  return layout === "poster" ? candidates.reverse() : candidates
 }
 
 function imageRatio(src: string) {
@@ -159,19 +128,47 @@ function imageRatio(src: string) {
   return read
 }
 
-async function choose(candidates: ArtworkCandidate[], layout: ArtworkLayout, requireLandscape: boolean): Promise<Choice> {
-  let fallback: LiveTvArtwork | null = null
+async function choose(candidates: ArtworkCandidate[], layout: ArtworkLayout): Promise<PickedArtwork | null> {
   for (const entry of candidates) {
     const ratio = await imageRatio(entry.src)
     if (ratio == null) continue
-    const item =
-      entry.kind === "Primary"
-        ? { ...entry.item, PrimaryImageAspectRatio: ratio }
-        : entry.item
-    fallback = { src: entry.src, item, ratio }
-    if (layout === "poster" || ratio >= 1.25) return { primary: fallback, fallback }
+    const kind = liveArtKind(entry.kind, ratio, layout)
+    if (kind) return { src: entry.src, item: entry.item, kind }
   }
-  return { primary: requireLandscape ? null : fallback, fallback }
+  return null
+}
+
+async function namedOwner(userId: string, name: string, kind: "Series" | "Movie") {
+  const found = await api.liveTvArtworkSearch(userId, name, kind).catch(() => ({ Items: [] as Item[] }))
+  return pickOwner(found.Items || [], name)
+}
+
+/**
+ * The series or film that owns the airing programme. The guide's own image fields are never
+ * trusted for an episode: the search finds the owner and only that owner's art is used.
+ */
+async function findOwner(userId: string, program: Item | null): Promise<Item | null> {
+  if (!program) return null
+  const kinds = ownerKinds(program)
+  const name = programSeriesName(program)
+  if (name) {
+    for (const kind of kinds) {
+      const owner = await namedOwner(userId, name, kind)
+      if (owner) return owner
+    }
+  }
+  if (kinds[0] !== "Series") return null
+  const title = programEpisodeTitle(program)
+  if (!title) return null
+  const found = await api.liveTvArtworkSearch(userId, title, "Episode").catch(() => ({ Items: [] as Item[] }))
+  const episode = findCurrentEpisode(program, found.Items || [])
+  if (episode?.SeriesId) {
+    const exact = await api.itemsByIds(userId, [episode.SeriesId]).catch(() => null)
+    const series = (exact?.Items || []).find((item) => item.Id === episode.SeriesId)
+    if (series) return series
+  }
+  if (episode?.SeriesName) return namedOwner(userId, episode.SeriesName, "Series")
+  return null
 }
 
 async function resolve(
@@ -180,62 +177,31 @@ async function resolve(
   channel: Item,
   layout: ArtworkLayout,
   size: HomeCardSize,
-  requireLandscape: boolean,
 ): Promise<LiveTvArtwork | null> {
   const width = artWidth(layout, size)
-  let episode: Item | null = null
-  if (program) {
-    const title = programEpisodeTitle(program)
-    if (title) {
-      const found = await api.liveTvArtworkSearch(userId, title, "Episode").catch(() => ({ Items: [] as Item[] }))
-      episode = findCurrentEpisode(program, found.Items || [])
+  const owner = await findOwner(userId, program)
+
+  if (owner) {
+    const picked = await choose(ownCandidates(owner, width, layout), layout)
+    if (picked) {
+      return {
+        ...picked,
+        logo: picked.kind === "backdrop" ? logoSrc(owner, { maxWidth: 420, maxHeight: 160 }) : null,
+      }
     }
   }
 
-  let episodeFallback: LiveTvArtwork | null = null
-  if (episode) {
-    const own = await choose(ownCandidates(episode, width, layout), layout, requireLandscape)
-    if (own.primary) return own.primary
-    episodeFallback = own.fallback
+  // A portrait card has no official poster to draw. It keeps the branded station template rather
+  // than cropping a wide channel banner into a 2:3 frame.
+  if (layout === "poster") return null
 
-    const inherited = await choose(inheritedCandidates(episode, width, layout), layout, requireLandscape)
-    if (inherited.primary) return inherited.primary
-    episodeFallback ||= inherited.fallback
+  const station = await choose(ownCandidates(channel, width, "wide"), "wide")
+  if (!station) return null
+  return {
+    ...station,
+    kind: "channel",
+    logo: owner ? logoSrc(owner, { maxWidth: 420, maxHeight: 160 }) : null,
   }
-
-  // Some guides expose artwork directly on the program entry instead of an episode id/title.
-  if (program) {
-    const direct = await choose(
-      [...ownCandidates(program, width, layout), ...inheritedCandidates(program, width, layout)],
-      layout,
-      requireLandscape,
-    )
-    if (direct.primary) return direct.primary
-    episodeFallback ||= direct.fallback
-  }
-
-  const seriesName = episode?.SeriesName || (program ? programSeriesName(program) || program.Name : undefined)
-  let seriesFallback: LiveTvArtwork | null = null
-  if (seriesName) {
-    const found = await api.liveTvArtworkSearch(userId, seriesName, "Series").catch(() => ({ Items: [] as Item[] }))
-    const series = (found.Items || []).find((item) => item.Type === "Series" && sameArtworkName(item.Name, seriesName))
-    if (series) {
-      const art = await choose(ownCandidates(series, width, layout), layout, requireLandscape)
-      if (art.primary) return art.primary
-      seriesFallback = art.fallback
-    }
-  }
-
-  // A channel may expose a real backdrop or thumbnail, but its logo is intentionally never used
-  // as a landscape hero. If none of these sources fits, the Stage keeps its neutral fallback.
-  const channelCandidates = [
-    ...ownCandidates(channel, width, layout, ["Backdrop", "Thumb"]),
-    ...inheritedCandidates(channel, width, layout),
-  ]
-  const channelArt = await choose(channelCandidates, layout, requireLandscape)
-  if (channelArt.primary) return channelArt.primary
-  if (requireLandscape) return null
-  return episodeFallback || seriesFallback || channelArt.fallback
 }
 
 /** Reuse current-program artwork lookups when focus rests on the same guide item again. */
@@ -245,7 +211,6 @@ export function cachedLiveTvArtwork(
   channel: Item,
   layout: ArtworkLayout,
   size: HomeCardSize,
-  requireLandscape = false,
 ) {
   const key = [
     userId,
@@ -256,11 +221,10 @@ export function cachedLiveTvArtwork(
     program?.EpisodeNumber ?? "",
     layout,
     size,
-    requireLandscape ? "wide-only" : "allow-fallback",
   ].join("|")
   const existing = lookups.get(key)
   if (existing) return existing
-  const result = resolve(userId, program, channel, layout, size, requireLandscape).catch(() => null)
+  const result = resolve(userId, program, channel, layout, size).catch(() => null)
   lookups.set(key, result)
   while (lookups.size > LOOKUP_LIMIT) {
     const oldest = lookups.keys().next().value

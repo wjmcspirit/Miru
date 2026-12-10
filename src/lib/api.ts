@@ -1000,7 +1000,7 @@ export function search(userId: string, term: string) {
 }
 
 /** Narrow artwork lookup for the episode or series named by a Live TV guide entry. */
-export function liveTvArtworkSearch(userId: string, term: string, kind: "Episode" | "Series") {
+export function liveTvArtworkSearch(userId: string, term: string, kind: "Episode" | "Series" | "Movie") {
   const params = new URLSearchParams({
     SearchTerm: term,
     Recursive: "true",

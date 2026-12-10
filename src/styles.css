@@ -7855,15 +7855,159 @@ html.television:not(.handheld) .side.nav-icons .side-nav .nav-label {
 }
 
 /* ---- Home's Live TV row --------------------------------------------------------------------- */
+/* A card with no owner art is still a Miru card: a deep field with the brand's two lights, a
+   centred station bug and the programme's name. The channel's own banner, when it has one, is
+   dimmed behind the same template instead of being passed off as official key art. */
 .live-channel-art {
   background:
-    radial-gradient(120% 120% at 24% 0%, rgba(58, 79, 110, 0.55), transparent 58%),
-    linear-gradient(160deg, #1b2330, #0d1015 72%);
+    radial-gradient(110% 85% at 18% 4%, rgba(0, 183, 255, 0.18), transparent 58%),
+    radial-gradient(85% 80% at 92% 100%, rgba(255, 138, 0, 0.16), transparent 54%),
+    linear-gradient(152deg, #131d2a, #0a0d13 74%);
 }
-.live-channel-art img {
+.live-channel-art img.live-channel-image,
+.live-channel-art img.live-channel-station-bg {
   object-fit: cover;
   padding: 0;
   filter: none;
+}
+.live-channel-art img.live-channel-image { position: relative; z-index: 0; }
+.live-channel-art img.live-channel-station-bg {
+  position: absolute;
+  inset: -6%;
+  width: 112%;
+  height: 112%;
+  filter: blur(3px) brightness(0.4) saturate(1.05);
+  z-index: 0;
+}
+.live-channel-art img.live-channel-blur {
+  position: absolute;
+  inset: -10%;
+  width: 120%;
+  height: 120%;
+  object-fit: cover;
+  filter: blur(20px) brightness(0.32) saturate(0.9);
+  z-index: 0;
+}
+.live-channel-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    linear-gradient(0deg, rgba(5, 8, 14, 0.9) 0%, rgba(5, 8, 14, 0.3) 34%, rgba(5, 8, 14, 0) 58%),
+    linear-gradient(180deg, rgba(5, 8, 14, 0.55) 0%, rgba(5, 8, 14, 0) 32%);
+}
+.live-channel-template {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 22px 16px 46px;
+  background:
+    radial-gradient(90% 70% at 50% 34%, rgba(0, 183, 255, 0.14), transparent 64%),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 7px);
+  transition: opacity 0.3s ease;
+}
+.live-channel-template.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+.live-channel-art img.live-channel-image,
+.live-channel-art img.live-channel-station-bg {
+  animation: live-art-in 0.35s ease-out;
+}
+@keyframes live-art-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.live-channel-station {
+  display: grid;
+  place-items: center;
+  gap: 5px;
+  min-width: 66px;
+  max-width: 100%;
+  padding: 10px 13px;
+  border: 1px solid rgba(0, 183, 255, 0.5);
+  border-radius: 18px;
+  background: rgba(8, 12, 20, 0.72);
+  color: #dff6ff;
+  box-shadow: 0 0 30px rgba(0, 183, 255, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.live-channel-station-logo {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 54px;
+  object-fit: contain;
+  /* Wordmarks arrive in every ink; a white mark is the one house treatment that stays clear on
+     a dark backdrop, including The Golden Girls' black logo. */
+  filter: brightness(0) invert(1) drop-shadow(0 2px 6px rgba(0, 0, 0, 0.8));
+}
+.live-channel-station-number {
+  color: #8ee6ff;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  line-height: 1;
+}
+.live-channel-template-title {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 18px;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+}
+/* The wordmark sits above the bar and below the badges; a backdrop gets it, a title card does not. */
+.live-channel-logo {
+  position: absolute;
+  left: 14px;
+  bottom: 17px;
+  z-index: 4;
+  width: auto;
+  height: auto;
+  max-width: 62%;
+  max-height: 32%;
+  object-fit: contain;
+  object-position: left bottom;
+  filter: brightness(0) invert(1) drop-shadow(0 2px 6px rgba(0, 0, 0, 0.85));
+  pointer-events: none;
+}
+/* The shared image rule asks for `cover`; a wordmark must keep its whole shape inside the box. */
+.live-channel-art .live-channel-logo,
+.live-channel-art .live-channel-station-logo {
+  object-fit: contain;
+}
+.live-channel-title-badge {
+  position: absolute;
+  left: 12px;
+  bottom: 16px;
+  z-index: 4;
+  max-width: 72%;
+  overflow: hidden;
+  padding: 4px 8px;
+  border-left: 2px solid #ff8a00;
+  border-radius: 3px 8px 8px 3px;
+  background: rgba(8, 10, 14, 0.74);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+  backdrop-filter: blur(8px);
 }
 @media (max-width: 760px) {
   .live-hero {
@@ -7873,85 +8017,162 @@ html.television:not(.handheld) .side.nav-icons .side-nav .nav-label {
   }
   .live-hero-copy { width: 100%; max-width: 100%; }
 }
-.live-channel-art img.live-channel-image.is-fallback,
-.live-channel-art img.live-channel-image.is-channel-logo {
-  object-fit: contain;
-  padding: 12%;
-  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.42));
-}
 .live-channel-art .ph {
   background: transparent;
 }
+/* The live pill: dark glass, a 1dp orange rule, a glowing orange dot and the channel number. */
 .live-channel-mark {
   position: absolute;
   top: 10px;
   left: 10px;
+  z-index: 5;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 8px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  gap: 6px;
+  padding: 5px 9px;
+  border: 1px solid #ff8a00;
   border-radius: 999px;
-  background: rgba(8, 10, 13, 0.78);
-  color: #f6f2e9;
+  background: rgba(18, 18, 18, 0.85);
+  color: #ffffff;
   font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
+  font-weight: 800;
+  letter-spacing: 0.1em;
   line-height: 1;
   text-transform: uppercase;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 .live-channel-mark .live-dot {
-  width: 6px;
-  height: 6px;
-  box-shadow: 0 0 8px rgba(var(--brand-orange-rgb), 0.8);
+  width: 5px;
+  height: 5px;
+  background: #ff8a00;
+  box-shadow: 0 0 9px #ff8a00, 0 0 2px #ff8a00;
 }
 .live-channel-number {
-  color: rgba(246, 242, 233, 0.76);
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.8);
+  font-weight: 700;
+  letter-spacing: 0.06em;
 }
-.live-channel-fav {
+/* The station bug: a compact dark glass pill with a television glyph and the channel number. */
+.live-channel-network {
   position: absolute;
   top: 10px;
   right: 10px;
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 50%;
-  background: rgba(8, 10, 13, 0.78);
-  color: var(--brand-orange);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 7px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  background: rgba(10, 14, 20, 0.72);
+  color: #e9f6ff;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
-.live-channel-fav svg { fill: currentColor; }
+.live-channel-network svg { opacity: 0.9; }
+/* Line 1 is the programme, line 2 the channel in Miru blue, line 3 the episode and time left. */
 .live-channel-copy-channel {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
   overflow: hidden;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
+  color: #00b7ff;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
   line-height: 1.2;
-  text-overflow: ellipsis;
   text-transform: uppercase;
   white-space: nowrap;
+}
+.live-channel-copy-channel > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.live-channel-copy-channel svg {
+  flex: 0 0 auto;
+  color: #ff8a00;
+  fill: currentColor;
 }
 .card.live-channel.labeled .card-title {
   display: block;
   overflow: hidden;
+  color: #ffffff;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.live-channel .card-sub {
+.card.live-channel .card-sub {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
   min-height: 2.6em;
+  color: #9ca3af;
 }
+/* A 3dp live bar: white track and Miru orange progress, so Live never reads as watched playback. */
+.live-channel-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.2);
+  overflow: hidden;
+}
+.live-channel-progress > span {
+  display: block;
+  height: 100%;
+  background: #ff8a00;
+  box-shadow: 0 0 8px rgba(255, 138, 0, 0.55);
+}
+/* Focus: 2dp Miru blue, a 1.04 lift and a faint blue glow. Orange stays the live moment's own. */
+.card.live-channel:focus,
+.card.live-channel:focus-visible,
+.card.live-channel.dpad-focus {
+  transform: scale(1.04);
+}
+.card.live-channel:focus .card-art,
+.card.live-channel:focus-visible .card-art,
+.card.live-channel.dpad-focus .card-art {
+  outline: 2px solid #00b7ff;
+  outline-offset: 0;
+  box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.55), 0 0 26px rgba(0, 183, 255, 0.38), 0 18px 38px rgba(0, 0, 0, 0.55);
+}
+/* The shared focus rule clears every image filter; the Live card's blur and shadow are treatments. */
+.card.live-channel:focus .card-art .live-channel-blur,
+.card.live-channel:focus-visible .card-art .live-channel-blur,
+.card.live-channel.dpad-focus .card-art .live-channel-blur {
+  filter: blur(20px) brightness(0.32) saturate(0.9);
+}
+.card.live-channel:focus .card-art .live-channel-station-bg,
+.card.live-channel:focus-visible .card-art .live-channel-station-bg,
+.card.live-channel.dpad-focus .card-art .live-channel-station-bg {
+  filter: blur(3px) brightness(0.4) saturate(1.05);
+}
+.card.live-channel:focus .card-art .live-channel-logo,
+.card.live-channel:focus-visible .card-art .live-channel-logo,
+.card.live-channel.dpad-focus .card-art .live-channel-logo,
+.card.live-channel:focus .card-art .live-channel-station-logo,
+.card.live-channel:focus-visible .card-art .live-channel-station-logo,
+.card.live-channel.dpad-focus .card-art .live-channel-station-logo {
+  filter: brightness(0) invert(1) drop-shadow(0 2px 6px rgba(0, 0, 0, 0.85));
+}
+.card.live-channel:hover .card-art .live-channel-image,
+.card.live-channel:hover .card-art .live-channel-station-bg,
+.card.live-channel:hover .card-art .live-channel-blur,
+.card.live-channel:hover .card-art .live-channel-logo,
+.card.live-channel:hover .card-art .live-channel-station-logo { transform: none; }
 
 /* ---- Artwork-lit cinematic hero -------------------------------------------------------------
    The featured picture is a full-width 16:9 frame held at the top-right corner, so the subject

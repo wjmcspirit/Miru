@@ -11,10 +11,13 @@ import {
   guideWindowExpired,
   guideWindowStale,
   listingsReach,
+  liveCardLines,
+  liveProgress,
   programAt,
   programWhenLabel,
   timeLeft,
 } from "../src/lib/liveTv"
+import { liveArtKind, ownerKinds, pickOwner } from "../src/lib/liveTvArt"
 import type { Item } from "../src/lib/types"
 import { tidyEpisodeTitle } from "../server/tunarr"
 import { enrichGuidePrograms, guideTitle } from "../server/guideMeta"
@@ -40,6 +43,7 @@ const shell = read("src/components/Shell.tsx")
 const seasons = read("src/lib/seasons.ts")
 const homeLiveRow = read("src/components/LiveTvRow.tsx")
 const liveArtwork = read("src/lib/liveTvArtwork.ts")
+const liveArt = read("src/lib/liveTvArt.ts")
 const liveGuide = read("src/components/LiveTvGuide.tsx")
 const stage = read("src/components/Stage.tsx")
 const homeStyles = read("src/styles.css")
@@ -63,19 +67,62 @@ check(
 )
 check("the guide queries programs by overlap", api.includes("MinEndDate") && api.includes("MaxStartDate"), "api.ts")
 check(
-  "Live TV resolves landscape episode and series art before using channel artwork",
+  "Live TV art belongs to the series or film, never the broadcast's episode still",
   api.includes("export function liveTvArtworkSearch") &&
-    api.includes('kind: "Episode" | "Series"') &&
+    api.includes('kind: "Episode" | "Series" | "Movie"') &&
+    liveArtwork.includes("function findOwner") &&
+    liveArtwork.includes("namedOwner(userId, name, kind)") &&
     liveArtwork.includes('liveTvArtworkSearch(userId, title, "Episode")') &&
-    liveArtwork.includes('liveTvArtworkSearch(userId, seriesName, "Series")') &&
-    liveArtwork.includes('["Backdrop", "Thumb", "Primary"]') &&
-    liveArtwork.includes('["Backdrop", "Thumb"]') &&
+    !liveArtwork.includes("ownCandidates(episode") &&
+    !liveArtwork.includes("episodeArtwork") &&
+    liveArt.includes("export function pickOwner") &&
+    liveArt.includes("export function ownerKinds") &&
+    liveArt.includes("export function liveArtKind") &&
+    liveArt.includes('return layout === "poster" ? ["Primary"] : ["Thumb", "Backdrop", "Primary"]') &&
     homeLiveRow.includes("cachedLiveTvArtwork(userId, program, channel, layout, size)"),
   "liveTvArtwork.ts / LiveTvRow.tsx / api.ts",
 )
 check(
+  "the Live card carries the branded LIVE pill, station bug, three lines and orange progress",
+  homeLiveRow.includes('className="live-channel-mark"') &&
+    homeLiveRow.includes('className="live-channel-network"') &&
+    homeLiveRow.includes("liveProgress(program, now)") &&
+    homeLiveRow.includes("liveCardLines(program, channel, now)") &&
+    homeLiveRow.includes('className="live-channel-progress"') &&
+    homeLiveRow.includes("live-channel-logo"),
+  "LiveTvRow.tsx",
+)
+check(
+  "the live pill is dark glass with a 1dp orange border and an orange glow",
+  /\.live-channel-mark \{[^}]*border: 1px solid #ff8a00;[^}]*background: rgba\(18, 18, 18, 0\.85\);/s.test(homeStyles) &&
+    /\.live-channel-mark \.live-dot \{[^}]*box-shadow: 0 0 9px #ff8a00/s.test(homeStyles),
+  "styles.css",
+)
+check(
+  "the live bar is 3dp white track with Miru orange fill, and the copy is brand blue and grey",
+  /\.live-channel-progress \{[^}]*height: 3px;[^}]*background: rgba\(255, 255, 255, 0\.2\);/s.test(homeStyles) &&
+    /\.live-channel-progress > span \{[^}]*background: #ff8a00;/s.test(homeStyles) &&
+    /\.live-channel-copy-channel \{[^}]*color: #00b7ff;/s.test(homeStyles) &&
+    /\.card\.live-channel \.card-sub \{[^}]*color: #9ca3af;/s.test(homeStyles),
+  "styles.css",
+)
+check(
+  "a focused live card lifts 1.04x and takes the 2dp blue stroke and glow",
+  /\.card\.live-channel:focus,[\s\S]{0,260}?transform: scale\(1\.04\);/.test(homeStyles) &&
+    /\.card\.live-channel:focus \.card-art,[\s\S]{0,300}?outline: 2px solid #00b7ff;/.test(homeStyles),
+  "styles.css",
+)
+check(
+  "a channel with no owner art keeps the centred station template and wordmark",
+  homeLiveRow.includes("live-channel-template") &&
+    homeLiveRow.includes('className="live-channel-station"') &&
+    homeLiveRow.includes("seriesLogo") &&
+    /\.live-channel-template-title \{/.test(homeStyles),
+  "LiveTvRow.tsx / styles.css",
+)
+check(
   "the focused guide item pins its art into the shared wide dynamic Stage without changing playback routing",
-  liveGuide.includes('cachedLiveTvArtwork(userId, program, channel, "wide", "large", true)') &&
+  liveGuide.includes('cachedLiveTvArtwork(userId, program, channel, "wide", "large")') &&
     liveGuide.includes("usePinnedArt(heroArtwork, false, true") &&
     library.includes("useCinemaStage(Boolean(movies || shows || collections || live), live)") &&
     stage.includes("const CINEMA_WIDE_LOOK") &&
@@ -84,10 +131,11 @@ check(
   "LiveTvGuide.tsx / Library.tsx / Stage.tsx",
 )
 check(
-  "Home Live TV artwork fills its selected 16:9 or 2:3 card and only contains the logo fallback",
-  /\.live-channel-art img \{[^}]*object-fit: cover/.test(homeStyles) &&
+  "Home Live TV artwork fills its selected shape: cover for wide art, a blurred fill behind a poster",
+  /\.live-channel-art img\.live-channel-image,[\s\S]{0,120}?object-fit: cover/s.test(homeStyles) &&
     homeStyles.includes(".card.wide .card-art, .episode-art, .still-lg { aspect-ratio: 16 / 9; }") &&
-    homeStyles.includes(".live-channel-art img.live-channel-image.is-channel-logo"),
+    homeStyles.includes(".live-channel-art img.live-channel-blur") &&
+    homeStyles.includes(".live-channel-art img.live-channel-station-bg"),
   "styles.css",
 )
 check("the Live TV library draws the guide", library.includes("<LiveTvGuide"), "Library.tsx")
@@ -226,6 +274,58 @@ check(
   timeLeft(airing, new Date("2026-12-06T20:10:00-07:00")) === "43m left" &&
     timeLeft(airing, new Date("2026-12-06T20:54:00-07:00")) === "",
   "liveTv.ts",
+)
+const liveNow = new Date("2026-12-10T18:15:00Z")
+const liveProgramme: Item = {
+  Id: "live-1",
+  Name: "The Golden Girls",
+  EpisodeTitle: "Bang the Drum, Stanley",
+  SeasonNumber: 4,
+  EpisodeNumber: 5,
+  ChannelId: "c1",
+  ChannelName: "The Golden Girls",
+  StartDate: "2026-12-10T18:00:00Z",
+  EndDate: "2026-12-10T18:30:00Z",
+}
+const liveLines = liveCardLines(liveProgramme, { Name: "The Golden Girls", ChannelNumber: "1" }, liveNow)
+check(
+  "a live card states the programme, its channel and its episode in three lines",
+  liveLines.title === "The Golden Girls" &&
+    liveLines.channel === "The Golden Girls • CH 1" &&
+    liveLines.detail === "S04E05 · Bang the Drum, Stanley · 15m left",
+  JSON.stringify(liveLines),
+)
+check(
+  "the live bar measures the elapsed programme and hides outside its own clock",
+  liveProgress(liveProgramme, liveNow) === 0.5 &&
+    liveProgress(liveProgramme, new Date("2026-12-10T18:31:00Z")) === null &&
+    liveProgress(liveProgramme, new Date("2026-12-10T17:59:00Z")) === null,
+  "liveTv.ts",
+)
+const ownerTable: Item[] = [
+  { Id: "golden", Name: "The Golden Girls", Type: "Series" },
+  { Id: "girls", Name: "Girls", Type: "Series" },
+]
+check(
+  "an exact owner name wins over a longer title that contains it",
+  pickOwner(ownerTable, "Girls")?.Id === "girls" &&
+    pickOwner(ownerTable, "The Golden Girls")?.Id === "golden" &&
+    pickOwner([{ Id: "golden", Name: "The Golden Girls", Type: "Series" }], "Girls") === null,
+  "liveTvArt.ts",
+)
+check(
+  "a film channel asks for the film before a series, and an episode asks for the series first",
+  ownerKinds({}).join(",") === "Movie,Series" && ownerKinds({ EpisodeTitle: "Pilot" }).join(",") === "Series,Movie",
+  "liveTvArt.ts",
+)
+check(
+  "a near-square primary is not accepted as a 2:3 poster, and a wide primary becomes a backdrop",
+  liveArtKind("Primary", 1.29, "poster") === null &&
+    liveArtKind("Primary", 0.667, "poster") === "poster" &&
+    liveArtKind("Primary", 1.78, "wide") === "backdrop" &&
+    liveArtKind("Thumb", 1.78, "wide") === "thumb" &&
+    liveArtKind("Backdrop", 1.0, "wide") === null,
+  "liveTvArt.ts",
 )
 check(
   "the hero dates the programme and states its times",

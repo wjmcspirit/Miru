@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useState } from "react"
 import { Link } from "react-router-dom"
 import * as api from "../lib/api"
-import { artWidth, primarySrc } from "../lib/images"
-import { cachedLiveTvArtwork } from "../lib/liveTvArtwork"
-import { channelPlayHref, programAt, programTimeLabel, programmeLabels, timeLeft } from "../lib/liveTv"
+import { cachedLiveTvArtwork, type LiveTvArtwork } from "../lib/liveTvArtwork"
+import { channelPlayHref, liveCardLines, liveProgress, programAt } from "../lib/liveTv"
 import type { HomeCardSize, Item } from "../lib/types"
 import { MediaImage } from "./Cards"
-import { HeartIcon } from "./Icons"
+import { HeartIcon, TvIcon } from "./Icons"
 import { Row } from "./Row"
 
 /** The guide is a live thing: currents change under the viewer, so the row looks again. */
@@ -16,8 +15,12 @@ const TICK_MS = 30_000
 /**
  * Home's Live TV shelf: the channels the tuner actually offers, each with the programme airing
  * now. It is the Home row the existing "Live TV on Home" setting controls, not a second setting:
- * the row is left out entirely when the server has no channels. Cards resolve the airing episode
- * against library metadata before falling back to series art, landscape channel art or a logo.
+ * the row is left out entirely when the server has no channels.
+ *
+ * A live card never paints the broadcast's own freeze-frame. Its picture belongs to the series or
+ * film that owns the programme: a title card, then the backdrop with the wordmark, then the
+ * poster over a blurred fill. A channel with no owner art keeps a branded station template, so
+ * news, sport and local broadcasts still look deliberate rather than empty.
  */
 export function LiveTvRow({
   userId,
@@ -132,62 +135,96 @@ function ChannelCard({
   const name = channel.Name || "Channel"
   const number = channel.ChannelNumber ? String(channel.ChannelNumber) : ""
   const favorite = Boolean(channel.UserData?.IsFavorite)
-  const labels = program ? programmeLabels(program) : null
-  const time = program ? timeLeft(program, now) || (program.StartDate ? programTimeLabel(program) : "") : ""
-  const detail = program ? [labels?.sub || "", time].filter(Boolean).join("  ·  ") : ""
-  const nowLabel = program ? [labels?.title, labels?.sub].filter(Boolean).join(", ") : ""
-  const aria = `Watch ${name} live${number ? `, channel ${number}` : ""}.${
-    nowLabel ? ` Now playing: ${nowLabel}.` : " No guide information."
+  const info = liveCardLines(program, channel, now)
+  const fraction = liveProgress(program, now)
+  const aria = `Watch ${name} live${number ? `, channel ${number}` : ""}. ${
+    program ? `Now playing: ${info.title}${info.detail ? `, ${info.detail}` : ""}.` : "No guide information."
   }${favorite ? " Favorite channel." : ""}`
   const programKey = program
     ? [program.Id, program.Name, program.EpisodeTitle, program.SeasonNumber, program.EpisodeNumber, program.SeriesName].join("|")
     : "no-program"
   const resolvedKey = `${userId}|${channel.Id}|${programKey}|${layout}|${size}`
-  const [resolvedArtwork, setResolvedArtwork] = useState<{ key: string; src: string | null } | null>(null)
+  const [resolved, setResolved] = useState<{ key: string; value: LiveTvArtwork | null } | null>(null)
 
   useEffect(() => {
     let closed = false
     const key = resolvedKey
-    setResolvedArtwork((current) => (current?.key === key ? current : { key, src: null }))
-    void cachedLiveTvArtwork(userId, program, channel, layout, size).then((artwork) => {
-      if (!closed) setResolvedArtwork({ key, src: artwork?.src || null })
+    setResolved((current) => (current?.key === key ? current : { key, value: null }))
+    void cachedLiveTvArtwork(userId, program, channel, layout, size).then((value) => {
+      if (!closed) setResolved({ key, value })
     })
     return () => {
       closed = true
     }
   }, [userId, programKey, resolvedKey, layout, size])
 
-  const artWidthPx = artWidth(layout, size)
-  const episodeArtwork = resolvedArtwork?.key === resolvedKey ? resolvedArtwork.src : null
-  const channelArtwork = primarySrc(channel, artWidthPx)
-  const primaryArtwork = episodeArtwork || channelArtwork
-  const channelLogoOnly = !episodeArtwork && Boolean(channelArtwork)
+  const art = resolved?.key === resolvedKey ? resolved.value : null
+  const kind = art?.kind
+  const template = !art || kind === "channel"
+  const seriesLogo = art?.logo || null
+  // The hidden template's station logo and the backdrop wordmark are different pictures with
+  // different jobs; one failing must not hide the other.
+  const [stationLogoBroken, setStationLogoBroken] = useState(false)
+  const [backdropLogoBroken, setBackdropLogoBroken] = useState(false)
+
+  useEffect(() => {
+    setStationLogoBroken(false)
+    setBackdropLogoBroken(false)
+  }, [seriesLogo])
 
   return (
     <Link className={`card live-channel${wide ? " wide" : ""} labeled`} to={channelPlayHref(channel.Id)} aria-label={aria}>
       <span className="card-art live-channel-art">
-        <MediaImage
-          src={primaryArtwork}
-          fallback={episodeArtwork ? channelArtwork : null}
-          alt=""
-          label={name}
-          className={`live-channel-image${channelLogoOnly ? " is-channel-logo" : ""}`}
-        />
-        <span className="live-channel-mark" aria-hidden="true">
-          <span className="live-dot" />
-          <span>Live</span>
-          {number ? <span className="live-channel-number">· {number}</span> : null}
+        {art && kind === "poster" ? (
+          <img className="live-channel-blur" src={art.src} alt="" aria-hidden="true" draggable={false} />
+        ) : null}
+        {art && kind !== "channel" ? (
+          <MediaImage src={art.src} alt="" label={info.title} className="live-channel-image" />
+        ) : null}
+        {art && kind === "channel" ? (
+          <MediaImage src={art.src} alt="" label={info.title} className="live-channel-station-bg" />
+        ) : null}
+        <span className={`live-channel-template${template ? "" : " is-hidden"}`} aria-hidden="true">
+          <span className="live-channel-station">
+            {seriesLogo && !stationLogoBroken ? (
+              <img className="live-channel-station-logo" src={seriesLogo} alt="" onError={() => setStationLogoBroken(true)} />
+            ) : (
+              <TvIcon size={26} />
+            )}
+            {number ? <span className="live-channel-station-number">CH {number}</span> : null}
+          </span>
+          <span className="live-channel-template-title">{info.title}</span>
         </span>
-        {favorite ? (
-          <span className="live-channel-fav" aria-hidden="true">
-            <HeartIcon size={14} />
+        <span className="live-channel-scrim" aria-hidden="true" />
+        {kind === "backdrop" ? (
+          seriesLogo && !backdropLogoBroken ? (
+            <img className="live-channel-logo" src={seriesLogo} alt="" aria-hidden="true" onError={() => setBackdropLogoBroken(true)} />
+          ) : (
+            <span className="live-channel-title-badge">{info.title}</span>
+          )
+        ) : null}
+        <span className="live-channel-mark">
+          <span className="live-dot" aria-hidden="true" />
+          <span>LIVE</span>
+          {number ? <span className="live-channel-number">• CH {number}</span> : null}
+        </span>
+        <span className="live-channel-network" aria-hidden="true">
+          <TvIcon size={12} />
+          {number ? <span>{number}</span> : null}
+        </span>
+        {fraction != null ? (
+          <span className="live-channel-progress" aria-hidden="true">
+            <span style={{ width: `${(fraction * 100).toFixed(1)}%` }} />
           </span>
         ) : null}
       </span>
       <span className="card-copy">
-        <span className="live-channel-copy-channel">{name}{number ? ` · Ch ${number}` : ""}</span>
-        <span className="card-title">{labels?.title || "No guide information"}</span>
-        <span className="card-sub">{detail || (program ? labels?.title : "") || "No guide information"}</span>
+        <span className="card-title">{info.title}</span>
+        <span className="live-channel-copy-channel">
+          <span>{info.channel}</span>
+          {favorite ? <HeartIcon size={11} /> : null}
+        </span>
+        <span className="card-sub">{info.detail || (program ? "" : "No guide information")}</span>
       </span>
     </Link>
   )
