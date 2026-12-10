@@ -1,19 +1,19 @@
 {
     "schemaVersion":  1,
     "server":  {
-                   "version":  "0.2.37",
+                   "version":  "0.2.38",
                    "releaseDate":  "2026-12-10",
-                   "releaseNotes":  "Floating glass navigation and an artwork-lit hero, plus the current TV, phone and server updates.",
+                   "releaseNotes":  "Miru brand home screen: fixed palette and open hero scrims",
                    "downloadUrl":  "https://github.com/wjmcspirit/miru/releases/latest/download/Miru-Server.msi",
-                   "size":  37380096,
-                   "sha256":  "f5259c0ad81e472e8f63c73c7372ef4056f407a2a8e14426bb5294dda50d448d"
+                   "size":  37367808,
+                   "sha256":  "2d2f2ec6734be4d89ef1eddea6036a009fe15c2200fd723583be4840ad145de2"
                },
     "android":  {
-                    "version":  "0.2.37",
+                    "version":  "0.2.38",
                     "releaseDate":  "2026-12-10",
-                    "releaseNotes":  "Floating glass navigation and an artwork-lit hero, plus the current TV, phone and server updates.",
+                    "releaseNotes":  "Miru brand home screen: fixed palette and open hero scrims",
                     "downloadUrl":  "https://github.com/wjmcspirit/miru/releases/latest/download/miru.apk",
-                    "size":  8680400,
-                    "sha256":  "87ea3eec608fef717c4fef5574bcfed0f6da33eac1f6c6f28ea6a7724545481c"
+                    "size":  8680364,
+                    "sha256":  "2f804de755bea80121c2a4eab34d401e409d6ae542fd1b72469ddba082b65ac6"
                 }
 }
