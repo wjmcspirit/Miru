@@ -311,6 +311,11 @@ export interface Preferences {
   navItems: NavItemSetting[]
   libraryStyle: HomeCardStyle
   /**
+   * The shape of the Continue watching cards. Landscape is the wide title card or backdrop;
+   * poster is the owner's 2:3 poster. It is Home's own setting, independent of the other rows.
+   */
+  continueStyle: HomeCardStyle
+  /**
    * How the Metadata screen lays its titles out: a wall of posters to read at a glance, or the
    * compact rows that keep every action beside its title. Saved with the rest of the preferences,
    * so the screen opens the way the viewer last left it.

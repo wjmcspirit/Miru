@@ -14,6 +14,7 @@
     "personcheck": "esbuild tools/personCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.miru/personCheck.mjs && node node_modules/.miru/personCheck.mjs",
     "discoverycheck": "esbuild tools/discoveryCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.miru/discoveryCheck.mjs && node node_modules/.miru/discoveryCheck.mjs",
     "homecheck": "esbuild tools/homeCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.miru/homeCheck.mjs && node node_modules/.miru/homeCheck.mjs",
+    "continuecheck": "esbuild tools/continueCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.miru/continueCheck.mjs && node node_modules/.miru/continueCheck.mjs",
     "worthcheck": "esbuild tools/worthCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.miru/worthCheck.mjs && node node_modules/.miru/worthCheck.mjs",
     "similarcheck": "esbuild tools/similarCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.miru/similarCheck.mjs && node node_modules/.miru/similarCheck.mjs",
     "herocheck": "esbuild tools/heroCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.miru/heroCheck.mjs && node node_modules/.miru/heroCheck.mjs",

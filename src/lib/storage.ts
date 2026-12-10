@@ -51,6 +51,7 @@ export const DEFAULT_PREFS: Preferences = {
   homeRows: [],
   navItems: [],
   libraryStyle: "poster",
+  continueStyle: "landscape",
   posterSize: "medium",
   manageView: "list",
   libraryViews: {},
@@ -226,6 +227,9 @@ function readPrefs(): ReadPrefs {
       homeRows: normalizeHomeRows(parsed.homeRows),
       navItems: normalizeNavItems(parsed.navItems),
       libraryStyle: HOME_STYLES.includes(parsed.libraryStyle as HomeCardStyle) ? (parsed.libraryStyle as HomeCardStyle) : "poster",
+      // A store written before this setting existed opens on the wide title card, which is the
+      // factory shape and the one a television reads from across the room.
+      continueStyle: parsed.continueStyle === "poster" ? "poster" : "landscape",
       homeStyle: parsed.homeStyle === "compact" ? "compact" : "cinema",
       density: parsed.density === "compact" ? "compact" : "comfortable",
       heroInterval: clampNumber(parsed.heroInterval, 5, 120, DEFAULT_PREFS.heroInterval),

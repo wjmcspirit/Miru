@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { PosterCard } from "../components/Cards"
+import { PosterCard, ResumeCard } from "../components/Cards"
 import { HeroCarousel } from "../components/HeroCarousel"
 import { LiveTvRow } from "../components/LiveTvRow"
 import { Row } from "../components/Row"
@@ -69,6 +69,8 @@ export function HomePage() {
   const { userId, userName, refreshLibraries } = useSession()
   const { prefs } = usePrefs()
   const [resumeItems, setResumeItems] = useState<Item[]>([])
+  /** The series records behind the Continue watching episodes, so no card has to paint a still. */
+  const [resumeParents, setResumeParents] = useState<Record<string, Item>>({})
   const [nextUpItems, setNextUpItems] = useState<Item[]>([])
   const [allViews, setAllViews] = useState<Item[]>([])
   const [liveCount, setLiveCount] = useState<number | null>(null)
@@ -96,8 +98,22 @@ export function HomePage() {
       // recovers with Home, including when the viewer presses Retry here.
       void refreshLibraries(library.Items || [])
       const recentEpisodeCutoff = new Date(Date.now() - HOME_EPISODE_WINDOW_DAYS * 24 * 60 * 60 * 1000)
-      const [resumeList, nextList, latestRows] = await Promise.all([
-        settle(api.resume(userId), { Items: [] }),
+      const resumeList = await settle(api.resume(userId), { Items: [] })
+      const progress = continueWatching(resumeList.Items || [])
+      const resumeSeriesIds = [
+        ...new Set(
+          progress
+            .filter((item) => item.Type === "Episode" && item.SeriesId)
+            .map((item) => item.SeriesId as string),
+        ),
+      ]
+      // Started with the other first shelves, so the series' title cards and wordmarks are in
+      // hand before Continue watching is drawn. A failed read is null, not an empty list.
+      const resumeSeriesTask =
+        resumeSeriesIds.length > 0
+          ? api.itemsByIds(userId, resumeSeriesIds).catch(() => null)
+          : Promise.resolve({ Items: [] as Item[] })
+      const [nextList, latestRows, resumeSeries] = await Promise.all([
         settle(api.nextUp(userId, undefined, HOME_ROW_LIMIT), { Items: [] }),
         Promise.all(
           homeViews.map(async (view) => {
@@ -128,8 +144,17 @@ export function HomePage() {
             return { view, items }
           }),
         ),
+        resumeSeriesTask,
       ])
-      const progress = continueWatching(resumeList.Items || [])
+      // A failed refresh keeps the parents already known rather than clearing every wordmark;
+      // a shelf with no episodes clears the map because there is nothing left to paint.
+      if (resumeSeries) {
+        setResumeParents(
+          Object.fromEntries((resumeSeries.Items || []).filter((item) => item.Id).map((item) => [item.Id as string, item])),
+        )
+      } else if (resumeSeriesIds.length === 0) {
+        setResumeParents({})
+      }
       const moviesView = homeViews.find(isMovieLibrary)
       const showsView = homeViews.find(isShowLibrary)
       // Get the usable Home on screen as soon as its shelves are ready. Featured titles,
@@ -284,18 +309,21 @@ export function HomePage() {
         // row for itself: every screen draws with that one value.
         const size = rowSize(section, prefs.posterSize)
         if (section.id === "continue" && inProgress.length > 0) {
+          // The resume shelf owns its shape: a film or an episode is painted from the title that
+          // owns it, never from an episode still, and the viewer chooses wide key art or a poster.
+          const resumeLayout = prefs.continueStyle === "poster" ? "poster" : "wide"
           return (
             <Row key={section.id} className={`size-${size}`} title="Continue watching">
               {/* Continue watching is a resume, not a browse: the card plays the title again from
                   where it stopped, the way Plex and Wholphin do. The same title's page is still a
                   press away from its library row, its series, or Search. */}
               {inProgress.map((item) => (
-                <PosterCard
+                <ResumeCard
                   key={item.Id}
                   item={item}
-                  layout={layout}
+                  parent={item.SeriesId ? resumeParents[item.SeriesId] || null : null}
+                  layout={resumeLayout}
                   size={size}
-                  seriesArt={item.Type === "Episode"}
                   href={`/play/${item.Id}?resume=1`}
                   heading={resumeCardTitle(item)}
                   detail={resumeCardDetail(item, prefs.ratings)}

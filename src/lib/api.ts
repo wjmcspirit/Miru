@@ -276,6 +276,25 @@ export function resume(userId: string) {
   )
 }
 
+/**
+ * Several titles by the ids that name them, with the image tags a card needs.
+ *
+ * Continue watching draws an episode but paints the series it belongs to. The resume response
+ * names the series and the backdrop, not the series' title card or wordmark, so the parent
+ * records are read in one request rather than one per card.
+ */
+export function itemsByIds(userId: string, ids: string[]) {
+  const unique = [...new Set(ids.filter(Boolean))]
+  if (unique.length === 0) return Promise.resolve<ItemList>({ Items: [] })
+  const params = new URLSearchParams({
+    Ids: unique.join(","),
+    Fields: "ImageTags,BackdropImageTags,PrimaryImageAspectRatio",
+    EnableImageTypes: "Primary,Backdrop,Thumb,Logo",
+    ImageTypeLimit: "1",
+  })
+  return jf<ItemList>(`/Users/${userId}/Items?${params}`)
+}
+
 export function playedEpisodes(userId: string) {
   const params = new URLSearchParams({
     Recursive: "true",

@@ -8333,3 +8333,102 @@ html:not(.remote) .nav:hover {
     );
   }
 }
+
+/* ============================================================================================
+   CONTINUE WATCHING: THE OWNER'S ARTWORK, THE EPISODE'S COPY
+
+   The shelf resumes an episode, but it never shows an episode still. Its picture comes from the
+   series or film that owns the episode: a wide title card first, then the backdrop with the
+   wordmark laid over it, then the poster cropped over a blurred dark fill. The copy under the
+   card keeps the episode's own name, number and remaining time, and the progress bar is the
+   viewer's position in it.
+   ============================================================================================ */
+.card.resume .card-art { background: #121212; }
+.card.resume .card-title {
+  color: #ffffff;
+  font-weight: 600;
+}
+.card.resume .card-sub { color: #9ca3af; }
+
+/* The bar is the card's bottom edge: 3dp of white track and brand-blue progress. The wordmark
+   stands above it, so neither covers the other. */
+.card.resume .progress {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  border-radius: 0;
+  background: rgba(255, 255, 255, 0.22);
+  z-index: 3;
+}
+.card.resume .progress > span { background: #00b7ff; }
+
+/* The focused card takes the brand's 2dp blue stroke, drawn at the artwork's own edge. */
+.card.resume:focus .card-art,
+.card.resume:focus-visible .card-art,
+.card.resume.dpad-focus .card-art {
+  outline: 2px solid #00b7ff;
+  outline-offset: 0;
+  box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.55), 0 18px 38px rgba(0, 0, 0, 0.5);
+}
+
+.card-art.resume-art .resume-frame {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+/* The poster fallback: a blurred, darkened copy of the same poster fills the frame, and the
+   cropped poster is centred over it. The picture is never stretched. */
+.card-art.resume-art .resume-blur {
+  position: absolute;
+  inset: -10%;
+  width: 120%;
+  height: 120%;
+  object-fit: cover;
+  filter: blur(20px) brightness(0.35) saturate(0.9);
+  z-index: 0;
+}
+.card-art.resume-art .resume-logo {
+  position: absolute;
+  z-index: 2;
+  left: 14px;
+  bottom: 16px;
+  width: auto;
+  height: auto;
+  max-width: 58%;
+  max-height: 30%;
+  object-fit: contain;
+  object-position: left bottom;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.85));
+  pointer-events: none;
+}
+.card-art.resume-art .resume-none {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.3);
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+/* A hover zoom would crop the wordmark and the bar: the artwork stays still inside its ring. */
+.card:hover .card-art .resume-frame,
+.card:hover .card-art .resume-blur,
+.card:hover .card-art .resume-logo { transform: none; }
+/* The shared focus rule removes every filter from a card's pictures so a plain poster stays
+   sharp. A resume card's wordmark and blurred fill are not plain pictures: their filters are
+   the treatment, so they are stated again for every focused state. */
+.card:focus .card-art .resume-logo,
+.card:focus-visible .card-art .resume-logo,
+.card.dpad-focus .card-art .resume-logo {
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.85));
+}
+.card:focus .card-art .resume-blur,
+.card:focus-visible .card-art .resume-blur,
+.card.dpad-focus .card-art .resume-blur {
+  filter: blur(20px) brightness(0.35) saturate(0.9);
+}

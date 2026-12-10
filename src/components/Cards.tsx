@@ -1,7 +1,7 @@
 import { memo, useEffect, useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { criticLabel, episodeCode, isInProgress, progressPct, remainingLabel } from "../lib/format"
-import { artWidth, primarySrc, seriesPosterSrc, thumbSrc } from "../lib/images"
+import { artWidth, primarySrc, resumeArtwork, seriesPosterSrc, thumbSrc } from "../lib/images"
 import type { HomeCardSize, Item } from "../lib/types"
 import { CheckIcon } from "./Icons"
 import { MetaText } from "./Meta"
@@ -146,6 +146,78 @@ export const PosterCard = memo(function PosterCard({
           )}
         </span>
       )}
+    </Link>
+  )
+})
+
+/**
+ * A Continue watching card: one resume, painted from the series or film that owns the episode.
+ *
+ * The chain is the artwork the card may paint, in order: the owner's landscape title card, then
+ * its backdrop with the wordmark laid over the corner, then its poster over a blurred dark fill.
+ * An episode's own still is never in the chain, so a frame grab can never stand in for a show's
+ * key art. The copy under the card still belongs to the episode, and the bar is the viewer's own
+ * position in it.
+ */
+export const ResumeCard = memo(function ResumeCard({
+  item,
+  parent,
+  layout,
+  href,
+  size = "medium",
+  heading,
+  detail,
+}: {
+  item: Item
+  parent: Item | null
+  layout: "poster" | "wide"
+  href: string
+  size?: HomeCardSize
+  heading: string
+  detail: string
+}) {
+  const width = artWidth(layout, size)
+  const { sources, logo } = resumeArtwork(item, parent, layout, width)
+  const [step, setStep] = useState(0)
+  // A new title, a new shape or a newly arrived parent is a new chain: start it at its first
+  // picture rather than carrying the last title's step into this one.
+  useEffect(() => setStep(0), [item.Id, layout, parent?.Id])
+  const chosen = sources[Math.min(step, sources.length - 1)] || null
+  const progress = progressPct(item)
+  const showProgress = isInProgress(item)
+  return (
+    <Link className={`card ${layout} labeled resume`} data-stage="" to={href}>
+      <span className={chosen ? `card-art resume-art kind-${chosen.kind}` : "card-art resume-art"}>
+        {/* The poster fallback is centred and cropped, never stretched, and a blurred copy of the
+            same picture fills the frame behind it with the page's ink. */}
+        {chosen?.kind === "poster" ? (
+          <img className="resume-blur" src={chosen.src} alt="" aria-hidden="true" draggable={false} />
+        ) : null}
+        {chosen ? (
+          <img
+            key={chosen.src}
+            className="resume-frame"
+            src={chosen.src}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            draggable={false}
+            onError={() => setStep((value) => value + 1)}
+          />
+        ) : (
+          <span className="resume-none" aria-hidden="true">M</span>
+        )}
+        {chosen?.kind === "backdrop" && logo ? <img className="resume-logo" src={logo} alt="" draggable={false} /> : null}
+        {showProgress && (
+          <span className="progress" aria-hidden="true">
+            <span style={{ width: `${progress}%` }} />
+          </span>
+        )}
+      </span>
+      <span className="card-copy">
+        <span className="card-title">{heading}</span>
+        <span className="card-sub">{detail}</span>
+      </span>
     </Link>
   )
 })

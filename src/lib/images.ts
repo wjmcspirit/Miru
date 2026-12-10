@@ -79,6 +79,138 @@ export function seriesPosterSrc(item: Item, maxWidth: number = ART_WIDTH.poster.
   return primarySrc(item, maxWidth)
 }
 
+/**
+ * One picture in the Continue watching artwork chain.
+ *
+ * The chain is described without URLs so it can be read and checked without a server or a
+ * browser. `resumeArtwork` turns each step into the image address the card paints.
+ */
+export interface ResumeArtSource {
+  /** Which layer of the priority this picture is: a title card, a backdrop, or a poster. */
+  kind: "thumb" | "backdrop" | "poster"
+  itemId: string
+  imageType: "Thumb" | "Backdrop" | "Primary"
+  tag?: string
+}
+
+export interface ResumeArtPlan {
+  sources: ResumeArtSource[]
+  /** The wordmark to lay over a backdrop that stands in for a title card. */
+  logo: { itemId: string; tag?: string } | null
+}
+
+function thumbStep(item: Item): ResumeArtSource | null {
+  const tag = item.ImageTags?.Thumb
+  return tag ? { kind: "thumb", itemId: item.Id, imageType: "Thumb", tag } : null
+}
+
+function backdropStep(item: Item): ResumeArtSource | null {
+  const tag = item.BackdropImageTags?.[0]
+  return tag ? { kind: "backdrop", itemId: item.Id, imageType: "Backdrop", tag } : null
+}
+
+function posterStep(item: Item): ResumeArtSource | null {
+  // A landscape primary is not a vertical poster: cropping it into a 2:3 frame would cut the
+  // picture apart. It is left out and the wide chain's backdrop remains the last real picture.
+  if ((item.PrimaryImageAspectRatio || 0) >= 1.3) return null
+  const tag = item.ImageTags?.Primary || item.PrimaryImageTag
+  return tag ? { kind: "poster", itemId: item.Id, imageType: "Primary", tag } : null
+}
+
+function uniqueSteps(steps: (ResumeArtSource | null)[]): ResumeArtSource[] {
+  const seen = new Set<string>()
+  const kept: ResumeArtSource[] = []
+  for (const step of steps) {
+    if (!step) continue
+    const key = `${step.itemId}|${step.imageType}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    kept.push(step)
+  }
+  return kept
+}
+
+/**
+ * The pictures a Continue watching card may paint, in priority order.
+ *
+ * A TV episode never offers its own still. Its artwork belongs to the series: the series title
+ * card (Thumb), then the series backdrop, then the series poster. A film is its own owner and
+ * follows the same order with its own artwork. The episode's parent backdrop tags travel in the
+ * resume response, so a card has a wide picture even before the series' full record arrives; the
+ * parent record adds the title card and the wordmark.
+ */
+export function resumeArtPlan(item: Item, parent: Item | null): ResumeArtPlan {
+  if (item.Type === "Episode") {
+    const series = parent && (!item.SeriesId || parent.Id === item.SeriesId) ? parent : null
+    const seriesId = series?.Id || item.SeriesId || ""
+    // The parent tags in the resume response are the series' own pictures. They are the first
+    // choice until the full series record arrives, and the fallback if that read fails.
+    const parentThumb: ResumeArtSource | null =
+      item.ParentThumbItemId && item.ParentThumbImageTag
+        ? { kind: "thumb", itemId: item.ParentThumbItemId, imageType: "Thumb", tag: item.ParentThumbImageTag }
+        : null
+    const parentBackdrop: ResumeArtSource | null =
+      item.ParentBackdropItemId && item.ParentBackdropImageTags?.[0]
+        ? {
+            kind: "backdrop",
+            itemId: item.ParentBackdropItemId,
+            imageType: "Backdrop",
+            tag: item.ParentBackdropImageTags[0],
+          }
+        : null
+    const parentLogo = item.ParentLogoItemId && item.ParentLogoImageTag
+      ? { itemId: item.ParentLogoItemId, tag: item.ParentLogoImageTag }
+      : null
+    // A title card is the evidence that the title is baked into the picture. When the series
+    // has none, the backdrop is paired with the wordmark; when it has one, the card is used as
+    // it is, with no second title laid over it.
+    const thumb = (series ? thumbStep(series) : null) || parentThumb
+    const backdrop = (series ? backdropStep(series) : null) || parentBackdrop
+    const poster: ResumeArtSource | null = series
+      ? posterStep(series)
+      : seriesId
+        ? { kind: "poster", itemId: seriesId, imageType: "Primary", tag: item.SeriesPrimaryImageTag }
+        : null
+    const logoTag = series?.ImageTags?.Logo
+    return {
+      sources: uniqueSteps([thumb, backdrop, poster]),
+      logo: (seriesId && logoTag ? { itemId: seriesId, tag: logoTag } : null) || parentLogo,
+    }
+  }
+
+  const logoTag = item.ImageTags?.Logo
+  return {
+    sources: uniqueSteps([thumbStep(item), backdropStep(item), posterStep(item)]),
+    logo: logoTag ? { itemId: item.Id, tag: logoTag } : null,
+  }
+}
+
+/**
+ * The artwork a Continue watching card paints.
+ *
+ * Wide cards walk the chain in order. Poster cards take only the owner's vertical poster, so the
+ * row keeps the same 2:3 shape and styling as every other poster row. No step ever names an
+ * episode's own image: the owner is the series for an episode and the film for itself.
+ */
+export function resumeArtwork(
+  item: Item,
+  parent: Item | null,
+  layout: "poster" | "wide",
+  maxWidth: number,
+): { sources: { kind: ResumeArtSource["kind"]; src: string }[]; logo: string | null } {
+  const plan = resumeArtPlan(item, parent)
+  const steps = layout === "poster" ? plan.sources.filter((step) => step.kind === "poster") : plan.sources
+  const sources = steps.map((step) => ({
+    kind: step.kind,
+    src: imageUrl(step.itemId, step.imageType, { maxWidth, tag: step.tag }),
+  }))
+  const logo =
+    layout === "wide" && plan.logo
+      ? imageUrl(plan.logo.itemId, "Logo", { maxWidth: 420, maxHeight: 160, tag: plan.logo.tag })
+      : null
+  return { sources, logo }
+}
+
 /** Season artwork: the season's own poster, then the series poster. Episode stills are left out. */
 export function seasonArtSrc(season: Item, series?: Item | null, maxWidth: number = ART_WIDTH.poster.medium) {
   return ownPrimarySrc(season, maxWidth) || (series ? primarySrc(series, maxWidth) : null)
