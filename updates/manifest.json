@@ -1,5 +1,19 @@
 {
-  "schemaVersion": 1,
-  "server": null,
-  "android": null
+    "schemaVersion":  1,
+    "server":  {
+                   "version":  "0.2.37",
+                   "releaseDate":  "2026-12-10",
+                   "releaseNotes":  "Floating glass navigation and an artwork-lit hero, plus the current TV, phone and server updates.",
+                   "downloadUrl":  "https://github.com/wjmcspirit/miru/releases/latest/download/Miru-Server.msi",
+                   "size":  37380096,
+                   "sha256":  "f5259c0ad81e472e8f63c73c7372ef4056f407a2a8e14426bb5294dda50d448d"
+               },
+    "android":  {
+                    "version":  "0.2.37",
+                    "releaseDate":  "2026-12-10",
+                    "releaseNotes":  "Floating glass navigation and an artwork-lit hero, plus the current TV, phone and server updates.",
+                    "downloadUrl":  "https://github.com/wjmcspirit/miru/releases/latest/download/miru.apk",
+                    "size":  8680400,
+                    "sha256":  "87ea3eec608fef717c4fef5574bcfed0f6da33eac1f6c6f28ea6a7724545481c"
+                }
 }
