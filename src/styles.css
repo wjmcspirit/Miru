@@ -8246,6 +8246,7 @@ html:not(.remote) .nav:hover {
   background-clip: border-box;
   -webkit-background-clip: border-box;
   color: #061018;
+  -webkit-text-fill-color: #061018;
   font-weight: 700;
   letter-spacing: 0.12em;
   text-shadow: none;

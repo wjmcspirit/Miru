@@ -484,6 +484,11 @@ check(
   "styles.css",
 )
 check(
+  "the category eyebrow is a brand-blue badge with visible ink",
+  /\.hero\.stage-copy \.eyebrow \{[\s\S]{0,400}?background: #00b7ff;[\s\S]{0,200}?-webkit-text-fill-color: #061018;/.test(css),
+  "styles.css",
+)
+check(
   "the hero keeps the exact open scrim stops over a full-brightness picture",
   /\.hero-carousel\.cinema::before \{[\s\S]{0,700}?rgba\(18, 18, 18, 0\.88\) 22%[\s\S]{0,200}?rgba\(18, 18, 18, 0\.42\) 38%[\s\S]{0,200}?rgba\(18, 18, 18, 0\) 54%/.test(css) &&
     /rgba\(18, 18, 18, 0\.45\) 0%, rgba\(18, 18, 18, 0\) 12%/.test(css) &&
