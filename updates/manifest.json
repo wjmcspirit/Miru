@@ -1,19 +1,19 @@
 {
     "schemaVersion":  1,
     "server":  {
-                   "version":  "0.2.38",
+                   "version":  "0.2.39",
                    "releaseDate":  "2026-12-10",
-                   "releaseNotes":  "Miru brand home screen: fixed palette and open hero scrims",
+                   "releaseNotes":  "Visible category badge on the brand home screen",
                    "downloadUrl":  "https://github.com/wjmcspirit/miru/releases/latest/download/Miru-Server.msi",
-                   "size":  37367808,
-                   "sha256":  "2d2f2ec6734be4d89ef1eddea6036a009fe15c2200fd723583be4840ad145de2"
+                   "size":  37535744,
+                   "sha256":  "52ee58835919ebf4ddaa7bc67fae8b068a9754b649b9fd3db1236344cfb85df7"
                },
     "android":  {
-                    "version":  "0.2.38",
+                    "version":  "0.2.39",
                     "releaseDate":  "2026-12-10",
-                    "releaseNotes":  "Miru brand home screen: fixed palette and open hero scrims",
+                    "releaseNotes":  "Visible category badge on the brand home screen",
                     "downloadUrl":  "https://github.com/wjmcspirit/miru/releases/latest/download/miru.apk",
-                    "size":  8680364,
-                    "sha256":  "2f804de755bea80121c2a4eab34d401e409d6ae542fd1b72469ddba082b65ac6"
+                    "size":  8680368,
+                    "sha256":  "bf802f7eae5f2a47f9edbdb09f3cbe903b4fe6a265201b399fdbb613b35a25f9"
                 }
 }
