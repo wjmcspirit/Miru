@@ -2,13 +2,12 @@
     Publishes a Miru release.
 
     One command for the whole pipeline, because the app on GitHub has to move with every
-    change: the television's updater follows releases/latest and downloads miru.apk from
-    the release tag, so a change that only reaches main is a change the television never
-    sees. A pushed commit is not an update; a release is.
+    change: the television's updater follows the shared update manifest and the Windows
+    server downloads its MSI from the release. A pushed commit is not an update; a release is.
 
-    Run this after committing your work. It bumps the version, builds and signs the release
-    APK with the same release key as every previous release, pushes the version bump and its
-    tag, and publishes the GitHub release with the APK attached as miru.apk.
+    Run this after committing your work. It bumps the version, builds the server MSI, builds
+    and signs the release APK with the same release key as every previous release, writes
+    checksummed manifest data, pushes the version bump and its tag, then publishes both assets.
 
     The signing key never leaves this machine: this script signs locally and does not hand
     the key to a build service.
@@ -31,6 +30,9 @@ $REPO = 'wjmcspirit/miru'
 # The certificate every release has been signed with. A build signed by anything else would
 # be refused by the television as an update, so it is checked rather than assumed.
 $RELEASE_CERT_SHA256 = '97998D1CDD2C54A0538446A68C02B7B8B59C8E492BC68487879FDDAB47075C8B'
+# The installed phone and TV copies already use this ID. Publishing an APK with a different
+# package would install a second app instead of updating the one the viewer already has.
+$EXPECTED_APP_ID = 'app.mirufin.tv'
 
 function Step($text) { Write-Host "==> $text" -ForegroundColor Cyan }
 function Note($text) { Write-Host "    $text" }
@@ -90,9 +92,10 @@ Note "JDK: $javaHome (Java $(Get-JdkMajor $javaHome))"
 # ---------------------------------------------------------------- the next version
 
 $gradleFile = 'android\app\build.gradle'
-$versionFile = 'src\lib\version.ts'
-$updateManifest = 'public\miru-update.json'
-$versionFiles = @($gradleFile, $versionFile, 'package.json', 'package-lock.json', $updateManifest)
+$versionFile = 'shared\productVersion.ts'
+$legacyUpdateManifest = 'public\miru-update.json'
+$updateManifest = 'updates\manifest.json'
+$versionFiles = @($gradleFile, $versionFile, 'package.json', 'package-lock.json', $legacyUpdateManifest, $updateManifest)
 # public\miru.apk is the APK the server offers to televisions. It must not be copied into
 # the Android app's assets, where it would both bloat the APK and ship a stale copy of itself.
 $publicApk = 'public\miru.apk'
@@ -154,15 +157,15 @@ function Set-Version([string]$path, [string]$pattern, [string]$replacement, [int
 
 Set-Version $gradleFile '(versionCode\s+)\d+' ('${1}' + $nextCode)
 Set-Version $gradleFile '(versionName\s+")[^"]+' ('${1}' + $nextName)
-Set-Version $versionFile '(APP_VERSION = ")[^"]+' ('${1}' + $nextName)
 # Only the version at the top of each manifest: the dependency entries further down carry
 # versions of their own, and rewriting those would break the install. The closing quote is
 # left alone, so it is not part of the replacement.
 Set-Version 'package.json' '(?m)^(  "version": ")[^"]+' ('${1}' + $nextName)
 Set-Version 'package-lock.json' '(?m)^(  "version": ")[^"]+' ('${1}' + $nextName)
 Set-Version 'package-lock.json' '(?m)^(      "version": ")[^"]+' ('${1}' + $nextName)
-# The server advertises this version to the television's updater. It has to move with the APK.
-Set-Version $updateManifest '("version":")[^"]+' ('${1}' + $nextName)
+# Older Miru clients still ask their configured server for this single-version manifest.
+Set-Version $legacyUpdateManifest '("version":")[^"]+' ('${1}' + $nextName)
+Set-Version $versionFile '(MIRU_PRODUCT_VERSION\s*=\s*")[^"]+' ('${1}' + $nextName)
 
 # ---------------------------------------------------------------- build and sign
 
@@ -211,10 +214,14 @@ Step 'Checking what was built'
 $badging = (& $aapt2 dump badging $apk 2>$null) -join "`n"
 $builtCode = [regex]::Match($badging, "versionCode='(\d+)'").Groups[1].Value
 $builtName = [regex]::Match($badging, "versionName='([^']+)'").Groups[1].Value
+$builtPackage = [regex]::Match($badging, "package: name='([^']+)'").Groups[1].Value
 if ($builtCode -ne "$nextCode" -or $builtName -ne $nextName) {
     throw "The APK reports $builtName ($builtCode) but $nextName ($nextCode) was expected."
 }
-Note "APK reports $builtName, versionCode $builtCode"
+if ($builtPackage -ne $EXPECTED_APP_ID) {
+    throw "The APK package is $builtPackage, not $EXPECTED_APP_ID. It would not update the installed phone or TV app, so it was not published."
+}
+Note "APK reports $builtPackage, $builtName, versionCode $builtCode"
 
 $certs = (& $apksigner verify --print-certs $apk 2>$null) -join "`n"
 if ($certs -notmatch 'SHA-256 digest') { throw 'The APK is not signed. It was not published.' }
@@ -222,6 +229,55 @@ $digest = [regex]::Match($certs, 'SHA-256 digest:\s*([0-9a-fA-F]+)').Groups[1].V
 if ($digest -ne $RELEASE_CERT_SHA256) {
     throw "The APK is signed with $digest, not the Miru release key. A television would refuse it as an update, so it was not published."
 }
+
+Step 'Building and checking the Windows installer'
+$distribution = Join-Path (Get-Location) 'distribution'
+$permanentApk = Join-Path $distribution "Miru-v$nextName.apk"
+$permanentMsi = Join-Path $distribution "Miru-Server-v$nextName.msi"
+if ((Test-Path $permanentApk) -or (Test-Path $permanentMsi)) {
+    throw "A permanent distribution artifact for v$nextName already exists. It was not overwritten."
+}
+
+$releaseStage = Join-Path ([System.IO.Path]::GetTempPath()) "miru-release-build-$PID"
+if (Test-Path $releaseStage) { throw "Release staging directory already exists and was preserved: $releaseStage" }
+New-Item -ItemType Directory -Force -Path $releaseStage | Out-Null
+$releaseMsiDir = Join-Path $releaseStage 'distribution'
+$releaseMsiStage = Join-Path $releaseStage 'server'
+$serverPublicBackup = $publicApkStash
+if (Test-Path $publicApk) {
+    Move-Item -LiteralPath $publicApk -Destination $serverPublicBackup
+}
+try {
+    # The standalone server still offers the legacy local APK route to older Miru clients. Build
+    # its embedded web assets with the same verified APK that the release will publish.
+    Copy-Item -LiteralPath $apk -Destination $publicApk
+    Step 'Building the server web assets for the installer'
+    npm run build
+    if ($LASTEXITCODE -ne 0) { throw 'The server web build failed.' }
+    & (Join-Path $PSScriptRoot 'installer\build.ps1') -SkipApp -StageDir $releaseMsiStage -DistributionDir $releaseMsiDir
+    if ($LASTEXITCODE -ne 0) { throw 'The Windows server installer build failed.' }
+} finally {
+    Remove-Item -LiteralPath $publicApk -Force -ErrorAction SilentlyContinue
+    if (Test-Path $serverPublicBackup) {
+        Move-Item -LiteralPath $serverPublicBackup -Destination $publicApk
+    }
+}
+$releaseMsi = Join-Path $releaseMsiDir "Miru-Server-v$nextName.msi"
+if (-not (Test-Path $releaseMsi)) { throw "The Windows installer build did not produce $releaseMsi." }
+
+Step 'Preparing local distributions and update manifest data'
+& (Join-Path $PSScriptRoot 'installer\New-UpdateManifest.ps1') `
+    -Version $nextName `
+    -ServerMsi $releaseMsi `
+    -AndroidApk $apk `
+    -ReleaseNotes $Message `
+    -OutputPath $updateManifest
+if ($LASTEXITCODE -ne 0) { throw 'Update manifest data could not be generated.' }
+New-Item -ItemType Directory -Force -Path $distribution | Out-Null
+Copy-Item -LiteralPath $apk -Destination $permanentApk
+Copy-Item -LiteralPath $releaseMsi -Destination $permanentMsi
+Note "APK distribution: $permanentApk"
+Note "MSI distribution: $permanentMsi"
 # ---------------------------------------------------------------- publish
 
 Step 'Committing the version bump'
@@ -270,7 +326,8 @@ Install this release with the Downloader app: https://github.com/$REPO/releases/
 Downloads
 
 Stable APK for this release: miru.apk (release-signed).
-The download page and the in-app updater both follow releases/latest.
+Windows server installer: Miru-Server.msi.
+The in-app updater verifies each download's size and SHA-256 before installing it.
 Development builds of master are published separately as the dev-latest pre-release and are debug-signed.
 "@
 
@@ -297,7 +354,7 @@ if (-not $release) {
 
 # Replacing the asset makes a second run of this script safe.
 foreach ($asset in $release.assets) {
-    if ($asset.name -eq 'miru.apk') {
+    if ($asset.name -in @('miru.apk', 'Miru-Server.msi')) {
         Invoke-RestMethod -Method Delete -Uri "https://api.github.com/repos/$REPO/releases/assets/$($asset.id)" -Headers $headers | Out-Null
     }
 }
@@ -305,6 +362,10 @@ $uploaded = Invoke-RestMethod -Method Post `
     -Uri "https://uploads.github.com/repos/$REPO/releases/$($release.id)/assets?name=miru.apk" `
     -Headers $headers -ContentType 'application/vnd.android.package-archive' -InFile $apk
 Note "Attached miru.apk ($($uploaded.size) bytes)"
+$uploadedMsi = Invoke-RestMethod -Method Post `
+    -Uri "https://uploads.github.com/repos/$REPO/releases/$($release.id)/assets?name=Miru-Server.msi" `
+    -Headers $headers -ContentType 'application/octet-stream' -InFile $releaseMsi
+Note "Attached Miru-Server.msi ($($uploadedMsi.size) bytes)"
 
 Step "Miru $nextName is live"
 Note "https://github.com/$REPO/releases/latest"

@@ -187,6 +187,24 @@ export function RewindIcon({ size = 26 }: IconProps) {
   )
 }
 
+export function PreviousEpisodeIcon({ size = 24 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M5.5 5h2.2v14H5.5z" fill="currentColor" />
+      <path d="M19 5.5v13L9 12z" fill="currentColor" />
+    </svg>
+  )
+}
+
+export function NextEpisodeIcon({ size = 24 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M16.3 5h2.2v14h-2.2z" fill="currentColor" />
+      <path d="M5 5.5v13L15 12z" fill="currentColor" />
+    </svg>
+  )
+}
+
 export function ForwardIcon({ size = 26 }: IconProps) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

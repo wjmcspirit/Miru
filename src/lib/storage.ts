@@ -1,5 +1,5 @@
 import { normalizeLibraryViews } from "./libraryView"
-import type { HomeCardSize, HomeCardStyle, HomeRowSetting, NavItemSetting, Preferences, RatingsDisplay, SegmentType, SkipMode } from "./types"
+import type { AspectMode, HomeCardSize, HomeCardStyle, HomeRowSetting, NavItemSetting, Preferences, RatingsDisplay, RepeatMode, SegmentType, SkipMode } from "./types"
 import { generateUuid } from "./uuid"
 
 const SERVER = "miru.server"
@@ -32,6 +32,9 @@ export const DEFAULT_PREFS: Preferences = {
   signInAutomatically: true,
   themeMusic: true,
   pauseWithOneClick: true,
+  autoplayNext: true,
+  repeat: "none",
+  aspect: "auto",
   resumeRewind: 5,
   skipBack: 10,
   skipForward: 30,
@@ -180,9 +183,10 @@ function readPrefs(): ReadPrefs {
     const raw = localStorage.getItem(PREFS)
     if (!raw) return { prefs: empty, upgradeSkip: false, fresh: true }
     const parsed = JSON.parse(raw) as Partial<Preferences>
-    // Next Up was removed. Discard its old values rather than keeping hidden settings in storage.
+    // The old Next Up schedule was removed; discard its values rather than keeping hidden
+    // settings in storage. The autoplay switch itself is still offered in the player, so its
+    // saved choice is kept below.
     const stored = { ...parsed } as Partial<Preferences> & Record<string, unknown>
-    delete stored.autoplayNext
     delete stored.nextUp
     delete stored.nextUpDelay
     const skip = { ...DEFAULT_PREFS.skip }
@@ -206,6 +210,9 @@ function readPrefs(): ReadPrefs {
       signInAutomatically: parsed.signInAutomatically !== false,
       themeMusic: parsed.themeMusic !== false,
       pauseWithOneClick: parsed.pauseWithOneClick !== false,
+      autoplayNext: parsed.autoplayNext !== false,
+      repeat: repeatChoice(parsed.repeat),
+      aspect: aspectChoice(parsed.aspect),
       cinemaMode: parsed.cinemaMode !== false,
       resumeRewind: clampNumber(parsed.resumeRewind, 0, 30, DEFAULT_PREFS.resumeRewind),
       skipBack: clampNumber(parsed.skipBack, 5, 60, DEFAULT_PREFS.skipBack),
@@ -273,6 +280,16 @@ export function loadPrefs(): Preferences {
 const HOME_STYLES: HomeCardStyle[] = ["poster", "landscape"]
 const HOME_SIZES: HomeCardSize[] = ["small", "medium", "large"]
 const RATINGS: RatingsDisplay[] = ["both", "community", "critic", "none"]
+const REPEAT_MODES: RepeatMode[] = ["none", "one", "all"]
+const ASPECT_MODES: AspectMode[] = ["auto", "fit", "fill", "original", "16:9"]
+
+function repeatChoice(value: unknown): RepeatMode {
+  return REPEAT_MODES.includes(value as RepeatMode) ? (value as RepeatMode) : "none"
+}
+
+function aspectChoice(value: unknown): AspectMode {
+  return ASPECT_MODES.includes(value as AspectMode) ? (value as AspectMode) : "auto"
+}
 
 /**
  * The poster size a launch opens with.

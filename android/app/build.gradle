@@ -4,11 +4,14 @@ android {
     namespace = "app.miru.tv"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "app.miru.tv"
+        // The installed phone and TV copies use this older ID. Changing it would install a second
+        // app and leave the saved server, sign-in and watch history behind. The source namespace
+        // stays app.miru.tv; only the package that Android updates has to remain the same.
+        applicationId "app.mirufin.tv"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 132
-        versionName "0.2.35"
+        versionCode 133
+        versionName "0.2.36"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

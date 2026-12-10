@@ -237,6 +237,32 @@ function Update-Tray {
   }
 }
 
+function Complete-UpdateHandoff {
+  $completion = Join-Path $home_ "update-complete.json"
+  if (-not (Test-Path $completion)) { return }
+  try {
+    $result = Get-Content -Raw -Path $completion | ConvertFrom-Json
+    Remove-Item -LiteralPath $completion -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath (Join-Path $home_ "update-in-progress.json") -Force -ErrorAction SilentlyContinue
+    Write-TrayLog ("update finished (success: " + [bool]$result.success + ")")
+    if (-not (Start-Server)) {
+      $icon.ShowBalloonTip(10000, "Miru Server update", "The update finished, but the server did not restart. See " + (Join-Path $logDir "server.err.log"), [System.Windows.Forms.ToolTipIcon]::Warning)
+      Update-Tray
+      return
+    }
+    Update-Tray
+    if ($result.success) {
+      $version = if ($result.version) { " " + [string]$result.version } else { "" }
+      $icon.ShowBalloonTip(8000, "Miru Server updated", "Miru Server" + $version + " is running. Your settings and library are unchanged.", [System.Windows.Forms.ToolTipIcon]::Info)
+    } else {
+      $message = if ($result.message) { [string]$result.message } else { "The previous server version was restarted." }
+      $icon.ShowBalloonTip(10000, "Miru Server update did not finish", $message, [System.Windows.Forms.ToolTipIcon]::Warning)
+    }
+  } catch {
+    Write-TrayLog ("could not finish update handoff: " + $_.Exception.Message)
+  }
+}
+
 if ($SelfTest) {
   Update-Tray
   Write-Output ("tray ok: " + $status.Text)
@@ -248,7 +274,10 @@ if ($SelfTest) {
 Update-Tray
 $timer = New-Object System.Windows.Forms.Timer
 $timer.Interval = 15000
-$timer.add_Tick({ Update-Tray })
+$timer.add_Tick({
+  Complete-UpdateHandoff
+  Update-Tray
+})
 $timer.Start()
 
 [System.Windows.Forms.Application]::Run()

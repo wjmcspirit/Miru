@@ -1,6 +1,8 @@
 import { Capacitor, registerPlugin } from "@capacitor/core"
+import { MIRU_PRODUCT_VERSION } from "../../shared/productVersion"
+import { fetchUpdateManifest, validVersion, type UpdateArtifact } from "../../shared/updateManifest"
 
-export const APP_VERSION = "0.2.35"
+export const APP_VERSION = MIRU_PRODUCT_VERSION
 
 function parts(value: string) {
   return value
@@ -24,41 +26,53 @@ export function isNewerVersion(latest: string, current = APP_VERSION) {
 
 export interface AppUpdate {
   version: string
-  url: string
+  releaseDate: string
+  releaseNotes: string
+  minimumSupportedVersion?: string
+  downloadUrl: string
+  size: number
+  sha256: string
 }
 
 interface UpdateProgress {
   percent: number
+  received: number
+  total: number
+}
+
+interface UpdateResult {
+  version: string
 }
 
 interface UpdaterPlugin {
-  install(options: { url: string }): Promise<void>
+  install(options: { url: string; sha256: string; size: number }): Promise<void>
+  consumeInstallResult(): Promise<UpdateResult>
   addListener(event: "progress", listener: (event: UpdateProgress) => void): Promise<{ remove: () => Promise<void> }>
 }
 
 const Updater = registerPlugin<UpdaterPlugin>("Updater")
 
-export async function installRelease(url: string, onProgress?: (percent: number) => void) {
+export async function installRelease(update: AppUpdate, onProgress?: (progress: UpdateProgress) => void) {
   if (!Capacitor.isNativePlatform()) throw new Error("Updates install from the TV app.")
-  const listener = await Updater.addListener("progress", (event) => onProgress?.(event.percent))
+  const listener = await Updater.addListener("progress", onProgress || (() => {}))
   try {
-    await Updater.install({ url })
+    await Updater.install({ url: update.downloadUrl, sha256: update.sha256, size: update.size })
   } finally {
     await listener.remove()
   }
 }
 
-export async function latestRelease(serverUrl: string): Promise<AppUpdate | null> {
-  const base = serverUrl.trim().replace(/\/+$/, "")
-  if (!base) return null
-  const response = await fetch(`${base}/miru-update.json`, {
-    headers: { Accept: "application/json" },
-    cache: "no-store",
-    signal: AbortSignal.timeout(12000),
-  })
-  if (response.status === 404) return null
-  if (!response.ok) throw new Error(`Miru server couldn't check for updates (${response.status}).`)
-  const body = (await response.json()) as { version?: unknown }
-  if (typeof body.version !== "string" || !/^\d+(?:\.\d+){1,3}$/.test(body.version)) return null
-  return { version: body.version, url: new URL("miru.apk", `${base}/`).toString() }
+export async function installedUpdateResult() {
+  if (!Capacitor.isNativePlatform()) return ""
+  return (await Updater.consumeInstallResult()).version || ""
+}
+
+export async function latestRelease(): Promise<AppUpdate | null> {
+  const manifest = await fetchUpdateManifest()
+  const android = manifest?.android
+  if (!android || !validVersion(android.version) || !isNewerVersion(android.version)) return null
+  if (android.minimumSupportedVersion && !isNewerVersion(APP_VERSION, android.minimumSupportedVersion) && APP_VERSION !== android.minimumSupportedVersion) {
+    throw new Error(`Version ${android.version} requires Miru ${android.minimumSupportedVersion} or later. Reinstall Miru to continue.`)
+  }
+  return android as UpdateArtifact
 }

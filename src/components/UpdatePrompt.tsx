@@ -1,8 +1,7 @@
 import { Capacitor } from "@capacitor/core"
 import { useEffect, useState } from "react"
 import { useLocation } from "react-router-dom"
-import { APP_VERSION, installRelease, isNewerVersion, latestRelease, type AppUpdate } from "../lib/version"
-import { getServer } from "../lib/storage"
+import { APP_VERSION, installedUpdateResult, installRelease, latestRelease, type AppUpdate } from "../lib/version"
 
 export function UpdatePrompt() {
   const location = useLocation()
@@ -10,30 +9,38 @@ export function UpdatePrompt() {
   const [progress, setProgress] = useState<number | null>(null)
   const [error, setError] = useState("")
   const [hidden, setHidden] = useState(false)
+  const [installed, setInstalled] = useState("")
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return
     let cancel = false
-    latestRelease(getServer())
+    void installedUpdateResult()
       .then((update) => {
-        if (!cancel && update && isNewerVersion(update.version)) setAvailable(update)
+        if (!cancel && update) setInstalled(update)
       })
       .catch(() => {})
+    void latestRelease()
+      .then((update) => {
+        if (!cancel) setAvailable(update)
+      })
+      .catch((caught: unknown) => {
+        if (!cancel) setError(caught instanceof Error ? caught.message : "Could not check for updates.")
+      })
     return () => {
       cancel = true
     }
   }, [])
 
-  if (!available || hidden || location.pathname.startsWith("/play/")) return null
+  if ((!available && !installed && !error) || hidden || location.pathname.startsWith("/play/")) return null
 
   async function install() {
     if (!available) return
     setError("")
     setProgress(0)
     try {
-      await installRelease(available.url, setProgress)
+      await installRelease(available, (event) => setProgress(event.percent))
       setProgress(null)
-    } catch (caught) {
+    } catch (caught: unknown) {
       setProgress(null)
       setError(caught instanceof Error ? caught.message : "The update could not be installed.")
     }
@@ -42,18 +49,38 @@ export function UpdatePrompt() {
   return (
     <section className="update-pop" role="dialog" aria-label="Miru update">
       <p className="eyebrow">Update</p>
-      <h2>Version {available.version} is ready</h2>
-      <p className="hint">You are on {APP_VERSION}. Install the new version here. The TV will ask you to confirm.</p>
+      {installed ? (
+        <>
+          <h2>Miru updated to {installed}</h2>
+          <p className="hint">Your settings and server connections were kept.</p>
+        </>
+      ) : available ? (
+        <>
+          <h2>Version {available.version} is ready</h2>
+          <p className="hint">
+            You are on {APP_VERSION}. Released {new Date(available.releaseDate).toLocaleDateString()}.
+            {" "}{(available.size / (1024 * 1024)).toFixed(1)} MB · checksum verified before installation.
+          </p>
+          {available.releaseNotes && <p className="update-notes">{available.releaseNotes}</p>}
+        </>
+      ) : (
+        <h2>Update check failed</h2>
+      )}
       {progress != null && <p className="hint">{progress > 0 ? `Downloading ${progress}%` : "Downloading…"}</p>}
       {error && <p className="error">{error}</p>}
-      <div className="actions">
-        <button className="btn btn-primary" type="button" onClick={() => void install()} disabled={progress != null} autoFocus>
-          {progress != null ? "Downloading…" : "Update to latest version"}
-        </button>
-        <button className="btn" type="button" onClick={() => setHidden(true)} disabled={progress != null}>
-          Not now
-        </button>
-      </div>
+      {!installed && (
+        <div className="actions">
+          {available && (
+            <button className="btn btn-primary" type="button" onClick={() => void install()} disabled={progress != null} autoFocus>
+              {progress != null ? "Downloading…" : "Download and update"}
+            </button>
+          )}
+          <button className="btn" type="button" onClick={() => setHidden(true)} disabled={progress != null}>
+            {available ? "Not now" : "Dismiss"}
+          </button>
+        </div>
+      )}
+      {installed && <button className="btn" type="button" onClick={() => setHidden(true)}>Close</button>}
     </section>
   )
 }

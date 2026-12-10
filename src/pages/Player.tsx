@@ -3,12 +3,14 @@ import Hls from "hls.js"
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react"
 import { useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { Loading } from "../components/Status"
-import { AudioIcon, CaptionsIcon, ChaptersIcon, ChevronIcon, ForwardIcon, FullscreenIcon, PauseIcon, PlayIcon, RewindIcon, VolumeIcon } from "../components/Icons"
+import { AudioIcon, CaptionsIcon, ChaptersIcon, ChevronIcon, ForwardIcon, FullscreenIcon, NextEpisodeIcon, PauseIcon, PlayIcon, PreviousEpisodeIcon, RewindIcon, SettingsIcon, VolumeIcon } from "../components/Icons"
 import * as api from "../lib/api"
 import type { PlaybackPlan } from "../lib/api"
+import { endChoice, nextEpisode, previousEpisode } from "../lib/autoplay"
 import { episodeCode, formatClock, secondsToTicks, ticksToSeconds } from "../lib/format"
 import { isBackKey, noteBackKeydown, ownBack, remoteKey } from "../lib/remote"
 import { audioOptions, focusedMenuOption, menuOptions, menuReturnTarget, menuStart, menuStep, revealMenuOption, subtitleOptions } from "../lib/playerMenu"
+import { AUTO_BITRATE, QUALITY_CHOICES, qualityName } from "../lib/quality"
 import { backdropSrc, primarySrc, trickplayUrl } from "../lib/images"
 import { nativeEngine, nativePlayer } from "../lib/nativePlayer"
 import { isTrailerItem } from "../lib/trailer"
@@ -16,11 +18,26 @@ import { pickTrickplay, segmentAt, segmentEnd, segmentKey, segmentLabel } from "
 import { isLiveTvChannel } from "../lib/liveTv"
 import { playbackStep, skipAction, skipMode, startTicks, type PlaybackMark } from "../lib/playback"
 import { itemCardHref } from "../lib/seasons"
-import type { Chapter, Item, MediaSegment, SegmentType, TrickplayInfo } from "../lib/types"
+import type { AspectMode, Chapter, Item, MediaSegment, RepeatMode, SegmentType, TrickplayInfo } from "../lib/types"
 import { usePrefs, useSession } from "../session"
 
 function ignoreNativeFailure(promise: Promise<unknown>) {
   void promise.catch(() => undefined)
+}
+
+/** A codec tag from an HLS master playlist, named the way a viewer reads it. */
+function codecLabel(codec?: string): string {
+  if (!codec) return ""
+  const value = codec.toLowerCase()
+  if (value.startsWith("avc1") || value === "h264") return "H.264"
+  if (value.startsWith("hvc1") || value.startsWith("hev1") || value === "hevc") return "HEVC"
+  if (value.startsWith("av01") || value === "av1") return "AV1"
+  if (value === "aac" || value.startsWith("mp4a")) return "AAC"
+  if (value.startsWith("ac-3")) return "AC-3"
+  if (value.startsWith("ec-3")) return "E-AC-3"
+  if (value.startsWith("opus")) return "Opus"
+  if (value.startsWith("flac")) return "FLAC"
+  return codec.toUpperCase()
 }
 
 /**
@@ -33,6 +50,22 @@ function ignoreNativeFailure(promise: Promise<unknown>) {
  */
 let nativeSessions = 0
 
+type MenuName = "audio" | "subs" | "chapters" | "playback" | "aspect" | "speed" | "quality" | "repeat" | "info"
+const SUBMENUS = new Set<MenuName>(["aspect", "speed", "quality", "repeat", "info"])
+const NEXT_SECONDS = 10
+const REPEAT_CHOICES: { value: RepeatMode; label: string }[] = [
+  { value: "none", label: "None" },
+  { value: "one", label: "Repeat one" },
+  { value: "all", label: "Repeat all" },
+]
+const ASPECT_CHOICES: { value: AspectMode; label: string }[] = [
+  { value: "auto", label: "Auto" },
+  { value: "fit", label: "Fit" },
+  { value: "fill", label: "Fill" },
+  { value: "original", label: "Original" },
+  { value: "16:9", label: "16:9" },
+]
+
 interface PlayRequest {
   startTicks: number
   audioStreamIndex?: number
@@ -40,7 +73,16 @@ interface PlayRequest {
   burnSubtitle: boolean
   forceTranscode: boolean
   liveAltStream?: boolean
+  maxBitrate?: number
   nonce: number
+}
+
+interface StreamInfo {
+  width?: number
+  height?: number
+  videoCodec?: string
+  audioCodec?: string
+  bitrate?: number
 }
 
 export function PlayerPage() {
@@ -72,8 +114,13 @@ export function PlayerPage() {
   const [muted, setMuted] = useState(false)
   const [chrome, setChrome] = useState(true)
   const [pointer, setPointer] = useState(0)
-  const [menu, setMenu] = useState<"audio" | "subs" | "chapters" | "speed" | null>(null)
+  const [menuStack, setMenuStack] = useState<MenuName[]>([])
+  const menu = menuStack.length ? menuStack[menuStack.length - 1] : null
   const [ended, setEnded] = useState(false)
+  const [run, setRun] = useState<Item[]>([])
+  const [countdown, setCountdown] = useState<number | null>(null)
+  const [nextCancelled, setNextCancelled] = useState(false)
+  const [fullscreen, setFullscreen] = useState(false)
   const [scrub, setScrub] = useState<number | null>(null)
   const [seekPreview, setSeekPreview] = useState<{ seconds: number; ratio: number; remote: boolean } | null>(null)
   const previewTimer = useRef(0)
@@ -81,7 +128,13 @@ export function PlayerPage() {
   const [segments, setSegments] = useState<MediaSegment[]>([])
   const [promptId, setPromptId] = useState<string | null>(null)
   const [rate, setRate] = useState(1)
+  // The audio track the viewer chose in this playback. The server's default is the fallback, so
+  // the menu names the track actually playing even on the native path, where a switch does not
+  // build a new stream. A new title clears it with the rest of the playback state.
+  const [selectedAudio, setSelectedAudio] = useState<number | null>(null)
   const [subtitleIndex, setSubtitleIndex] = useState<number | null>(null)
+  const [streamInfo, setStreamInfo] = useState<StreamInfo | null>(null)
+  const [playerNotice, setPlayerNotice] = useState("")
   const [seekFocused, setSeekFocused] = useState(false)
   const [volumeOpen, setVolumeOpen] = useState(false)
   const [seekFlash, setSeekFlash] = useState<{ direction: "back" | "forward"; seconds: number } | null>(null)
@@ -101,14 +154,22 @@ export function PlayerPage() {
      `<video>` takes a seek before its source loads and remembers it as where to start. So this is
      what tells an automatic skip whether it is talking to something. */
   const [playerLive, setPlayerLive] = useState(false)
+  // A native STATE_ENDED report can be published more than once for the same player. Keep one
+  // completion/handoff per title route so a late report cannot start another episode after the
+  // viewer has already left or advanced.
+  const handoffStarted = useRef(false)
 
   useEffect(() => {
     let cancel = false
+    handoffStarted.current = false
     setItem(null)
     setRequest(null)
     setPlan(null)
     setError("")
     setEnded(false)
+    setCountdown(null)
+    setNextCancelled(false)
+    setSelectedAudio(null)
     setSubtitleIndex(null)
     setPrelude(null)
     setSegments([])
@@ -136,7 +197,7 @@ export function PlayerPage() {
         setRequest({
           startTicks: ticks,
           burnSubtitle: false,
-          forceTranscode: false,
+          forceTranscode: prefsRef.current.maxBitrate !== AUTO_BITRATE,
           nonce: 0,
         })
       })
@@ -150,6 +211,30 @@ export function PlayerPage() {
       cancel = true
     }
   }, [id, resume, userId])
+
+  /*
+   * The run this episode belongs to, read while the title opens. Autoplay needs the following
+   * episode, the previous and next buttons need their neighbours, and Repeat All needs the first
+   * episode, so the run is read whenever an episode opens rather than only while autoplay is on.
+   * A series that cannot answer leaves the player working with those controls disabled rather than
+   * failing a picture that is already playing.
+   */
+  useEffect(() => {
+    setRun([])
+    if (!item || item.Type !== "Episode" || !item.SeriesId) return
+    let cancel = false
+    void api
+      .seriesRun(userId, item.SeriesId)
+      .then((list) => {
+        if (!cancel) setRun(list.Items || [])
+      })
+      .catch(() => {
+        if (!cancel) setRun([])
+      })
+    return () => {
+      cancel = true
+    }
+  }, [item, userId])
 
   useEffect(() => {
     const video = videoRef.current
@@ -198,6 +283,9 @@ export function PlayerPage() {
 
   useEffect(() => {
     if (!source || !request) return
+    // A new request builds a new native player below. Until it reports, a seek or a track switch
+    // belongs to the player being replaced, so the player is not treated as live yet.
+    setPlayerLive(false)
     const video = videoRef.current
     if (!video) return
     let cancel = false
@@ -221,12 +309,16 @@ export function PlayerPage() {
     // An hls.js instance that gave up on the stream. Buffered frames playing out is not the stream
     // coming back, so its clock alone does not clear the failure.
     let hlsFailed = false
+    let receivedPicture = false
+    let planApplied = false
+    let endedHandled = false
 
     setLoading(true)
     setBuffering(true)
     setReady(false)
     setError("")
     setEnded(false)
+    setStreamInfo(null)
 
     const currentSeconds = () => {
       if (nativeEngine()) return positionRef.current
@@ -285,12 +377,34 @@ export function PlayerPage() {
       if (playback.started) report("progress", true)
     }
     const onWaiting = () => setBuffering(true)
-    const onPlaying = () => setBuffering(false)
+    const onPlaying = () => {
+      // A direct file's playing event is the picture. An HLS stream waits for a buffered
+      // fragment below: the old stream can still emit a playing event while the new playlist
+      // has no data, and that must not clear the start watchdog.
+      if (planApplied && playback.mode !== "hls") receivedPicture = true
+      setBuffering(false)
+    }
     const onEnded = () => {
+      // ExoPlayer reports STATE_ENDED on its state listener and on the regular state tick. Treat
+      // natural completion as one event, and ignore anything queued after this attempt is cleaned
+      // up (including a completion arriving while Back is leaving the player).
+      if (cancel || endedHandled) return
+      endedHandled = true
       if (prelude) {
         setPrelude(null)
         return
       }
+      // The stream is over. Tell the server once, at the final position, and stop the progress
+      // reports: a stream that has run out must not keep announcing itself as playing. A later
+      // start - the viewer pressing Play on the finished title - is a new start report.
+      if (playback.started) {
+        report("stop", true)
+        playback.started = false
+      }
+      mark = { started: false, paused: true }
+      setPaused(true)
+      setBuffering(false)
+      setLoading(false)
       setEnded(true)
     }
     const onError = (detail?: string | Event) => {
@@ -370,6 +484,7 @@ export function PlayerPage() {
         forceTranscode: request.forceTranscode,
         native: nativeEngine(),
         itemType: source.Type,
+        maxBitrate: request.maxBitrate,
         alternateLiveStream: request.liveAltStream,
         forceLive: liveRoute || isLiveTvChannel(source),
       })
@@ -381,6 +496,7 @@ export function PlayerPage() {
       playback.mediaSourceId = nextPlan.mediaSourceId
       playback.liveStreamId = nextPlan.liveStreamId
       playback.mode = nextPlan.mode
+      planApplied = true
       playback.liveStream = nextPlan.liveStream
       playback.offsetTicks = nextPlan.offsetTicks
       setPlan(nextPlan)
@@ -420,6 +536,7 @@ export function PlayerPage() {
           const base = playback.mode === "hls" ? ticksToSeconds(playback.offsetTicks) : 0
           const seconds = base + event.seconds
           setPlayerLive(true)
+          if (planApplied && (event.rendered || !event.buffering)) receivedPicture = true
           positionRef.current = seconds
           setPosition(seconds)
           clearWhenRolling(seconds)
@@ -498,9 +615,22 @@ export function PlayerPage() {
         })
         hls.on(Hls.Events.FRAG_BUFFERED, () => {
           if (cancel) return
+          if (planApplied) receivedPicture = true
           setLoading(false)
           setBuffering(false)
           setReady(true)
+        })
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          if (cancel) return
+          const level = hls?.levels?.[0]
+          if (!level) return
+          setStreamInfo({
+            width: level.width || undefined,
+            height: level.height || undefined,
+            videoCodec: level.videoCodec || undefined,
+            audioCodec: level.audioCodec || undefined,
+            bitrate: level.bitrate || undefined,
+          })
         })
         hls.loadSource(nextPlan.url)
         hls.attachMedia(video)
@@ -557,10 +687,26 @@ export function PlayerPage() {
           }, 12000)
         : undefined
 
+    // A VOD transcode at a far seek is a fresh server encode. It can be slow, but a spinner that
+    // never ends gives the viewer no way out. This bound turns a stream that never starts into the
+    // ordinary failure panel, whose Try again opens the same title at the interrupted point.
+    const startStall =
+      !liveChannel
+        ? window.setTimeout(() => {
+            if (cancel || receivedPicture) return
+            if (!nativeEngine() && video.readyState >= 2) return
+            failedAt = positionRef.current
+            setBuffering(false)
+            setError("The server did not start this stream in time. Try again.")
+            setLoading(false)
+          }, 30000)
+        : undefined
+
     return () => {
       cancel = true
       window.clearInterval(progressTimer)
       if (liveStall != null) window.clearTimeout(liveStall)
+      if (startStall != null) window.clearTimeout(startStall)
       document.documentElement.classList.remove("native-playing")
       if (nativeListening) ignoreNativeFailure(nativeListening.remove())
       if (nativeEngine()) ignoreNativeFailure(nativePlayer.stop())
@@ -607,6 +753,13 @@ export function PlayerPage() {
       noteBackKeydown()
       if (menuOpen.current) {
         closeMenu()
+        return
+      }
+      // Fullscreen is a layer of its own: Back leaves it before it leaves the title. The browser's
+      // own Escape would otherwise fight the app for the press, and a viewer in fullscreen would
+      // be thrown back to the page behind the player.
+      if (document.fullscreenElement) {
+        void document.exitFullscreen().catch(() => undefined)
         return
       }
       leave()
@@ -697,6 +850,48 @@ export function PlayerPage() {
     if (video) video.playbackRate = rate
   }, [plan, rate])
 
+  useEffect(() => {
+    if (!nativeEngine()) return
+    ignoreNativeFailure(
+      nativePlayer.aspectRatio({ mode: prefs.aspect === "original" ? "auto" : prefs.aspect }),
+    )
+  }, [plan, prefs.aspect])
+
+  /*
+   * On the native player the audio menu has no new stream to build: the track is selected in the
+   * player that is already open. The effect waits for the player's first report, so a choice made
+   * while a replacement stream is still starting is applied to that stream and not dropped by the
+   * player that the request has just replaced.
+   */
+  useEffect(() => {
+    if (!nativeEngine() || !playerLive || !plan) return
+    const index = selectedAudio ?? plan.defaultAudioIndex ?? plan.audio[0]?.index
+    if (index == null) return
+    const ordinal = plan.audio.findIndex((track) => track.index === index)
+    if (ordinal < 0) return
+    void nativePlayer
+      .selectAudio({ ordinal })
+      .then((result) => {
+        // A refused choice leaves the menu on the server's default rather than naming a track the
+        // picture is not playing. The default is tried once; a failure there just stays unnamed.
+        if (!result.selected && selectedAudio != null) setSelectedAudio(null)
+      })
+      .catch(() => undefined)
+  }, [plan, playerLive, selectedAudio])
+
+  useEffect(() => {
+    const update = () => setFullscreen(Boolean(document.fullscreenElement))
+    document.addEventListener("fullscreenchange", update)
+    update()
+    return () => document.removeEventListener("fullscreenchange", update)
+  }, [])
+
+  useEffect(() => {
+    if (!playerNotice) return
+    const timer = window.setTimeout(() => setPlayerNotice(""), 4000)
+    return () => window.clearTimeout(timer)
+  }, [playerNotice])
+
   const activeSegment = prelude ? null : segmentAt(segments, position)
   const activeMode = activeSegment?.Type ? skipMode(prefs.skip, activeSegment.Type as SegmentType) : "off"
 
@@ -738,6 +933,66 @@ export function PlayerPage() {
     return () => window.clearTimeout(timer)
   }, [promptId])
 
+  /*
+   * What the end of this title asks for, with autoplay and repeat read together.
+   *
+   * Repeat One repeats the title. Repeat All carries on through the run and loops to its first
+   * episode after the last one; a film repeats itself. Repeat None uses the viewer's Auto play
+   * switch. A next episode gets a countdown so the viewer can cancel it or start it at once; an
+   * open popup owns the remote, so the move waits until the popup closes. The new address replaces
+   * this one rather than stacking it, so a binge does not leave one history entry per episode and
+   * Back returns to the title the viewer started from.
+   */
+  const previous = previousEpisode(run, item)
+  const following = nextEpisode(run, item)
+  const choice = endChoice(run, item, ended && !prelude, prefs.autoplayNext, prefs.repeat)
+  const nextTarget = choice.kind === "next" ? choice.episode : null
+  const nextTargetId = nextTarget?.Id
+  const repeating = choice.kind === "repeat"
+
+  useEffect(() => {
+    if (!ended || !nextTargetId || nextCancelled) {
+      setCountdown(null)
+      return
+    }
+    setCountdown(NEXT_SECONDS)
+    const timer = window.setInterval(() => {
+      setCountdown((value) => (value == null ? null : Math.max(0, value - 1)))
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [ended, nextCancelled, nextTargetId])
+
+  useEffect(() => {
+    if (!nextTargetId || !ended || nextCancelled || menu) return
+    if (handoffStarted.current) return
+    if (countdown == null || countdown > 0) return
+    handoffStarted.current = true
+    navigate(`/play/${nextTargetId}`, { replace: true })
+  }, [countdown, ended, menu, navigate, nextCancelled, nextTargetId])
+
+  useEffect(() => {
+    if (!repeating || !ended || menu) return
+    const timer = window.setTimeout(() => restart(), 600)
+    return () => window.clearTimeout(timer)
+    // restart is this render's declaration; the ended state and the open menu change the answer.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ended, menu, repeating])
+
+  /*
+   * The countdown owns the remote while it is up: the first press should start the next episode,
+   * not land on a control behind the card. A menu that is already open keeps the remote; when it
+   * closes, the card takes it back.
+   */
+  useEffect(() => {
+    if (!ended || !nextTargetId || nextCancelled || menu) return
+    const frame = window.requestAnimationFrame(() => {
+      focusControl(rootRef.current?.querySelector<HTMLElement>(".next-up button") || null)
+    })
+    return () => cancelAnimationFrame(frame)
+    // focusControl is this render's declaration; the card's first appearance asks for the remote.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ended, menu, nextCancelled, nextTargetId])
+
   function wake() {
     setPointer((value) => value + 1)
     setChrome(true)
@@ -750,7 +1005,92 @@ export function PlayerPage() {
     previewTimer.current = window.setTimeout(() => setSeekPreview(null), 1400)
   }
 
+  /**
+   * Start the current title again from its head.
+   *
+   * A new request is the reliable way to do it: a transcode has its own timeline, so seeking the
+   * loaded stream to zero would begin at the point the transcode started, not at the title's
+   * beginning. The same engine and the same choices are kept; only the start position is reset.
+   */
+  function restart() {
+    if (!request) return
+    closeMenus()
+    setError("")
+    setEnded(false)
+    setNextCancelled(false)
+    setCountdown(null)
+    setLoading(true)
+    setBuffering(true)
+    setPosition(0)
+    positionRef.current = 0
+    setRequest({ ...request, startTicks: 0, nonce: request.nonce + 1 })
+  }
+
+  /** Ask for the same title again from where it stopped, after a failure. */
+  function retryPlayback() {
+    if (!request) return
+    setError("")
+    setLoading(true)
+    setRequest({
+      ...request,
+      startTicks: secondsToTicks(positionRef.current),
+      nonce: request.nonce + 1,
+    })
+  }
+
+  /** Move to an episode the run lists, with the title's own resume point. */
+  function goToEpisode(episode: Item | null) {
+    if (!episode || handoffStarted.current) return
+    handoffStarted.current = true
+    closeMenus()
+    setNextCancelled(false)
+    setCountdown(null)
+    navigate(`/play/${episode.Id}`, { replace: true })
+  }
+
+  /** Stay on the finished episode; the viewer can still press Play to start it again. */
+  function cancelNext() {
+    setNextCancelled(true)
+    setCountdown(null)
+    focusControl(rootRef.current?.querySelector<HTMLElement>(".transport-play") || null)
+  }
+
+  /**
+   * Change the quality ceiling and open the same title again at the current position.
+   *
+   * The server reads this value for the transcode it builds. Selecting the value already in force
+   * only closes the menu: a new request would stop a picture that is already at that quality.
+   */
+  function chooseQuality(bits: number) {
+    if (!request) return
+    const current = request.maxBitrate ?? prefs.maxBitrate
+    closeMenus()
+    setPrefs({ maxBitrate: bits })
+    if (bits === current) return
+    setRequest({
+      ...request,
+      maxBitrate: bits,
+      forceTranscode: bits !== AUTO_BITRATE,
+      startTicks: secondsToTicks(positionRef.current),
+      nonce: request.nonce + 1,
+    })
+  }
+
+  function chooseAspect(mode: AspectMode) {
+    setPrefs({ aspect: mode })
+    closeMenus()
+  }
+
+  function chooseRepeat(mode: RepeatMode) {
+    setPrefs({ repeat: mode })
+    closeMenus()
+  }
+
   function toggle() {
+    if (ended) {
+      restart()
+      return
+    }
     if (nativeEngine()) {
       if (paused) ignoreNativeFailure(nativePlayer.resume())
       else ignoreNativeFailure(nativePlayer.pause())
@@ -763,6 +1103,8 @@ export function PlayerPage() {
   }
 
   function leave() {
+    // A queued native completion must not turn a manual exit into an automatic episode change.
+    handoffStarted.current = true
     // Pop back to the page the user came from so returning cannot re-enter
     // playback. When the player was deep-linked (no in-app history), swap it
     // for the details page instead of stacking another entry.
@@ -817,6 +1159,25 @@ export function PlayerPage() {
       return true
     }
     if (!video) return false
+    // A transcode is encoded forward from the point it was opened. Its growing playlist can be
+    // played and sought inside, but a target before that point or past what the server has
+    // encoded yet is not on the element's timeline at all: the element would clamp the seek to its
+    // current end and the picture would sit there. Asking the server for the title from the target
+    // is the reliable answer, and it is the same request the restart uses. It costs a short
+    // re-buffer; the alternative is a seek that silently lands somewhere else.
+    if (plan?.mode === "hls" && !liveTv) {
+      const reachable = Number.isFinite(video.duration) && video.duration > 0 ? base + video.duration : Number.POSITIVE_INFINITY
+      const beforeStart = next < base - 2
+      const pastEncoded = next > reachable - 2
+      if (beforeStart || pastEncoded) {
+        setLoading(true)
+        setBuffering(true)
+        positionRef.current = next
+        setPosition(next)
+        setRequest({ ...request, startTicks: secondsToTicks(next), forceTranscode: true, nonce: request.nonce + 1 })
+        return true
+      }
+    }
     if (Number.isFinite(video.duration) && video.duration > 0) {
       const local = Math.max(0, Math.min(next - base, video.duration))
       video.currentTime = local
@@ -836,7 +1197,7 @@ export function PlayerPage() {
   function chooseSubtitle(index: number | null, burn: boolean) {
     const video = videoRef.current
     setSubtitleIndex(index)
-    closeMenu()
+    closeMenus()
     if (nativeEngine()) {
       if (index == null) {
         // Nothing on the picture is a track to switch off. A subtitle burned into the stream has
@@ -904,12 +1265,9 @@ export function PlayerPage() {
 
   function chooseAudio(index: number) {
     if (!request) return
-    closeMenu()
-    if (nativeEngine()) {
-      const ordinal = plan?.audio.findIndex((track) => track.index === index) ?? 0
-      ignoreNativeFailure(nativePlayer.selectAudio({ ordinal }))
-      return
-    }
+    setSelectedAudio(index)
+    closeMenus()
+    if (nativeEngine()) return
     setRequest({
       ...request,
       audioStreamIndex: index,
@@ -943,16 +1301,21 @@ export function PlayerPage() {
 
   function controlRows() {
     const pick = (selector: string) =>
-      [...(rootRef.current?.querySelectorAll<HTMLElement>(selector) || [])].filter((el) => el.getClientRects().length > 0)
-    // The bottom bar is one line, but it is walked as two rows: the transport buttons, and
-    // the subtitle, audio, speed, chapter and fullscreen chips at the lower right. Down
-    // reaches the chips from any transport button, and moveAcross carries on from the end of
-    // one row into the next, so the whole bar is one walk whichever way the viewer goes.
+      [...(rootRef.current?.querySelectorAll<HTMLElement>(selector) || [])].filter(
+        (el) => el.getClientRects().length > 0 && !(el instanceof HTMLButtonElement && el.disabled),
+      )
+    // The bottom bar is one line, but it is walked as rows: the error retry, the timeline, the
+    // transport buttons, the audio/subtitle/auto play/chapter/playback chips, the skip offer and
+    // the next-episode card. Down reaches the chips from any transport button, and moveAcross
+    // carries on from the end of one row into the next, so the whole bar is one walk whichever
+    // way the viewer goes.
     return [
+      pick(".error-panel button"),
       pick(".seek-row input"),
       pick(".transport-primary button"),
       pick(".transport-secondary button"),
       pick(".skip-prompt"),
+      pick(".next-up button"),
     ].filter((row) => row.length > 0)
   }
 
@@ -1003,7 +1366,17 @@ export function PlayerPage() {
     seekTo(next)
   }
 
-  function openMenu(name: "audio" | "subs" | "chapters" | "speed", opener?: HTMLElement | null) {
+  function openMenu(name: MenuName, opener?: HTMLElement | null) {
+    // A submenu belongs to the Playback menu. Back returns to that menu before it closes the
+    // whole popup, so a viewer who opened Quality is not dropped behind the player by one press.
+    if (SUBMENUS.has(name)) {
+      setMenuStack((stack) => {
+        const base = stack[stack.length - 1] === "playback" ? stack : ["playback" as MenuName]
+        return base.includes(name) ? base : [...base, name]
+      })
+      wake()
+      return
+    }
     // The control that opened the popup is the one Back and selection return to. The caller
     // passes its own button, which is the chip even when a pointer click did not focus it.
     const node = opener || (document.activeElement instanceof HTMLElement ? document.activeElement : null)
@@ -1013,20 +1386,31 @@ export function PlayerPage() {
       wake()
       return
     }
-    setMenu(name)
+    setMenuStack([name])
     wake()
   }
 
   /**
-   * Close the popup and ask the effect above to put the remote back on the chip that opened it.
+   * Close the current popup: a submenu goes back to Playback, and the last one closes the popup.
    *
    * The focus move waits for the menu to leave the tree: moving it here would land on a control
    * the popup is still covering, and a selection that changes the playback plan can unmount the
    * chip itself, in which case the transport is the safer place to leave the remote.
    */
   function closeMenu() {
+    if (menuStack.length > 1) {
+      restoreMenu.current = false
+      setMenuStack((stack) => stack.slice(0, -1))
+      return
+    }
     restoreMenu.current = true
-    setMenu(null)
+    setMenuStack([])
+  }
+
+  /** Close every popup, as a selection or an action that changes the picture does. */
+  function closeMenus() {
+    restoreMenu.current = true
+    setMenuStack([])
   }
 
   function onKey(event: ReactKeyboardEvent) {
@@ -1052,11 +1436,14 @@ export function PlayerPage() {
         return
       }
       if (key === "Enter") {
-        // If the focus was lost, the first press puts it back on the current row instead of
-        // activating whatever happens to be focused behind the menu.
-        if (!focusedMenuOption(options)) {
-          event.preventDefault()
-          event.stopPropagation()
+        // OK activates the row itself. The browser usually turns Enter into a click on a focused
+        // button, but some television WebViews deliver the remote's OK only as a key: clicking the
+        // row here makes the press work on both, and preventDefault keeps it from firing twice.
+        event.preventDefault()
+        event.stopPropagation()
+        const current = focusedMenuOption(options)
+        if (current) current.click()
+        else {
           const start = menuStart(options)
           if (start) focusControl(start)
         }
@@ -1066,7 +1453,7 @@ export function PlayerPage() {
       wake()
       return
     }
-    const overlay = target.closest(".skip-prompt")
+    const overlay = target.closest(".skip-prompt, .next-up, .error-panel")
     if ((key === "ArrowLeft" || key === "ArrowRight") && overlay) {
       event.preventDefault()
       const current = target.closest("button")
@@ -1087,7 +1474,7 @@ export function PlayerPage() {
         // its controls, and the play button takes focus so the next press starts again.
         if (prefs.pauseWithOneClick) toggle()
         else wake()
-        focusControl(rootRef.current?.querySelector<HTMLElement>(".transport-primary .transport-btn") || null)
+        focusControl(rootRef.current?.querySelector<HTMLElement>(".transport-primary .transport-play") || null)
         return
       }
       if (key === "ArrowLeft" || key === "ArrowRight") {
@@ -1098,6 +1485,17 @@ export function PlayerPage() {
       if (key === " " || key === "k") {
         event.preventDefault()
         toggle()
+        return
+      }
+    }
+    // The same fallback for every control outside a menu: a remote's OK is a press on the focused
+    // button. Inputs keep their own Enter (the timeline toggles playback below).
+    if (key === "Enter" && !target.closest("input, textarea, select")) {
+      const button = target.closest("button")
+      if (button instanceof HTMLElement) {
+        event.preventDefault()
+        button.click()
+        wake()
         return
       }
     }
@@ -1145,7 +1543,7 @@ export function PlayerPage() {
       const current = target.closest(".volume-pop")?.querySelector("button") || target.closest("button, input")
       if (current instanceof HTMLElement && (onTransport || overlay)) moveRow(current, key === "ArrowDown" ? 1 : -1)
       else if (key === "ArrowUp") focusControl(rootRef.current?.querySelector<HTMLElement>(".seek-row input") || null)
-      else focusControl(rootRef.current?.querySelector<HTMLElement>(".transport-primary .transport-btn") || null)
+      else focusControl(rootRef.current?.querySelector<HTMLElement>(".transport-primary .transport-play") || null)
       return
     }
     if ((key === " " || key === "k") && !target.closest("button")) {
@@ -1169,8 +1567,15 @@ export function PlayerPage() {
   function toggleFullscreen() {
     const node = rootRef.current
     if (!node) return
-    if (document.fullscreenElement) void document.exitFullscreen()
-    else void node.requestFullscreen()
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => setPlayerNotice("Fullscreen could not be closed."))
+      return
+    }
+    if (!node.requestFullscreen) {
+      setPlayerNotice("This browser does not support fullscreen.")
+      return
+    }
+    void node.requestFullscreen().catch(() => setPlayerNotice("Fullscreen is not available in this browser."))
   }
 
   function skipSegment(segment: MediaSegment) {
@@ -1189,10 +1594,13 @@ export function PlayerPage() {
   const trick = item ? pickTrickplay(item, plan?.mediaSourceId) : null
   const showChrome = chrome || paused || ended || Boolean(error)
   const artwork = item ? backdropSrc(item) || primarySrc(item, 1200) : null
+  // An episode's own still, not the series backdrop, so the chrome's picture changes with the
+  // episode. It is offered only when the chrome is up; the picture itself remains on the video.
+  const chromeArt = item?.Type === "Episode" ? primarySrc(item, 480) || backdropSrc(item) : null
   const audioOnly = item?.Type === "Audio"
   const modeLabel = plan?.mode === "hls" ? "Transcoding" : plan?.mode === "remux" ? "Direct stream" : plan ? "Direct play" : ""
-  const showFullscreen = !Capacitor.isNativePlatform()
-  const audioIndex = request?.audioStreamIndex ?? plan?.audio[0]?.index
+  const showFullscreen = !Capacitor.isNativePlatform() && document.fullscreenEnabled
+  const audioIndex = selectedAudio ?? request?.audioStreamIndex ?? plan?.defaultAudioIndex ?? plan?.audio[0]?.index
   const liveTv = liveRoute || isLiveTvChannel(item)
   const showBufferSpinner = loading || (!liveTv && buffering && !paused && !error)
   const volumeLevel = muted ? 0 : volume
@@ -1222,11 +1630,54 @@ export function PlayerPage() {
         : [item.ProductionYear ? String(item.ProductionYear) : "", item.OfficialRating || ""]
             .filter(Boolean)
             .join("  ·  ")
+  const quality = request?.maxBitrate ?? prefs.maxBitrate
+  const qualityLabel = plan?.supportsTranscoding === false ? "Source" : qualityName(quality)
+  const qualityAvailable = !liveTv && plan?.supportsTranscoding !== false
+  const qualityChoices =
+    plan?.supportsTranscoding === false ? QUALITY_CHOICES.filter((choice) => choice.value === AUTO_BITRATE) : QUALITY_CHOICES
+  const repeatLabel = REPEAT_CHOICES.find((choice) => choice.value === prefs.repeat)?.label || "None"
+  // Original pixels are a browser picture: the native surface has no intrinsic pixel size to sit
+  // at. A television that somehow saved that choice falls back to Auto rather than lying in its menu.
+  const aspect = nativeEngine() && prefs.aspect === "original" ? "auto" : prefs.aspect
+  const aspectLabel = ASPECT_CHOICES.find((choice) => choice.value === aspect)?.label || "Auto"
+  const aspectClass = aspect === "16:9" ? "aspect-wide" : `aspect-${aspect}`
+  const aspectChoices = nativeEngine() ? ASPECT_CHOICES.filter((choice) => choice.value !== "original") : ASPECT_CHOICES
+  const nextArt = nextTarget ? primarySrc(nextTarget, 480) || backdropSrc(nextTarget) : null
+  const sourceInfo = plan?.media
+  const sourceResolution = sourceInfo?.width && sourceInfo.height ? `${sourceInfo.width} × ${sourceInfo.height}` : "Unknown"
+  const sourceVideoCodec = sourceInfo?.videoCodec
+    ? [sourceInfo.videoCodec.toUpperCase(), sourceInfo.videoRange].filter(Boolean).join("  ·  ")
+    : "Unknown"
+  const sourceAudioCodec = sourceInfo?.audioCodec
+    ? [sourceInfo.audioCodec.toUpperCase(), sourceInfo.audioChannels ? `${sourceInfo.audioChannels} channels` : "", sourceInfo.audioLanguage]
+        .filter(Boolean)
+        .join("  ·  ")
+    : "Unknown"
+  const sourceBitrate = formatBitrate(sourceInfo?.bitrate)
+  // The server's master playlist is a growing media playlist, so it carries no variant tags. Its
+  // request names the output codecs, however, and that is what the server is actually sending.
+  // An HLS master that does carry variants (streamInfo) is more precise still.
+  const transcodeParams = plan?.mode === "hls" ? new URL(plan.url, window.location.href).searchParams : null
+  const transcodeVideo = transcodeParams?.get("VideoCodec") || (plan?.mode === "hls" ? "h264" : "")
+  const transcodeAudio = transcodeParams?.get("AudioCodec") || (plan?.mode === "hls" ? "aac" : "")
+  const maxWidth = Number(transcodeParams?.get("MaxWidth") || 0)
+  const maxHeight = Number(transcodeParams?.get("MaxHeight") || 0)
+  const transcodeResolution =
+    maxWidth && maxHeight && sourceInfo?.width && sourceInfo.height && (sourceInfo.width > maxWidth || sourceInfo.height > maxHeight)
+      ? `${maxWidth} × ${maxHeight}`
+      : sourceResolution
+  const streamResolution = streamInfo?.width && streamInfo.height ? `${streamInfo.width} × ${streamInfo.height}` : transcodeResolution
+  const streamVideoCodec = streamInfo?.videoCodec ? codecLabel(streamInfo.videoCodec) : transcodeVideo ? codecLabel(transcodeVideo) : sourceVideoCodec
+  const streamAudioCodec = streamInfo?.audioCodec ? codecLabel(streamInfo.audioCodec) : transcodeAudio ? codecLabel(transcodeAudio) : sourceAudioCodec
+  const streamBitrate = formatBitrate(
+    streamInfo?.bitrate || (plan?.mode === "hls" ? undefined : sourceInfo?.bitrate),
+  )
+  const bufferState = loading ? "Starting" : buffering ? "Filling the buffer" : ready ? "Ready" : "Waiting"
   return (
     <div
       // `idle` is the picture with nothing over it: the pointer goes with the controls, so a
       // television with a mouse attached does not keep an arrow parked in the corner of a film.
-      className={`player cue-${prefs.subtitleSize}${showChrome ? "" : " idle"}`}
+      className={`player cue-${prefs.subtitleSize} ${aspectClass}${showChrome ? "" : " idle"}`}
       ref={rootRef}
       tabIndex={0}
       onKeyDownCapture={onKey}
@@ -1254,9 +1705,17 @@ export function PlayerPage() {
           <PlayIcon size={28} />
         </button>
       )}
+      {playerNotice && (
+        <p className="player-notice" role="status">{playerNotice}</p>
+      )}
       {error && (
-        <div className="player-center panel narrow">
-          <p>{error}</p>
+        <div className="player-center">
+          <div className="panel narrow error-panel">
+            <p>{error}</p>
+            <button className="btn btn-primary" type="button" onClick={retryPlayback}>
+              Try again
+            </button>
+          </div>
         </div>
       )}
       {prelude && (
@@ -1264,7 +1723,7 @@ export function PlayerPage() {
           Skip trailer
         </button>
       )}
-      {prompt && !prelude && (
+      {prompt && !prelude && !ended && (
         <button className="btn btn-primary skip-prompt" type="button" onClick={() => skipSegment(prompt)}>
           {segmentLabel(prompt.Type)}
         </button>
@@ -1295,6 +1754,7 @@ export function PlayerPage() {
           >
             <ChevronIcon size={22} direction="left" />
           </button>
+          {chromeArt && <img className="chrome-art" src={chromeArt} alt="" />}
           <div className="chrome-title">
             <p className="player-eyebrow">{kindLabel}</p>
             <h1>{heading}</h1>
@@ -1319,6 +1779,7 @@ export function PlayerPage() {
                 step={1}
                 value={Math.min(shown, duration || 0)}
                 aria-label="Seek"
+                aria-valuetext={duration ? `${formatClock(shown)} of ${formatClock(duration)}` : undefined}
                 disabled={!duration}
                 style={{
                   background: `linear-gradient(to right, var(--accent) 0%, var(--accent) ${pct}%, rgba(246,242,233,0.22) ${pct}%)`,
@@ -1349,21 +1810,33 @@ export function PlayerPage() {
                 }}
               />
             </div>
-            <span className="seek-time end">{duration ? formatClock(duration) : "--:--"}</span>
+            <span className="seek-time end" title={duration ? `Total ${formatClock(duration)}` : undefined}>
+              {liveTv ? "Live" : duration ? `-${formatClock(Math.max(0, duration - shown))}` : "--:--"}
+            </span>
           </div>
           <div className="transport">
             <div className="transport-primary">
-              <button className="transport-btn transport-play" type="button" onClick={toggle} aria-label={paused ? "Play" : "Pause"} onFocus={(event) => event.currentTarget.classList.add("dpad-focus")} onBlur={(event) => event.currentTarget.classList.remove("dpad-focus")}>
-                {paused ? <PlayIcon size={30} /> : <PauseIcon size={30} />}
-              </button>
+              {item?.Type === "Episode" && (
+                <button className="transport-btn" type="button" disabled={!previous} onClick={() => goToEpisode(previous)} aria-label="Previous episode" onFocus={(event) => event.currentTarget.classList.add("dpad-focus")} onBlur={(event) => event.currentTarget.classList.remove("dpad-focus")}>
+                  <PreviousEpisodeIcon />
+                </button>
+              )}
               <button className="transport-btn" type="button" onClick={() => nudge("back")} aria-label={`Rewind ${prefs.skipBack} seconds`} onFocus={(event) => event.currentTarget.classList.add("dpad-focus")} onBlur={(event) => event.currentTarget.classList.remove("dpad-focus")}>
                 <RewindIcon />
                 <span className="transport-step">{prefs.skipBack}</span>
+              </button>
+              <button className="transport-btn transport-play" type="button" onClick={toggle} aria-label={paused ? "Play" : "Pause"} onFocus={(event) => event.currentTarget.classList.add("dpad-focus")} onBlur={(event) => event.currentTarget.classList.remove("dpad-focus")}>
+                {paused ? <PlayIcon size={30} /> : <PauseIcon size={30} />}
               </button>
               <button className="transport-btn" type="button" onClick={() => nudge("forward")} aria-label={`Forward ${prefs.skipForward} seconds`} onFocus={(event) => event.currentTarget.classList.add("dpad-focus")} onBlur={(event) => event.currentTarget.classList.remove("dpad-focus")}>
                 <ForwardIcon />
                 <span className="transport-step">{prefs.skipForward}</span>
               </button>
+              {item?.Type === "Episode" && (
+                <button className="transport-btn" type="button" disabled={!following} onClick={() => goToEpisode(following)} aria-label="Next episode" onFocus={(event) => event.currentTarget.classList.add("dpad-focus")} onBlur={(event) => event.currentTarget.classList.remove("dpad-focus")}>
+                  <NextEpisodeIcon />
+                </button>
+              )}
               <div className={volumeOpen ? "volume-pop open" : "volume-pop"}>
                 <button
                   className="transport-btn"
@@ -1419,9 +1892,21 @@ export function PlayerPage() {
                   Subtitles
                 </button>
               )}
-              <button className="transport-chip" type="button" onClick={(event) => openMenu("speed", event.currentTarget)} onFocus={(event) => event.currentTarget.classList.add("dpad-focus")} onBlur={(event) => event.currentTarget.classList.remove("dpad-focus")}>
-                <span className="chip-rate">{rate}×</span>
-                Speed
+              {item?.Type === "Episode" && item.SeriesId && (
+                <button
+                  className={prefs.autoplayNext ? "transport-chip is-on" : "transport-chip"}
+                  type="button"
+                  aria-pressed={prefs.autoplayNext}
+                  onClick={() => setPrefs({ autoplayNext: !prefs.autoplayNext })}
+                  onFocus={(event) => event.currentTarget.classList.add("dpad-focus")}
+                  onBlur={(event) => event.currentTarget.classList.remove("dpad-focus")}
+                >
+                  Auto play
+                </button>
+              )}
+              <button className="transport-chip" type="button" onClick={(event) => openMenu("playback", event.currentTarget)} onFocus={(event) => event.currentTarget.classList.add("dpad-focus")} onBlur={(event) => event.currentTarget.classList.remove("dpad-focus")}>
+                <SettingsIcon />
+                Playback
               </button>
               {item?.Chapters && item.Chapters.length > 0 && (
                 <button className="transport-chip" type="button" onClick={(event) => openMenu("chapters", event.currentTarget)} onFocus={(event) => event.currentTarget.classList.add("dpad-focus")} onBlur={(event) => event.currentTarget.classList.remove("dpad-focus")}>
@@ -1430,19 +1915,112 @@ export function PlayerPage() {
                 </button>
               )}
               {showFullscreen && (
-                <button className="transport-btn transport-icon" type="button" onClick={() => void toggleFullscreen()} aria-label="Fullscreen" onFocus={(event) => event.currentTarget.classList.add("dpad-focus")} onBlur={(event) => event.currentTarget.classList.remove("dpad-focus")}>
+                <button className="transport-btn transport-icon" type="button" onClick={() => void toggleFullscreen()} aria-label={fullscreen ? "Exit fullscreen" : "Fullscreen"} onFocus={(event) => event.currentTarget.classList.add("dpad-focus")} onBlur={(event) => event.currentTarget.classList.remove("dpad-focus")}>
                   <FullscreenIcon />
                 </button>
               )}
             </div>
           </div>
+          {ended && nextTarget && !nextCancelled && !error && (
+            <div className="next-up" role="region" aria-label="Next episode">
+              {nextArt && <img className="next-up-art" src={nextArt} alt="" />}
+              <div className="next-up-copy">
+                <p className="next-up-kicker">
+                  Next episode in {countdown ?? NEXT_SECONDS} seconds
+                </p>
+                <p className="next-up-code">{episodeCode(nextTarget) || "Next episode"}</p>
+                <p className="next-up-title">{nextTarget.Name || nextTarget.SeriesName || ""}</p>
+              </div>
+              <div className="next-up-actions">
+                <button className="btn btn-primary" type="button" onClick={() => goToEpisode(nextTarget)}>
+                  Play now
+                </button>
+                <button className="btn" type="button" onClick={cancelNext}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+          {menu === "playback" && (
+            <Menu title="Playback settings">
+              <button className="menu-row" type="button" onClick={(event) => openMenu("aspect", event.currentTarget)}>
+                <span>Aspect ratio</span><span className="menu-value">{aspectLabel}</span>
+              </button>
+              <button className="menu-row" type="button" onClick={(event) => openMenu("speed", event.currentTarget)}>
+                <span>Playback speed</span><span className="menu-value">{rate}×</span>
+              </button>
+              {qualityAvailable && (
+                <button className="menu-row" type="button" onClick={(event) => openMenu("quality", event.currentTarget)}>
+                  <span>Quality</span><span className="menu-value">{qualityLabel}</span>
+                </button>
+              )}
+              <button className="menu-row" type="button" onClick={(event) => openMenu("repeat", event.currentTarget)}>
+                <span>Repeat</span><span className="menu-value">{repeatLabel}</span>
+              </button>
+              <button type="button" onClick={() => openMenu("info")}>Playback info</button>
+              {!liveTv && !prelude && item && (
+                <button className="menu-action" type="button" onClick={restart}>Restart from beginning</button>
+              )}
+            </Menu>
+          )}
+          {menu === "aspect" && (
+            <Menu title="Aspect ratio">
+              {aspectChoices.map((choice) => (
+                <button key={choice.value} type="button" aria-pressed={aspect === choice.value} data-menu-current={aspect === choice.value ? "true" : undefined} onClick={() => chooseAspect(choice.value)}>
+                  {choice.label}
+                </button>
+              ))}
+            </Menu>
+          )}
           {menu === "speed" && (
-            <Menu title="Speed">
+            <Menu title="Playback speed">
               {[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((value) => (
-                <button key={value} type="button" aria-pressed={value === rate} data-menu-current={value === rate ? "true" : undefined} onClick={() => { setRate(value); closeMenu() }}>
+                <button key={value} type="button" aria-pressed={value === rate} data-menu-current={value === rate ? "true" : undefined} onClick={() => { setRate(value); closeMenus() }}>
                   {value}×
                 </button>
               ))}
+            </Menu>
+          )}
+          {menu === "quality" && qualityAvailable && (
+            <Menu title="Quality">
+              <p className="menu-note">
+                Source: {sourceResolution} · {sourceVideoCodec}{sourceBitrate ? ` · ${sourceBitrate}` : ""}. Auto sends it directly when this player can; another value caps the conversion.
+              </p>
+              {qualityChoices.map((choice) => (
+                <button key={choice.value} type="button" aria-pressed={quality === choice.value} data-menu-current={quality === choice.value ? "true" : undefined} onClick={() => chooseQuality(choice.value)}>
+                  {choice.label}
+                </button>
+              ))}
+            </Menu>
+          )}
+          {menu === "repeat" && (
+            <Menu title="Repeat">
+              {REPEAT_CHOICES.map((choice) => (
+                <button key={choice.value} type="button" aria-pressed={prefs.repeat === choice.value} data-menu-current={prefs.repeat === choice.value ? "true" : undefined} onClick={() => chooseRepeat(choice.value)}>
+                  {choice.label}
+                </button>
+              ))}
+            </Menu>
+          )}
+          {menu === "info" && (
+            <Menu title="Playback info">
+              <dl className="info-grid">
+                <div><dt>Resolution</dt><dd>{streamResolution}</dd></div>
+                <div><dt>Video codec</dt><dd>{streamVideoCodec}</dd></div>
+                <div><dt>Audio codec</dt><dd>{streamAudioCodec}</dd></div>
+                <div><dt>Bitrate</dt><dd>{streamBitrate}</dd></div>
+                {plan?.mode === "hls" && sourceBitrate !== "Unknown" && (
+                  <div><dt>Source bitrate</dt><dd>{sourceBitrate}</dd></div>
+                )}
+                <div><dt>Playback</dt><dd>{modeLabel || "Unknown"}</dd></div>
+                <div><dt>Speed</dt><dd>{rate}×</dd></div>
+                <div><dt>Buffer</dt><dd>{bufferState}</dd></div>
+                {sourceInfo?.container && <div><dt>Source container</dt><dd>{sourceInfo.container.toUpperCase()}</dd></div>}
+              </dl>
+              <p className="menu-note">
+                {plan?.mode === "hls" ? `This is the server's transcode. Source: ${sourceResolution} · ${sourceVideoCodec}${sourceBitrate ? ` · ${sourceBitrate}` : ""}.` : "These are the source file's own details."}
+              </p>
+              <button type="button" onClick={closeMenus}>Close</button>
             </Menu>
           )}
           {menu === "subs" && plan && !trailerPlayback && (
@@ -1472,6 +2050,7 @@ export function PlayerPage() {
                   onClick={() => chooseSubtitle(option.index, option.burn)}
                 >
                   {option.label}
+                  {option.external ? " · external" : ""}
                   {option.burn ? " · burn in" : ""}
                 </button>
               ))}
@@ -1552,6 +2131,12 @@ function TrickFrame({
   )
 }
 
+function formatBitrate(bits?: number) {
+  if (!bits || bits <= 0) return "Unknown"
+  const mbps = bits / 1_000_000
+  return `${mbps.toFixed(mbps >= 10 ? 0 : 1).replace(".0", "")} Mbps`
+}
+
 function chapterLabel(chapter: Chapter, index: number) {
   const name = chapter.Name || `Chapter ${index + 1}`
   return `${formatClock(ticksToSeconds(chapter.StartPositionTicks || 0))}  ${name}`
@@ -1560,6 +2145,7 @@ function chapterLabel(chapter: Chapter, index: number) {
 function Menu({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="pop-menu" role="menu" aria-label={title}>
+      <p className="pop-title">{title}</p>
       {children}
     </div>
   )

@@ -16,6 +16,7 @@ export interface SubtitleOption {
   label: string
   index: number | null
   burn: boolean
+  external: boolean
   current: boolean
 }
 
@@ -31,12 +32,13 @@ export interface SubtitleOption {
  */
 export function subtitleOptions(subtitles: SubtitleChoice[], selected: number | null): SubtitleOption[] {
   return [
-    { key: "off", label: "Off", index: null, burn: false, current: selected == null },
+    { key: "off", label: "Off", index: null, burn: false, external: false, current: selected == null },
     ...subtitles.map((subtitle) => ({
       key: `subtitle-${subtitle.index}`,
       label: subtitle.label || `Subtitle ${subtitle.index}`,
       index: subtitle.index,
       burn: Boolean(subtitle.burn),
+      external: Boolean(subtitle.external),
       current: subtitle.index === selected,
     })),
   ]

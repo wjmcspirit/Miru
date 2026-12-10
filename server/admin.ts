@@ -9,6 +9,7 @@ import type { ScanState } from "./scanJob"
 import { invalidateTunarr } from "./tunarr"
 import type { SkipRange } from "./segments"
 import { adminPage } from "./adminPage"
+import type { UpdateArtifact } from "../shared/updateManifest"
 
 /**
  * The server's own web pages: the first-run setup and the dashboard that replaces it afterwards.
@@ -52,6 +53,9 @@ export interface AdminBridge {
   }
   version: string
   log: (message: string) => void
+  updateAvailable: () => Promise<UpdateArtifact | null>
+  installUpdate: (update: UpdateArtifact) => Promise<void>
+  requestShutdown: () => void
 }
 
 const SESSION_COOKIE = "miru_admin"
@@ -252,6 +256,18 @@ export async function handleAdmin(
   if (!isApi) return false
 
   const route = pathname.slice("/admin/api".length)
+  // The downloaded updater can ask only the local server process to close gracefully. This
+  // endpoint deliberately accepts loopback requests only; dashboard controls remain passworded.
+  if (route === "/update-stop" && method === "POST") {
+    if (!isLoopback(req) || req.headers.origin) {
+      json(res, 403, { error: "Updates can only stop this server from this computer." })
+      return true
+    }
+    json(res, 200, { ok: true })
+    setTimeout(() => bridge.requestShutdown(), 250)
+    return true
+  }
+
   const config = bridge.config()
   const authorized = hasPassword(config) ? signedIn(req) : isLoopback(req)
 
@@ -316,6 +332,30 @@ export async function handleAdmin(
 
   if (route === "/state" && method === "GET") {
     json(res, 200, stateOf())
+    return true
+  }
+
+  if (route === "/update" && method === "GET") {
+    try {
+      json(res, 200, { update: await bridge.updateAvailable() })
+    } catch (error) {
+      json(res, 502, { error: error instanceof Error ? error.message : "Could not check for updates." })
+    }
+    return true
+  }
+
+  if (route === "/update" && method === "POST") {
+    try {
+      const update = await bridge.updateAvailable()
+      if (!update) {
+        json(res, 409, { error: "No newer Miru Server update is available." })
+        return true
+      }
+      await bridge.installUpdate(update)
+      json(res, 202, { ok: true, version: update.version })
+    } catch (error) {
+      json(res, 500, { error: error instanceof Error ? error.message : "The update could not be started." })
+    }
     return true
   }
 

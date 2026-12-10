@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { PosterCard } from "../components/Cards"
 import { HeroCarousel } from "../components/HeroCarousel"
+import { LiveTvRow } from "../components/LiveTvRow"
 import { Row } from "../components/Row"
 import { Loading, Problem } from "../components/Status"
 import { useCinemaStage, usePinnedArt, useStage } from "../components/Stage"
@@ -12,6 +13,7 @@ import {
   resumeCardTitle,
   worthDetail,
 } from "../lib/format"
+import { isCollectionsLibrary } from "../lib/collections"
 import { backdropSrc } from "../lib/images"
 import { itemCardHref } from "../lib/seasons"
 import { FEATURED_LIMIT, featuredTitles } from "../lib/heroDeck"
@@ -53,6 +55,10 @@ async function settle<T>(work: Promise<T>, fallback: T) {
 
 /** How many of each library's newest titles the Home rows draw. */
 const HOME_ROW_LIMIT = 16
+/** How many recent episodes to scan to find enough distinct shows for the Home shelf. */
+const HOME_EPISODE_SCAN_LIMIT = 200
+/** The Recently added episodes shelf only includes episodes added during this rolling window. */
+const HOME_EPISODE_WINDOW_DAYS = 30
 
 /** A new shelf is drawn each time Home is opened, without changing while it is on screen. */
 function newWorthSeed() {
@@ -63,6 +69,9 @@ export function HomePage() {
   const { userId, userName, refreshLibraries } = useSession()
   const { prefs } = usePrefs()
   const [resumeItems, setResumeItems] = useState<Item[]>([])
+  const [nextUpItems, setNextUpItems] = useState<Item[]>([])
+  const [allViews, setAllViews] = useState<Item[]>([])
+  const [liveCount, setLiveCount] = useState<number | null>(null)
   const [rows, setRows] = useState<LatestRow[]>([])
   /** The worth watching shelf, with the library its heading opens when the shelf is all one kind. */
   const [worthRow, setWorthRow] = useState<WorthRow | null>(null)
@@ -75,21 +84,49 @@ export function HomePage() {
 
   function load(quiet = false) {
     if (!quiet) setStatus("loading")
+    if (!quiet) setLiveCount(null)
     const run = async () => {
       const library = await api.views(userId)
-      const homeViews = (library.Items || []).filter((view) => !isLiveTvLibrary(view))
+      const all = library.Items || []
+      const homeViews = all.filter((view) => !isLiveTvLibrary(view))
+      setAllViews(all)
       // The rail draws its Movies, TV Shows and Collections from this same list, and it has its
       // own request - one that is retried for a while and then gives up. Home's request has just
       // succeeded, so the list is handed over rather than asked for a second time: the rail
       // recovers with Home, including when the viewer presses Retry here.
       void refreshLibraries(library.Items || [])
-      const [resumeList, latestRows] = await Promise.all([
+      const recentEpisodeCutoff = new Date(Date.now() - HOME_EPISODE_WINDOW_DAYS * 24 * 60 * 60 * 1000)
+      const [resumeList, nextList, latestRows] = await Promise.all([
         settle(api.resume(userId), { Items: [] }),
+        settle(api.nextUp(userId, undefined, HOME_ROW_LIMIT), { Items: [] }),
         Promise.all(
-          homeViews.map(async (view) => ({
-            view,
-            items: await settle(api.latest(userId, view.Id, HOME_ROW_LIMIT), []),
-          })),
+          homeViews.map(async (view) => {
+            const items = isShowLibrary(view)
+              ? await settle(
+                  api
+                    .recentEpisodes(userId, view.Id, 0, HOME_EPISODE_SCAN_LIMIT, {
+                      minDateCreated: recentEpisodeCutoff,
+                      includeAllImages: true,
+                    })
+                    .then((result) => oneEpisodePerSeries(result.Items || []).slice(0, HOME_ROW_LIMIT)),
+                  [],
+              )
+              : isCollectionsLibrary(view)
+                ? await settle(
+                    api
+                      .libraryItems(userId, view.Id, {
+                        types: "BoxSet",
+                        sort: "SortName",
+                        order: "Ascending",
+                        start: 0,
+                        limit: HOME_ROW_LIMIT,
+                      })
+                      .then((result) => result.Items || []),
+                    [],
+                  )
+                : await settle(api.latest(userId, view.Id, HOME_ROW_LIMIT), [])
+            return { view, items }
+          }),
         ),
       ])
       const progress = continueWatching(resumeList.Items || [])
@@ -99,6 +136,7 @@ export function HomePage() {
       // series artwork lookup, and the optional recommendation shelf are follow-up work;
       // waiting for them made a local server feel like a remote service on every cold launch.
       setResumeItems(resumeList.Items || [])
+      setNextUpItems(nextList.Items || [])
       setRows(latestRows)
       setStatus("ready")
 
@@ -127,6 +165,7 @@ export function HomePage() {
       const shown = [
         ...featuredNow,
         ...progress,
+        ...(nextList.Items || []),
         ...displayRows.flatMap((row) => row.items),
       ]
         .map((item) => item.Id)
@@ -174,12 +213,24 @@ export function HomePage() {
   }, [userId])
 
   const inProgress = useMemo(() => continueWatching(resumeItems), [resumeItems])
-  const views = rows.map((row) => row.view)
-  const libraryKey = views.map((view) => view.Id).join("\n")
-  const sections = useMemo(() => mergeHomeRows(prefs.homeRows, libraryKey ? libraryKey.split("\n") : []), [libraryKey, prefs.homeRows])
+  // Live TV has no "latest" request: its row is the channels that exist now. It is still included
+  // in the row key, because the existing Home rows setting saves a place and a switch for it.
+  const liveView = allViews.find(isLiveTvLibrary) || null
+  const libraryIds = [
+    ...rows.map((row) => row.view.Id),
+    ...(liveView ? [liveView.Id] : []),
+  ]
+  const libraryKey = libraryIds.join("\n")
+  const sections = useMemo(
+    () => mergeHomeRows(prefs.homeRows, libraryKey ? libraryKey.split("\n") : [], liveView?.Id),
+    [libraryKey, liveView?.Id, prefs.homeRows],
+  )
+  const liveRowVisible = Boolean(
+    liveView && sections.some((section) => section.id === libraryRowId(liveView.Id) && section.visible),
+  )
   const pool =
     status === "ready"
-      ? [...resumeItems, ...rows.flatMap((row) => row.items), ...(worthRow?.items || [])]
+      ? [...resumeItems, ...nextUpItems, ...rows.flatMap((row) => row.items), ...(worthRow?.items || [])]
       : []
   // The carousel's slide is the title on screen. Every part of the page that follows it - the theme
   // music - reads this one item, so nothing on Home can speak about a title that is not the slide.
@@ -189,6 +240,8 @@ export function HomePage() {
   // The featured title is drawn in the cinema layout only: the compact layout starts at the rows,
   // and a feature turned off stays off without changing the layout the viewer chose.
   const cinema = prefs.showHero && prefs.homeStyle !== "compact"
+  // Home's feature is lit by its own artwork: the name, the synopsis and the actions stand on the
+  // colours read out of the picture beside them, not on a wash of a fixed hue.
   useCinemaStage(cinema)
   // The picture is the page's rather than the band's: the stage paints the featured title's own
   // backdrop from the top edge of the window down behind the shelves - one continuous layer under
@@ -210,7 +263,9 @@ export function HomePage() {
   if (status === "loading") return <Loading label="Opening your library" />
   if (status === "error") return <Problem message={error} onRetry={load} />
 
-  const empty = pool.length === 0
+  // A Live TV-only account still has something to watch: do not put the empty-account notice over
+  // a row of channels. While the row is reading, `null` keeps the notice back rather than flashing it.
+  const empty = pool.length === 0 && !(liveRowVisible && liveCount !== 0)
 
   return (
     <div className={prefs.density === "compact" ? "home dense" : "home"}>
@@ -240,12 +295,27 @@ export function HomePage() {
                   item={item}
                   layout={layout}
                   size={size}
-                  showLogo
-                  seriesLogo={item.Type === "Episode" && Boolean(item.SeriesName)}
                   seriesArt={item.Type === "Episode"}
                   href={`/play/${item.Id}?resume=1`}
                   heading={resumeCardTitle(item)}
                   detail={resumeCardDetail(item, prefs.ratings)}
+                />
+              ))}
+            </Row>
+          )
+        }
+        if (section.id === "next" && nextUpItems.length > 0) {
+          return (
+            <Row key={section.id} className={`size-${size}`} title="Next up">
+              {/* Next up is a play shelf: every card starts the episode the server says is
+                  next, not its season or its portrait page. */}
+              {nextUpItems.map((item) => (
+                <PosterCard
+                  key={item.Id}
+                  item={item}
+                  layout={layout}
+                  size={size}
+                  href={itemCardHref(item, "play")}
                 />
               ))}
             </Row>
@@ -263,12 +333,24 @@ export function HomePage() {
                   item={item}
                   layout={layout}
                   size={size}
-                  showLogo
                   detail={worthDetail(item, prefs.ratings)}
                   href={itemCardHref(item)}
                 />
               ))}
             </Row>
+          )
+        }
+        if (liveView && section.id === libraryRowId(liveView.Id)) {
+          return (
+            <LiveTvRow
+              key={section.id}
+              userId={userId}
+              libraryId={liveView.Id}
+              title={latestTitle(liveView)}
+              layout={layout}
+              size={size}
+              onChannels={setLiveCount}
+            />
           )
         }
         const row = rows.find((entry) => libraryRowId(entry.view.Id) === section.id)
@@ -282,7 +364,6 @@ export function HomePage() {
                 item={item}
                 layout={layout}
                 size={size}
-                showLogo
                 seriesArt={seriesArt}
                 href={itemCardHref(item)}
               />

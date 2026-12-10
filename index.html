@@ -62,6 +62,7 @@
         var handheld = nativeApp ? width < 900 : width < 600
         var root = document.documentElement
         root.classList.toggle("handheld", handheld)
+        root.classList.toggle("television", nativeApp && !handheld)
         // Phones and narrow browser windows use the document's real viewport and responsive
         // layout. Only a native television uses the 1500-unit canvas below.
         if (!nativeApp || handheld) {

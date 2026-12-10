@@ -3,7 +3,7 @@ import { createPortal } from "react-dom"
 import { useNavigate } from "react-router-dom"
 import * as api from "../lib/api"
 import { backdropSrc, primarySrc, thumbSrc } from "../lib/images"
-import { holdBack, isBackKey } from "../lib/remote"
+import { isBackKey, noteBackKeydown, ownBack } from "../lib/remote"
 import { trailerSearch, youtubeEmbed, youtubeId, youtubeThumb } from "../lib/trailer"
 import type { Item } from "../lib/types"
 import { useSession } from "../session"
@@ -199,11 +199,19 @@ function TrailerChoices({ title, choices, onPlay, onClose }: { title: string; ch
   const current = choices[Math.min(active, choices.length - 1)]
 
   useEffect(() => {
-    const release = holdBack()
+    // Android hands Back to the activity rather than to the page, so an overlay that only
+    // listened for Escape could not be left with the remote: the gallery is registered as the
+    // owner of the press, and the keydown path marks the press answered so its native echo
+    // cannot also close the page behind it.
+    const release = ownBack(() => {
+      onClose()
+      return true
+    })
     function onKey(event: KeyboardEvent) {
       if (!isBackKey(event)) return
       event.preventDefault()
       event.stopImmediatePropagation()
+      noteBackKeydown()
       onClose()
     }
     window.addEventListener("keydown", onKey, true)

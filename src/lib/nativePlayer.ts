@@ -26,6 +26,7 @@ interface NativePlayerPlugin {
   resume(): Promise<void>
   seek(options: { seconds: number }): Promise<void>
   rate(options: { rate: number }): Promise<void>
+  aspectRatio(options: { mode: string }): Promise<void>
   volume(options: { volume: number }): Promise<void>
   subtitle(options: { url: string }): Promise<void>
   subtitleStyle(options: { size: string; raise: number }): Promise<void>

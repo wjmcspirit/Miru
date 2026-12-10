@@ -111,6 +111,16 @@ same("pausing again is not reported twice", playbackStep({ started: true, paused
 same("pausing something that never played is not reported", playbackStep(fresh, paused).report, null)
 same("the end of a stream is left to the ended path", playbackStep({ started: true, paused: false }, over).report, null)
 same("but the mark still follows it", playbackStep({ started: true, paused: false }, over).mark, { started: true, paused: true })
+same(
+  "a native end that still says play is not reported as playing",
+  playbackStep({ started: true, paused: false }, { paused: false, buffering: false, ended: true }).mark,
+  { started: true, paused: true },
+)
+same(
+  "and its report waits for the ended path rather than sending progress",
+  playbackStep({ started: true, paused: false }, { paused: false, buffering: false, ended: true }).report,
+  null,
+)
 
 // --------------------------------------------------------------------------- a whole film, report by report
 
@@ -268,19 +278,10 @@ same("a malformed segment never asks for a skip at all", sweep(MALFORMED, [0, 30
 
 /** The declarations the checks above rest on, read as they are written. */
 const player = readFileSync("src/pages/Player.tsx", "utf8")
+const api = readFileSync("src/lib/api.ts", "utf8")
 const detail = readFileSync("src/pages/Item.tsx", "utf8")
 
 check("the playback-ended panel no longer offers to play it again", !/Play again/.test(player), "Player.tsx")
-
-// The end of the last thing there is to play draws one line of text and no control at all, so
-// there is nothing in it for the remote to land on: the engine focuses links, buttons and form
-// controls, and this block holds none of them.
-const finished = player.match(/\{ended && !menu && !next && \(([\s\S]{0,400}?)\)\}/)
-check(
-  "and it draws nothing the remote can land on",
-  Boolean(finished) && !/<(button|a|input|select|textarea)\b/.test(finished?.[1] ?? "<button"),
-  finished ? "the ended block is a line of text" : "the ended block was not found in Player.tsx",
-)
 
 // The mode is the viewer's answer about the kind of segment rather than about what is playing, and
 // a film and an episode both get their segments from the same call, so the enabled default reaches
@@ -298,11 +299,6 @@ check(
 check(
   "skipping lands past the end of the segment, so the credits are left behind rather than re-entered",
   /seekTo\(segmentEnd\(activeSegment\) \+ 0\.2\)/.test(player),
-  "Player.tsx",
-)
-check(
-  "the next-episode countdown clears its own timer, so a re-run cannot leave two counting",
-  /setCountdown\(ended \? 10 : prefs\.nextUpDelay\)[\s\S]{0,700}?window\.clearInterval\(timer\)/.test(player),
   "Player.tsx",
 )
 check(
@@ -348,7 +344,7 @@ check(
 )
 check(
   "so a segment that was waited on is asked about again the moment the player reports",
-  /\}, \[activeMode, activeSegment, ended, playerLive, prefs\.nextUp, prelude\]\)/.test(player),
+  /\}, \[activeMode, activeSegment, ended, playerLive, prelude\]\)/.test(player),
   "Player.tsx",
 )
 check(
@@ -359,6 +355,29 @@ check(
 check(
   "a seek a skip makes is still measured from the stream's own start on a transcode",
   /const base = plan\?\.mode === "hls" \? ticksToSeconds\(plan\.offsetTicks\) : 0/.test(player),
+  "Player.tsx",
+)
+check(
+  "choosing a bitrate cap forces a transcode and Auto returns to source selection",
+  /forceTranscode: bits !== AUTO_BITRATE/.test(player) &&
+    /forceTranscode: prefsRef\.current\.maxBitrate !== AUTO_BITRATE/.test(player),
+  "Player.tsx",
+)
+check(
+  "audio options include codec, channel layout and default-track information",
+  /stream\.ChannelLayout \|\| \(stream\.Channels \? `\$\{stream\.Channels\} ch` : ""\)/.test(api) &&
+    /stream\.IsDefault \? "Default" : ""/.test(api),
+  "src/lib/api.ts",
+)
+check(
+  "external subtitle tracks are identified in the subtitle menu",
+  /external\?: boolean/.test(api) && /option\.external \? " · external" : ""/.test(player),
+  "src/lib/api.ts and Player.tsx",
+)
+check(
+  "transcoded-stream bitrate is not mislabeled as the source bitrate",
+  /plan\?\.mode === "hls" \? undefined : sourceInfo\?\.bitrate/.test(player) &&
+    player.includes("<dt>Source bitrate</dt>"),
   "Player.tsx",
 )
 check(

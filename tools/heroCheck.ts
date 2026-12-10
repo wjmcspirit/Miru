@@ -493,11 +493,14 @@ check(
 /* A rebuilt deck is not a turn the viewer asked for: a Favorites category switching the shelf its
    hero samples changes the featured title under a ring that may be on the category row, and taking
    the ring back onto the new slide would pull the remote out of their hands. A turn under the ring
-   itself still moves with it, so the viewer does not lose their place inside the hero. */
+   itself still moves with it, so the viewer does not lose their place inside the hero - and the
+   focus is placed without scrolling the window whose box the track is moved through, because a
+   scroll there slides the copy out of the picture while the stage and the dots stay where they are. */
 check(
   "and a turn only takes the ring with it when the ring was on that hero",
   /if \(!root\.current\?\.contains\(document\.activeElement\)\) return/.test(carousel) &&
-    /incoming\.focus\(\)/.test(carousel),
+    /incoming\.focus\(\{ preventScroll: true \}\)/.test(carousel) &&
+    /viewport\?\.scrollLeft/.test(carousel),
   "HeroCarousel.tsx",
 )
 check(

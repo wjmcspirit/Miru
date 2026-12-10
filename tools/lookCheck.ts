@@ -15,6 +15,8 @@
  * delete it when the project grows a real test runner.
  */
 import { readFileSync } from "node:fs"
+import { artworkFocus } from "../src/lib/artFocus"
+import { hueDistance, paletteFromPixels, rgbToHsl } from "../src/lib/artPalette"
 
 let failures = 0
 
@@ -30,6 +32,8 @@ function check(name: string, ok: boolean, detail = "") {
 const css = readFileSync("src/styles.css", "utf8")
 const stage = readFileSync("src/components/Stage.tsx", "utf8")
 const imagesLib = readFileSync("src/lib/images.ts", "utf8")
+const paletteLib = readFileSync("src/lib/artPalette.ts", "utf8")
+const accentLib = readFileSync("src/lib/heroAccent.ts", "utf8")
 const hero = readFileSync("src/components/Hero.tsx", "utf8")
 
 /** Every rule written for one selector, joined: a selector may be stated more than once. */
@@ -90,93 +94,410 @@ check(
   "and the frame is held where the artwork's own shape says it should be",
   /background-position:\s*var\(--art-focus-x\) var\(--art-focus-y\)/.test(img) &&
     /--art-focus-x:\s*58%/.test(rule(".stage")) &&
-    /--art-focus-y:\s*10%/.test(rule(".stage")),
+    /--art-focus-y:\s*34%/.test(rule(".stage")),
   "styles.css",
 )
 /* The reading is stated once, in the module both the page's stage and the cinema carousel read it
    from, so a featured picture and the page-wide one are framed by the same rule. */
+const focusLib = readFileSync("src/lib/artFocus.ts", "utf8")
 check(
-  "the reading comes from the artwork itself, and a crop is taken off the left as it gets taller",
-  /export function artworkFocus\(image: HTMLImageElement\)/.test(imagesLib) &&
-    /image\.naturalWidth/.test(imagesLib) &&
-    /const ratio = width \/ height/.test(imagesLib) &&
-    /ratio >= 1\.85\) return \{ x: 50/.test(imagesLib) &&
-    /return \{ x: 70, y: 4 \}/.test(imagesLib) &&
-    /import \{[^}]*artworkFocus[^}]*\} from "\.\.\/lib\/images"/.test(stage),
-  "lib/images.ts and Stage.tsx",
+  "the reading comes from the artwork's own shape, held below its top edge",
+  /export function artworkFocus\(image: HTMLImageElement, src\?: string\)/.test(focusLib) &&
+    /image\.naturalWidth/.test(focusLib) &&
+    /const ratio = width \/ height/.test(focusLib) &&
+    /ratio >= 1\.85\) return \{ x: 52, y: 38 \}/.test(focusLib) &&
+    /return \{ x: 66, y: 26 \}/.test(focusLib) &&
+    /import \{[^}]*artworkFocus[^}]*\} from "\.\.\/lib\/artFocus"/.test(stage),
+  "lib/artFocus.ts and Stage.tsx",
+)
+/* The mechanism, run rather than read: the reading a frame's shape gives it, and the reading kept by
+   URL so a carousel turn back to a title does not read its frame again. */
+const stillFrame = { naturalWidth: 1920, naturalHeight: 1080 } as HTMLImageElement
+const tallFrame = { naturalWidth: 1440, naturalHeight: 1080 } as HTMLImageElement
+const readOnce = artworkFocus(stillFrame, "https://miru.test/read.jpg")
+const readAgain = artworkFocus(stillFrame, "https://miru.test/read.jpg")
+const tall = artworkFocus(tallFrame, "https://miru.test/tall.jpg")
+check(
+  "a frame is held by its own shape, and the reading is kept by URL",
+  readOnce.x === 58 &&
+    readOnce.y === 34 &&
+    readAgain === readOnce &&
+    tall.x === 62 &&
+    tall.y === 30,
+  "lib/artFocus.ts",
+)
+/* The artwork reaches the window's top edge and runs behind the rail. A subject the picture put
+   high is seen through the transparent navigation; the frame owes it no offset tile. */
+check(
+  "the artwork reaches the top edge and runs behind the transparent navigation",
+  /--art-safe-top:\s*0px/.test(rule(".stage.pace-cinema")) &&
+    /inset:\s*0/.test(rule(".stage.pace-cinema .stage-art")) &&
+    /-webkit-mask-image:\s*none/.test(rule(".stage.pace-cinema .stage-art")) &&
+    !/\.shell::before\s*\{/.test(css) &&
+    /inset:\s*0 0 auto auto/.test(rule(".stage.art-dynamic .stage-art")) &&
+    (/<div className="stage-art">/.test(stage) || /<div className=\{[^}]*"stage-art[^}]*\}>/.test(stage)),
+  "styles.css and Stage.tsx",
 )
 check(
-  "the wash is tinted with the artwork's own colour, read from the side of it the viewer is looking at",
-  /getImageData\(11, 4, 21, 12\)/.test(stage) &&
-    // The focus is read once and shared by the wash and the frame that is kept, so the assertion
-    // takes either the call written inline or the one the picture is stored with.
-    (/setFocus\(artworkFocus\(image\)\)/.test(stage) ||
-      (/const nextFocus = artworkFocus\(image\)/.test(stage) && /setFocus\(nextFocus\)/.test(stage))),
+  "the palette is read from the frame that is about to be painted",
+  /rememberedPalette\(src\) \|\| paletteFromImage\(image\)/.test(stage) &&
+    /rememberPalette\(src, nextPalette\)/.test(stage) &&
+    // The palette is stored on the frame it was read from, so the wash and the picture are one
+    // state and can never be a title apart.
+    /palette: nextPalette \|\| DEFAULT_PALETTE/.test(stage) &&
+    /const palette = current\?\.palette \|\| DEFAULT_PALETTE/.test(stage) &&
+    /dynamic \? "art-dynamic"/.test(stage),
   "Stage.tsx",
 )
+/* One read per artwork, kept by URL: the carousel turning back and forth must not re-scan a frame
+   it has already read, and the cache is bounded because a session browses a library. */
 check(
-  "the picture is neither crushed nor blurred away",
-  /filter:\s*saturate\(0\.94\) brightness\(0\.86\)/.test(img) &&
-    /filter:\s*blur\(2px\)/.test(rule(".stage.pace-focus .stage-img")),
+  "an artwork's palette is read once and remembered by its URL",
+  /const palettes = new Map/.test(paletteLib) &&
+    /export function rememberedPalette\(url: string\)/.test(paletteLib) &&
+    /export function rememberPalette\(url: string, palette: ArtPalette\)/.test(paletteLib) &&
+    /palettes\.size > 48/.test(paletteLib) &&
+    // No dependency of its own: the read is a canvas and arithmetic, nothing imported.
+    !/^import /m.test(paletteLib),
+  "lib/artPalette.ts",
+)
+check(
+  "the palette is the picture's own four colours, not the app's branding",
+  /dominant: hslToRgb\(first\.h/.test(paletteLib) &&
+    /secondary: hslToRgb\(second\.h/.test(paletteLib) &&
+    // The muted colour is read from the picture's own quiet pixels where it has any.
+    /muted: quietColour/.test(paletteLib) &&
+    /quiet\.weight > 0\.4/.test(paletteLib) &&
+    /hslToRgb\(first\.h, 0\.18/.test(paletteLib) &&
+    /dark: hslToRgb\(first\.h \+ 180/.test(paletteLib) &&
+    /hueDistance\(slot\.hue, first\.h\) >= 45/.test(paletteLib) &&
+    !/--accent|cyan|amber/.test(paletteLib),
+  "lib/artPalette.ts",
+)
+check(
+  "and every colour is kept dark enough for white copy to stand on it",
+  /clamp\(0\.10 \+ averageLight \* 0\.26, 0\.13, 0\.3\)/.test(paletteLib) &&
+    /clamp\(dominantLight \* 0\.42, 0\.055, 0\.12\)/.test(paletteLib),
+  "lib/artPalette.ts",
+)
+/* The reading is exercised on drawn frames rather than only described: five pictures of five
+   different hues, through the same function the page uses. A blue frame must light a blue page, a
+   red one a red page, and a dark one a dark page - not one shared tint, and never a colour bright
+   enough to wash out the copy. */
+function sampled(base: [number, number, number], accent: [number, number, number]) {
+  const width = 32
+  const height = 18
+  const pixels = new Array(width * height * 4).fill(255)
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const at = (y * width + x) * 4
+      // The left third is the shaded side of a frame and the rest is its lit side, as a backdrop
+      // with a subject on the right actually is.
+      const colour = x < width * 0.34 ? base : accent
+      pixels[at] = colour[0]
+      pixels[at + 1] = colour[1]
+      pixels[at + 2] = colour[2]
+    }
+  }
+  return paletteFromPixels(pixels, width, height)
+}
+const artworks: { name: string; base: [number, number, number]; accent: [number, number, number]; hue: number }[] = [
+  { name: "blue", base: [18, 44, 28], accent: [44, 108, 198], hue: 218 },
+  { name: "red", base: [44, 22, 60], accent: [176, 38, 46], hue: 357 },
+  { name: "green", base: [54, 46, 16], accent: [42, 122, 62], hue: 137 },
+  { name: "orange", base: [40, 26, 60], accent: [204, 108, 26], hue: 28 },
+  { name: "dark", base: [30, 12, 26], accent: [18, 54, 64], hue: 193 },
+]
+for (const artwork of artworks) {
+  const read = sampled(artwork.base, artwork.accent)
+  const dominant = read ? rgbToHsl(...read.dominant) : null
+  const secondary = read ? rgbToHsl(...read.secondary) : null
+  const brightest = read ? Math.max(...read.dominant) : 0
+  check(
+    `a ${artwork.name} backdrop lights a ${artwork.name} page, and stays a background`,
+    Boolean(read && dominant && secondary) &&
+      hueDistance(dominant!.h, artwork.hue) <= 26 &&
+      // Read as a page's light rather than a poster: under a third of white, and never bright.
+      dominant!.l <= 0.31 &&
+      brightest <= 160 &&
+      // The second colour is a different part of the wheel, not the first one again.
+      hueDistance(dominant!.h, secondary!.h) >= 44 &&
+      // The complement is on the far side, and darker than the colour it answers.
+      read!.dark[0] + read!.dark[1] + read!.dark[2] < read!.dominant[0] + read!.dominant[1] + read!.dominant[2],
+    read ? `${artwork.name}: dominant ${read.dominant.join(",")} secondary ${read.secondary.join(",")}` : "no palette",
+  )
+}
+{
+  // A dark frame stays dark: its page must not be lifted into a mid-tone just because it has a hue.
+  const dark = sampled([30, 12, 26], [18, 54, 64])
+  check(
+    "a dark backdrop leaves the page dark",
+    Boolean(dark) && rgbToHsl(...dark!.dominant).l <= 0.17 && Math.max(...dark!.deep) <= 20,
+    dark ? `dominant ${dark.dominant.join(",")}` : "no palette",
+  )
+  // A frame with no colour of its own is kept as its own light instead of being tinted.
+  const monochrome = sampled([34, 34, 34], [186, 186, 186])
+  check(
+    "a monochrome backdrop ends the page in its own grey",
+    Boolean(monochrome) && monochrome!.dominant[0] === monochrome!.dominant[1] && monochrome!.dominant[1] === monochrome!.dominant[2],
+    monochrome ? `dominant ${monochrome.dominant.join(",")}` : "no palette",
+  )
+  check("a frame too small to read gives no palette rather than a guess", paletteFromPixels([1, 2, 3], 2, 2) === null)
+  // A black title card has no light to give: the page must keep its own ink rather than be lifted
+  // into a grey the artwork never had.
+  check(
+    "a black frame leaves the page on its own ink rather than a grey",
+    paletteFromPixels(new Array(16 * 16 * 4).fill(0), 16, 16) === null &&
+      paletteFromPixels(new Array(16 * 16 * 4).fill(12), 16, 16) === null,
+  )
+}
+check(
+  "the picture keeps its own brightness and colour",
+  /filter:\s*none/.test(img) &&
+    /filter:\s*none/.test(rule(".hero-carousel .carousel-art")) &&
+    // No filter dims the artwork; the only colour over it is the lower palette ramp.
+    !/brightness\(0\.[0-8]/.test(img),
   "styles.css",
+)
+
+/* The composition the palette is poured into: the picture standing on the right with no edge of its
+   own, the field under it built only from those colours, and one fade that moves both at once. */
+const dynamic = rule(".stage.art-dynamic")
+const dynamicArt = rule(".stage.art-dynamic .stage-art")
+const dynamicImg = rule(".stage.art-dynamic .stage-img")
+const posterArt = rule(".stage.art-dynamic .stage-img.poster-art")
+const scrims = rule(".stage.art-dynamic .stage-art::after")
+const dynamicScrim = rule(".stage.art-dynamic .stage-scrim")
+const sheet = rule(".stage-sheet")
+const field = rule(".stage-field")
+const ramp = rule(".stage.art-dynamic .stage-ramp")
+const ink = rule(".stage.art-dynamic .stage-ink")
+const bed = rule(".stage.art-dynamic .stage-bed")
+check(
+  "the artwork is a full-bleed backdrop held at the top-right",
+  /inset:\s*0 0 auto auto/.test(dynamicArt) &&
+    /width:\s*var\(--stage-art-w\)/.test(dynamicArt) &&
+    /height:\s*var\(--stage-art-h\)/.test(dynamicArt) &&
+    /mask-image:\s*none/.test(dynamicArt) &&
+    /--stage-art-w:\s*100vw/.test(dynamic) &&
+    /--stage-art-h:\s*calc\(var\(--app-height, 100dvh\) \* 0\.75\)/.test(dynamic) &&
+    /background-position:\s*100% 0%/.test(dynamicImg) &&
+    /background-size:\s*cover/.test(dynamicImg),
+  "styles.css",
+)
+check(
+  "a portrait fallback is a whole card, not a cropped panel",
+  /background-size:\s*contain/.test(posterArt) &&
+    /aspect-ratio:\s*2 \/ 3/.test(posterArt) &&
+    /border-radius:\s*18px/.test(posterArt) &&
+    /poster-mode/.test(stage),
+  "styles.css and Stage.tsx",
+)
+check(
+  "the phone stacks the artwork band above the copy",
+  /\.stage\.art-dynamic \.stage-art \{\s*inset:\s*0 0 auto;/.test(css) &&
+    /height:\s*max\(100dvh, 680px\)/.test(css) &&
+    /html\.handheld \.hero-carousel\.cinema \.carousel-dots/.test(css),
+  "styles.css",
+)
+check(
+  "the navigation collapses to icon tabs with tooltips when space is tight",
+  /root\.contains\("handheld"\)/.test(shell) &&
+    /setIconOnly\(/.test(shell) &&
+    /onShowTip=\{iconOnly \? showTip : undefined\}/.test(shell) &&
+    /\.rail-tip/.test(css),
+  "Shell.tsx and styles.css",
+)
+const side = rule(".side")
+const sideNav = rule(".side-nav")
+const sideEnd = rule(".side-end")
+const sideScrim = rule(".side::before")
+const navLabel = rule(".nav-label")
+const navSvg = rule(".nav svg")
+check(
+  "the header is a top bar with one glass pill for destinations and one for utilities",
+  /grid-template-columns: minmax\(0, 1fr\) minmax\(0, auto\) minmax\(0, 1fr\)/.test(side) &&
+    /rgba\(18, 18, 18, 0\.74\)/.test(sideNav) &&
+    /rgba\(18, 18, 18, 0\.74\)/.test(sideEnd) &&
+    /border-radius:\s*999px/.test(sideNav) &&
+    /border-radius:\s*999px/.test(sideEnd) &&
+    /rgba\(255, 255, 255, 0\.14\)/.test(sideNav) &&
+    /rgba\(255, 255, 255, 0\.14\)/.test(sideEnd) &&
+    /backdrop-filter:\s*blur\(14px\)/.test(sideNav) &&
+    /backdrop-filter:\s*blur\(14px\)/.test(sideEnd),
+  "styles.css",
+)
+check(
+  "and the top scrim fades from 85% ink to clear by 120px",
+  /height:\s*120px/.test(sideScrim) &&
+    /rgba\(18, 18, 18, 0\.85\) 0%/.test(sideScrim) &&
+    /rgba\(18, 18, 18, 0\) 100%/.test(sideScrim),
+  "styles.css",
+)
+check(
+  "the menu labels are semibold and the icon strokes are 1.75",
+  /font-weight:\s*600/.test(navLabel) && /stroke-width:\s*1\.75px/.test(navSvg),
+  "styles.css",
+)
+check(
+  "the active destination is marked with the artwork accent",
+  /\.nav\.active \{[\s\S]{0,400}?--hero-accent-r/.test(css) &&
+    /\.nav\.active \.nav-mark \{[\s\S]{0,200}?--hero-accent-r/.test(css),
+  "styles.css",
+)
+check(
+  "the See all action keeps its own dark pill over the hero",
+  /\.row-head \.see-all \{[\s\S]{0,900}?background: rgba\(255, 255, 255, 0\.08\)/.test(css) &&
+    /border-color: rgba\(255, 255, 255, 0\.12\)/.test(css) &&
+    // No later correction may reset the row pill back to bare text.
+    !/\.row-head \.see-all[^{]*\{[^}]*background:\s*none/.test(css),
+  "styles.css",
+)
+check(
+  "the phone tabs keep every full destination name",
+  /html\.handheld \.side-nav \.nav-label \{[\s\S]{0,400}?font-size: 9px[\s\S]{0,220}?white-space: normal/.test(css) &&
+    !/html\.handheld \.side-nav \.nav-label \{[\s\S]{0,400}?text-overflow: ellipsis/.test(css),
+  "styles.css",
+)
+check(
+  "the phone keeps the clock with the search and settings controls",
+  !/html\.handheld \.side-end \.nav-label,\s*html\.handheld \.clock/.test(css) &&
+    /html\.handheld \.clock \{\s*display:\s*inline-block/.test(css),
+  "styles.css",
+)
+check(
+  "the field it dissolves into is mixed from the picture's own colours",
+  /radial-gradient\(\s*120% 100% at 4% 4%/.test(field) &&
+    /rgba\(var\(--art-r\), var\(--art-g\), var\(--art-b\), 0\.94\)/.test(field) &&
+    /rgba\(var\(--art-alt-r\), var\(--art-alt-g\), var\(--art-alt-b\), 0\.72\)/.test(field) &&
+    /rgba\(var\(--art-mute-r\), var\(--art-mute-g\), var\(--art-mute-b\), 0\.3\)/.test(field) &&
+    /rgb\(var\(--art-dark-r\) var\(--art-dark-g\) var\(--art-dark-b\)\) 100%/.test(field) &&
+    // No fixed hue anywhere in the field: every colour in it is a palette number.
+    !/#[0-9a-f]{3,8}/i.test(field),
+  "styles.css",
+)
+check(
+  "the picture is feathered by the three asymmetric scrims",
+  /linear-gradient\(90deg,\s*rgba\(18, 18, 18, 0\.96\) 0%,\s*rgba\(18, 18, 18, 0\.96\) 26%,\s*rgba\(18, 18, 18, 0\.65\) 46%,\s*rgba\(18, 18, 18, 0\) 68%\)/.test(scrims) &&
+    /linear-gradient\(0deg,\s*#121212 0%,\s*#121212 12%,\s*rgba\(18, 18, 18, 0\) 45%\)/.test(scrims) &&
+    /linear-gradient\(180deg,\s*rgba\(18, 18, 18, 0\.70\) 0%,\s*rgba\(18, 18, 18, 0\) 18%\)/.test(scrims) &&
+    /radial-gradient\([\s\S]{0,80}?rgba\(var\(--hero-accent-r\), var\(--hero-accent-g\), var\(--hero-accent-b\), 0\.06\)/.test(scrims),
+  "styles.css",
+)
+check(
+  "a title change turns two painted sheets over instead of animating the palette",
+  // Nothing on the cinematic stage animates a palette number any more: that is a repaint of every
+  // gradient that reads it, once per frame, for the length of the fade.
+  !/\.stage\.art-dynamic[^{]*\{[^}]*transition:[^}]*--art-/.test(css) &&
+    // Each sheet is a whole surface painted from one frame's palette, and the fade is one opacity
+    // - the one property in it the compositor owns.
+    /transition:\s*opacity 0\.9s ease-in-out/.test(sheet) &&
+    /\.stage-sheet\.is-front \{ opacity: 1; \}/.test(css) &&
+    // One pair per surface - the field and the lower ramp - each with a front.
+    (stage.match(/sheets\.painted\.map\(/g) || []).length === 2 &&
+    ["field", "ramp"].every((surface) => stage.includes(`stage-sheet stage-${surface} is-front`)) &&
+    // The field's two sheets are opaque, so the incoming one is painted while it is invisible and
+    // the outgoing one is only dropped once it is covered: the page's ink never shows through the
+    // pair mid-fade.
+    /\.stage-field:not\(\.is-front\) \{ transition: opacity 0\.2s linear 0\.9s; \}/.test(css) &&
+    /transition:\s*none/.test(dynamicScrim) &&
+    /prefers-reduced-motion[\s\S]{0,700}?\.stage-sheet,/.test(css) &&
+    /prefers-reduced-motion[\s\S]{0,700}?\.stage\.art-dynamic \.stage-img \{ transition: none !important; \}/.test(css),
+  "styles.css and Stage.tsx",
+)
+const copyText = rule(".hero.stage-copy .hero-copy,\n.detail-hero.stage-copy .hero-copy,\n.detail-hero.stage-copy .detail-copy")
+check(
+  "the copy is kept readable by its own shadow, not by a panel over the artwork",
+  /text-shadow:/.test(copyText) && !/background:/.test(copyText),
+  "styles.css",
+)
+check(
+  "the page under the hero is the flat #121212 shelf, not a second wash",
+  /\.stage\.art-dynamic \{[\s\S]{0,100}?background: #121212/.test(css) &&
+    /\.stage\.art-dynamic \.stage-ambient,\s*\n\.stage\.art-dynamic \.stage-scrim \{\s*\n\s*display: none;/.test(css),
+  "styles.css",
+)
+check(
+  "the cinematic background trailer plays inside the picture's frame, not over it",
+  /left:\s*0/.test(rule(".stage.art-dynamic .stage-reel")) &&
+    /width:\s*100%/.test(rule(".stage.art-dynamic .stage-reel")) &&
+    /object-fit:\s*cover/.test(rule(".stage.art-dynamic .stage-reel")) &&
+    /object-position:\s*var\(--art-focus-x\) var\(--art-focus-y\)/.test(rule(".stage.art-dynamic .stage-reel")) &&
+    /(<div className="stage-art">|<div className=\{[^}]*"stage-art[^}]*\}>)[\s\S]{0,3000}<StageReel/.test(stage),
+  "styles.css and Stage.tsx",
+)
+check(
+  "every cinematic page is lit by its own artwork",
+  /const CINEMA_LOOK: StageLook = \{[\s\S]{0,160}?dynamic:\s*true/.test(stage) &&
+    ["Home.tsx", "Library.tsx", "Favorites.tsx", "WorthWatching.tsx"].every((page) =>
+      /useCinemaStage\(/.test(readFileSync(`src/pages/${page}`, "utf8")),
+    ) &&
+    !/useDynamicCinemaStage/.test(stage),
+  "Stage.tsx and the cinematic pages",
+)
+check(
+  "the accent is clamped so it reads on the page and under either ink",
+  /const FALLBACK_HERO_ACCENT: RGB = \[14, 165, 233\]/.test(accentLib) &&
+    /const DARK_SURFACE: RGB = \[18, 18, 18\]/.test(accentLib) &&
+    /contrastRatio\(color, DARK_SURFACE\) < 3/.test(accentLib) &&
+    /Math\.max\(darkContrast, whiteContrast\) < 4\.5/.test(accentLib),
+  "heroAccent.ts",
 )
 
 // --------------------------------------------------------------------------- the wash over it
 
-/* One wash, four layers, three sets of numbers. A page states where its copy stands and how much of
-   the picture is left alone beyond it; it does not bring a gradient of its own. */
+/* One lower ramp is stated for the pages that are not lit by their own artwork; the cinematic
+   pages paint the same ramp as two sheets. Both are built only from palette numbers. */
 const scrim = rule(".stage-scrim")
 const heroScrim = rule(".stage.pace-cinema .stage-scrim")
+const dynamicScrimRule = rule(".stage.art-dynamic .stage-scrim")
 const focusScrim = rule(".stage.pace-focus .stage-scrim")
-check("the wash is defined once, for every page that has a backdrop", /background:/.test(scrim), scrim)
 check(
-  "and the pages that share it state its numbers rather than a gradient of their own",
-  /--scrim-pool:/.test(heroScrim) &&
-    /--scrim-art-at:/.test(heroScrim) &&
+  "the shared lower wash is one palette ramp, not a fixed gradient",
+  /background:/.test(scrim) &&
+    /rgba\(var\(--art-r\), var\(--art-g\), var\(--art-b\)/.test(scrim) &&
+    /rgb\(var\(--art-deep-r\) var\(--art-deep-g\) var\(--art-deep-b\)\) 100%/.test(scrim) &&
+    !/#[0-9a-f]{3,8}/i.test(scrim.replace(/background:|linear-gradient|radial-gradient/g, "")),
+  "styles.css",
+)
+check(
+  "the cinematic pages leave the image treatment to their paired palette sheets",
+  /--scrim-art-at:/.test(heroScrim) &&
     !/background:/.test(heroScrim) &&
+    /background:\s*none/.test(dynamicScrimRule) &&
+    /transition:\s*none/.test(dynamicScrimRule) &&
     !/background:/.test(focusScrim),
   "styles.css",
 )
-check(
-  "every colour in the wash is the page's own background or the artwork's own colour",
-  /rgba\(var\(--bg-rgb\)/.test(scrim) &&
-    /rgba\(var\(--art-r\), var\(--art-g\), var\(--art-b\)/.test(scrim) &&
-    /rgba\(var\(--art-deep-r\), var\(--art-deep-g\), var\(--art-deep-b\)/.test(scrim) &&
-    !/#[0-9a-f]{3,6}/i.test(scrim.replace(/background:|linear-gradient|radial-gradient/g, "")),
-  "styles.css",
-)
-/* INK & EMBER: the page's background is one flat ink, not a wash of its own - the artwork behind a
-   hero is the only picture on the screen. The stage still ramps to that same token, which is what
-   lets the hero and the rows stand on one picture. */
-check(
-  "the page's own background is one ink, and the wash ends in that same token",
-  /--bg: #0b0c0e/.test(css) &&
-    /--bg-rgb: 11, 12, 14/.test(css) &&
-    /background:\s*var\(--bg\)/.test(css) &&
-    // The wash ends in one variable, and that variable is the page's ink everywhere except Home,
-    // which reads the colour off its own artwork.
-    /var\(--scrim-floor\) 100%/.test(scrim) && /--scrim-floor: var\(--bg\)/.test(scrim),
-  "styles.css",
-)
 /* The picture leaves the screen through the wash rather than at an edge: the artwork's own mask
-   fades out over the last half of the frame and the ramp under it reaches the page's background
-   before the rows, which is what keeps the hero and the content below it on one picture. */
+   fades out over the lower half of the frame and the ramp under it reaches the artwork's deep
+   shade before the rows, which is what keeps the hero and the content below it on one picture. */
 check(
-  "the artwork leaves the screen through the wash rather than at an edge",
-  /mask-image: linear-gradient\(to bottom, #000 0%, #000 46%/.test(img) &&
-    /rgba\(0, 0, 0, 0\.14\) 92%, transparent 100%/.test(img) &&
-    /var\(--scrim-floor\) 90%/.test(scrim),
+  "the primary action and the active dot take the artwork's accent and ink",
+  /\.hero \.actions \.btn-primary,[\s\S]{0,500}?background: rgb\(var\(--hero-accent-r\), var\(--hero-accent-g\), var\(--hero-accent-b\)\);[\s\S]{0,200}?color: rgb\(var\(--hero-accent-ink-r\), var\(--hero-accent-ink-g\), var\(--hero-accent-ink-b\)\);/.test(css) &&
+    /\.hero-carousel \.carousel-dot\.on \{[\s\S]{0,160}?background: rgb\(var\(--hero-accent-r\), var\(--hero-accent-g\), var\(--hero-accent-b\)\)/.test(css),
   "styles.css",
 )
-/* Home's rows stand on the picture rather than under it, so its ramp ends in the deep tone read
-   from the artwork itself instead of the app's ink - a different near-black for every title, dark
-   enough for a poster's caption and never a stripe: one gradient, and only its last colour moves. */
 check(
-  "and the rows below the hero stand on the colour the artwork gave the page",
-  /rgba\(var\(--scrim-floor-rgb\), 0\.94\) var\(--scrim-floor-at\)/.test(scrim) &&
-    /--scrim-floor: var\(--bg\)/.test(scrim) &&
-    /\.stage\.pace-cinema \.stage-scrim \{[\s\S]{0,700}?--scrim-floor-rgb: var\(--art-deep-r\), var\(--art-deep-g\), var\(--art-deep-b\)/.test(css) &&
-    /\.stage\.pace-cinema \.stage-scrim \{[\s\S]{0,700}?--scrim-floor: rgb\(var\(--art-deep-r\) var\(--art-deep-g\) var\(--art-deep-b\)\)/.test(css),
+  "the page's own ink remains the fallback where there is no artwork",
+  /--bg: #0b0c0e/.test(css) && /--bg-rgb: 11, 12, 14/.test(css) && /background:\s*var\(--bg\)/.test(css),
+  "styles.css",
+)
+/* The cinematic rows stand on the picture rather than under it, so the ramp ends in the deep tone
+   read from the artwork itself instead of the app's ink - a different near-black for every title,
+   dark enough for a poster's caption and never a stripe. */
+check(
+  "and the rows below the hero stand on the same flat ink the scrim resolves to",
+  /background: #121212/.test(dynamic) &&
+    /linear-gradient\(0deg,\s*#121212 0%,\s*#121212 12%/.test(scrims) &&
+    /display: none/.test(dynamicScrim),
+  "styles.css",
+)
+check(
+  "no second full-width wash darkens the artwork",
+  !/linear-gradient\(90deg/.test(rule(".stage-scrim")) &&
+    !/linear-gradient\(90deg/.test(rule(".hero::before,\n.detail-hero::before")) &&
+    /linear-gradient\(180deg/.test(rule(".hero::before,\n.detail-hero::before")),
   "styles.css",
 )
 
@@ -193,6 +514,20 @@ check(
   "a section heading is set to be read from the couch",
   /font-weight:\s*600/.test(heading) && /color:\s*var\(--text\)/.test(heading) && /font-size:\s*19px/.test(heading),
   heading,
+)
+/* A card names its title in type. A wordmark - a title's name in its own artwork - is a hero's and
+   a title page's head, set at the size it was drawn for; under a poster it is smaller than the name
+   it replaces, so the rows do not draw one. This assertion keeps the option from creeping back into
+   a card. */
+const cardSource = readFileSync("src/components/Cards.tsx", "utf8")
+check(
+  "a row card names its title in type, never with a wordmark",
+  /className="card-title"/.test(cardSource) &&
+    /\{title\}/.test(cardSource) &&
+    !/card-logo|logoSrc|preferLogos|showLogo|seriesLogo/.test(cardSource) &&
+    // The wordmark renderer still exists for the hero and the page heads.
+    /export function TitleLogo/.test(readFileSync("src/components/Title.tsx", "utf8")),
+  "Cards.tsx and Title.tsx",
 )
 check(
   "and a card's own metadata sits a step under its name rather than beside it",
@@ -251,10 +586,21 @@ check(
   "styles.css and Shell.tsx",
 )
 check(
-  "and that rail is out of the flow, shaded by a gradient that ends clear rather than by a bar",
-  /\.shell\.full-bleed > \.side \{[\s\S]{0,300}?position: absolute/.test(css) &&
-    /\.shell\.full-bleed > \.side \{[\s\S]{0,1200}?linear-gradient/.test(css) &&
-    /\.shell\.full-bleed > \.side \{[\s\S]{0,1400}?border-bottom-color: transparent/.test(css),
+  "and that rail is out of the flow with no background, blur or border",
+  /\.shell\.full-bleed > \.side \{[\s\S]{0,500}?position: absolute/.test(css) &&
+    /\.shell\.full-bleed > \.side \{[\s\S]{0,500}?background: transparent/.test(css) &&
+    /\.shell\.full-bleed > \.side \{[\s\S]{0,500}?backdrop-filter: none/.test(css) &&
+    /\.shell\.full-bleed > \.side \{[\s\S]{0,500}?border: 0/.test(css) &&
+    !/\.shell\.full-bleed > \.side \{[\s\S]{0,700}?linear-gradient/.test(css) &&
+    !/\.shell::before\s*\{/.test(css),
+  "styles.css",
+)
+check(
+  "the navigation has no background on desktop, television or phone",
+  /background:\s*transparent/.test(rule(".side")) &&
+    /backdrop-filter:\s*none/.test(rule(".side")) &&
+    /\.nav \{[\s\S]{0,260}?background: transparent/.test(css) &&
+    !/\.live-hero::after\s*\{/.test(css),
   "styles.css",
 )
 check(

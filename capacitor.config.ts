@@ -1,7 +1,8 @@
 import type { CapacitorConfig } from "@capacitor/cli"
 
 const config: CapacitorConfig = {
-  appId: "app.miru.tv",
+  // Keep the ID that the installed phone and TV apps already use, so this build updates them.
+  appId: "app.mirufin.tv",
   appName: "Miru",
   webDir: "dist",
   android: {

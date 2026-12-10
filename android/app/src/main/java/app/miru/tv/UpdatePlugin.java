@@ -17,6 +17,7 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.security.MessageDigest;
 
 @CapacitorPlugin(name = "Updater")
 public class UpdatePlugin extends Plugin {
@@ -49,37 +50,64 @@ public class UpdatePlugin extends Plugin {
             String scheme = uri.getScheme();
             String host = uri.getHost();
             String path = uri.getPath();
-            if (host == null || path == null || !path.endsWith("/miru.apk")) return false;
-            if ("https".equalsIgnoreCase(scheme)) return true;
-            if (!"http".equalsIgnoreCase(scheme)) return false;
-            return isLocalHost(host);
+            return "https".equalsIgnoreCase(scheme) && isTrustedHost(host)
+                && path != null && path.toLowerCase(java.util.Locale.ROOT).endsWith(".apk");
         } catch (Exception ignored) {
             return false;
         }
     }
 
-    private static boolean isLocalHost(String host) {
+    private static boolean isTrustedHost(String host) {
+        if (host == null) return false;
         String value = host.toLowerCase(java.util.Locale.ROOT);
-        if ("localhost".equals(value) || value.endsWith(".local") || value.equals("::1") || value.startsWith("fc") || value.startsWith("fd") || value.startsWith("fe80:")) return true;
-        String[] octets = value.split("\\.");
-        if (octets.length != 4) return false;
-        try {
-            int a = Integer.parseInt(octets[0]);
-            int b = Integer.parseInt(octets[1]);
-            int c = Integer.parseInt(octets[2]);
-            int d = Integer.parseInt(octets[3]);
-            if (a < 0 || a > 255 || b < 0 || b > 255 || c < 0 || c > 255 || d < 0 || d > 255) return false;
-            return a == 10 || a == 127 || (a == 172 && b >= 16 && b <= 31) || (a == 192 && b == 168) || (a == 169 && b == 254);
-        } catch (NumberFormatException ignored) {
-            return false;
+        return "github.com".equals(value)
+            || "api.github.com".equals(value)
+            || "raw.githubusercontent.com".equals(value)
+            || value.endsWith(".githubusercontent.com");
+    }
+
+    private static boolean validSha256(String value) {
+        return value != null && value.matches("(?i)[0-9a-f]{64}");
+    }
+
+    private static byte[] parseHex(String value) {
+        byte[] bytes = new byte[value.length() / 2];
+        for (int i = 0; i < bytes.length; i++) {
+            int high = Character.digit(value.charAt(i * 2), 16);
+            int low = Character.digit(value.charAt(i * 2 + 1), 16);
+            if (high < 0 || low < 0) throw new IllegalArgumentException("Invalid SHA-256 checksum.");
+            bytes[i] = (byte) ((high << 4) + low);
         }
+        return bytes;
+    }
+
+    @PluginMethod
+    public void consumeInstallResult(PluginCall call) {
+        JSObject result = new JSObject();
+        Context context = getContext();
+        if (context == null) {
+            result.put("version", "");
+            call.resolve(result);
+            return;
+        }
+        result.put(
+            "version",
+            context.getSharedPreferences("miru.updater", Context.MODE_PRIVATE).getString("installedVersion", "")
+        );
+        context.getSharedPreferences("miru.updater", Context.MODE_PRIVATE)
+            .edit()
+            .remove("installedVersion")
+            .apply();
+        call.resolve(result);
     }
 
     @PluginMethod
     public void install(PluginCall call) {
         String url = call.getString("url", "");
-        if (url == null || !isTrustedUpdateUrl(url)) {
-            call.reject("That update address is not a trusted Miru server.");
+        String expectedSha = call.getString("sha256", "");
+        long expectedSize = call.getData().optLong("size", -1L);
+        if (url == null || !isTrustedUpdateUrl(url) || !validSha256(expectedSha) || expectedSize <= 0) {
+            call.reject("The update address or its integrity information is invalid.");
             return;
         }
         if (getContext() == null) {
@@ -95,6 +123,7 @@ public class UpdatePlugin extends Plugin {
         }
 
         HttpURLConnection connection = null;
+        File file = stagedApk(getContext());
         try {
             connection = (HttpURLConnection) new URL(url).openConnection();
             connection.setInstanceFollowRedirects(true);
@@ -104,38 +133,59 @@ public class UpdatePlugin extends Plugin {
             connection.connect();
             int status = connection.getResponseCode();
             if (status < 200 || status >= 300) {
-                call.reject("The update could not be downloaded.");
+                call.reject("The update could not be downloaded (HTTP " + status + ").");
                 return;
             }
-            File file = stagedApk(getContext());
+            if (!"https".equalsIgnoreCase(connection.getURL().getProtocol()) || !isTrustedHost(connection.getURL().getHost())) {
+                call.reject("The update redirected to an untrusted address.");
+                return;
+            }
             // A half-written copy from an earlier attempt would be installed as-is.
             if (file.exists() && !file.delete()) {
                 call.reject("Miru could not clear the previous update download.");
                 return;
             }
             long length = connection.getContentLengthLong();
+            if (length > 0 && length != expectedSize) {
+                call.reject("The update size does not match the manifest.");
+                return;
+            }
             long received = 0;
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
             try (InputStream input = connection.getInputStream(); FileOutputStream output = new FileOutputStream(file)) {
                 byte[] buffer = new byte[16384];
                 int reported = -1;
                 int count;
                 while ((count = input.read(buffer)) != -1) {
+                    if (received + count > expectedSize) {
+                        throw new IllegalStateException("The update is larger than the manifest allows.");
+                    }
                     output.write(buffer, 0, count);
+                    digest.update(buffer, 0, count);
                     received += count;
-                    if (length > 0) {
-                        int percent = (int) (received * 100 / length);
-                        if (percent != reported) {
-                            reported = percent;
-                            JSObject event = new JSObject();
-                            event.put("percent", percent);
-                            notifyListeners("progress", event);
-                        }
+                    int percent = (int) Math.min(100, received * 100 / expectedSize);
+                    if (percent != reported) {
+                        reported = percent;
+                        JSObject event = new JSObject();
+                        event.put("percent", percent);
+                        event.put("received", received);
+                        event.put("total", expectedSize);
+                        notifyListeners("progress", event);
                     }
                 }
+                output.getFD().sync();
             }
-            if (length > 0 && received != length) {
+            if (received != expectedSize) {
                 file.delete();
                 call.reject("The update download was incomplete. Choose Install update again.");
+                return;
+            }
+            if (!MessageDigest.isEqual(
+                digest.digest(),
+                parseHex(expectedSha)
+            )) {
+                file.delete();
+                call.reject("The update checksum did not match the manifest. The file was discarded.");
                 return;
             }
             if (!looksLikeApk(file)) {
@@ -150,6 +200,7 @@ public class UpdatePlugin extends Plugin {
             getContext().startActivity(intent);
             call.resolve();
         } catch (Exception error) {
+            if (file.exists()) file.delete();
             call.reject(error.getMessage() == null ? "The update could not be installed." : error.getMessage());
         } finally {
             if (connection != null) connection.disconnect();

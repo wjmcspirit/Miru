@@ -65,10 +65,12 @@ export interface PlaybackStep {
  * reported once, and a pause is reported when the viewer's intent changes rather than when the
  * picture stops. Buffering is not a pause and not a start - a stream that has stalled has not
  * been started or paused by anyone - so it leaves the mark alone apart from the intent it carries.
+ * An ended stream is stopped whatever the viewer's intent was, so its mark is paused and the
+ * progress timer has nothing left to send.
  */
 export function playbackStep(mark: PlaybackMark, signal: PlaybackSignal): PlaybackStep {
   const playing = !signal.paused && !signal.buffering && !signal.ended
-  const next: PlaybackMark = { started: mark.started || playing, paused: signal.paused }
+  const next: PlaybackMark = { started: mark.started || playing, paused: signal.ended ? true : signal.paused }
   if (signal.ended) return { mark: next, report: null }
   if (playing && !mark.started) return { mark: next, report: { kind: "start", paused: false } }
   if (signal.paused && mark.started && !mark.paused) return { mark: next, report: { kind: "progress", paused: true } }

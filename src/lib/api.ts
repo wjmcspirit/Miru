@@ -414,7 +414,14 @@ export function recentEpisodes(
   parentId: string,
   start: number,
   limit: number,
-  options?: { filters?: string; genreId?: string; studioId?: string; order?: string },
+  options?: {
+    filters?: string
+    genreId?: string
+    studioId?: string
+    order?: string
+    minDateCreated?: Date
+    includeAllImages?: boolean
+  },
 ) {
   const params = new URLSearchParams({
     ParentId: parentId,
@@ -424,13 +431,14 @@ export function recentEpisodes(
     SortOrder: options?.order === "Ascending" ? "Ascending" : "Descending",
     StartIndex: String(start),
     Limit: String(limit),
-    Fields: `${CARD_FIELDS},DateCreated,SeriesId,SeriesName,ParentIndexNumber,IndexNumber,SeriesPrimaryImageTag`,
-    EnableImageTypes: "Primary",
+    Fields: `${CARD_FIELDS},DateCreated,BackdropImageTags,ParentBackdropItemId,ParentBackdropImageTags,ParentThumbItemId,ParentThumbImageTag,SeriesId,SeriesName,ParentIndexNumber,IndexNumber,SeriesPrimaryImageTag`,
+    EnableImageTypes: options?.includeAllImages ? CARD_IMAGES : "Primary",
     ImageTypeLimit: "1",
   })
   if (options?.filters) params.set("Filters", options.filters)
   if (options?.genreId) params.set("GenreIds", options.genreId)
   if (options?.studioId) params.set("StudioIds", options.studioId)
+  if (options?.minDateCreated) params.set("MinDateCreated", options.minDateCreated.toISOString())
   return jf<ItemList>(`/Users/${userId}/Items?${params}`)
 }
 
@@ -675,6 +683,24 @@ export function episodes(userId: string, seriesId: string, seasonId?: string) {
     Fields: "Overview,UserData,ImageTags,RunTimeTicks,ParentIndexNumber,SeriesName,PremiereDate,SeasonId,ParentId,MediaStreams",
   })
   if (seasonId) params.set("seasonId", seasonId)
+  return jf<ItemList>(`/Shows/${seriesId}/Episodes?${params}`)
+}
+
+/**
+ * A series' episodes in the order the server plays them, in the few fields autoplay needs.
+ *
+ * Autoplay asks one question - which entry follows the one playing - and the answer is the
+ * server's own order. Asking the season browser's `episodes` call instead would fetch overviews,
+ * images and media streams for a whole series every time an episode opens; this keeps the read to
+ * the ids and the run's season and episode numbers. A failed read is the caller's to absorb: the
+ * player stays on the title it finished.
+ */
+export function seriesRun(userId: string, seriesId: string) {
+  const params = new URLSearchParams({
+    userId,
+    Fields: "SeasonId,ParentIndexNumber,IndexNumber",
+    EnableImages: "false",
+  })
   return jf<ItemList>(`/Shows/${seriesId}/Episodes?${params}`)
 }
 
@@ -950,6 +976,20 @@ export function search(userId: string, term: string) {
     // stays alphabetical, so one order suits every group the page draws.
     SortBy: "SeriesName,ParentIndexNumber,IndexNumber,SortName",
     Fields: `${CARD_FIELDS},SeriesId,SeriesName,SeasonId,ParentIndexNumber,IndexNumber`,
+  })
+  return jf<ItemList>(`/Users/${userId}/Items?${params}`)
+}
+
+/** Narrow artwork lookup for the episode or series named by a Live TV guide entry. */
+export function liveTvArtworkSearch(userId: string, term: string, kind: "Episode" | "Series") {
+  const params = new URLSearchParams({
+    SearchTerm: term,
+    Recursive: "true",
+    IncludeItemTypes: kind,
+    Limit: "24",
+    Fields: `${CARD_FIELDS},BackdropImageTags,ParentBackdropItemId,ParentBackdropImageTags,ParentThumbItemId,ParentThumbImageTag,SeriesId,SeriesName,SeriesPrimaryImageTag,ParentIndexNumber,IndexNumber`,
+    EnableImageTypes: CARD_IMAGES,
+    ImageTypeLimit: "1",
   })
   return jf<ItemList>(`/Users/${userId}/Items?${params}`)
 }
@@ -1363,6 +1403,7 @@ export interface SubtitleChoice {
   label: string
   src?: string
   burn: boolean
+  external?: boolean
 }
 
 export interface AudioChoice {
@@ -1376,12 +1417,29 @@ export interface PlaybackPlan {
   liveStreamId?: string
   url: string
   mode: "direct" | "remux" | "hls"
+  /** Whether this source can be transcoded if the viewer selects a bitrate cap. */
+  supportsTranscoding?: boolean
   mimeType?: string
   /** Live TV only: which of the channel's two streams this plan hands the player. */
   liveStream?: "transcode" | "direct"
   offsetTicks: number
   subtitles: SubtitleChoice[]
   audio: AudioChoice[]
+  /** The source file's own picture and sound, for the playback information panel. */
+  media?: {
+    width?: number
+    height?: number
+    videoCodec?: string
+    videoRange?: string
+    audioCodec?: string
+    audioChannels?: number
+    audioLanguage?: string
+    /** The file's total bitrate, or the best stream bitrate the server listed. */
+    bitrate?: number
+    container?: string
+  }
+  /** The audio track the server will play when no choice was made. */
+  defaultAudioIndex?: number
   runTimeTicks?: number
 }
 
@@ -1393,19 +1451,46 @@ function subtitleChoices(itemId: string, source: MediaSource): SubtitleChoice[] 
       if (stream.IsTextSubtitleStream && stream.Index != null) {
         const delivery = stream.DeliveryUrl ? playbackUrl(stream.DeliveryUrl) : undefined
         const built = mediaUrl(`/Videos/${itemId}/${source.Id}/Subtitles/${stream.Index}/Stream.vtt`)
-        return { index: stream.Index, label, src: delivery || built, burn: false }
+        return { index: stream.Index, label, src: delivery || built, burn: false, external: stream.IsExternal }
       }
-      return { index: stream.Index ?? 0, label, burn: true }
+      return { index: stream.Index ?? 0, label, burn: true, external: stream.IsExternal }
     })
 }
 
 function audioChoices(source: MediaSource): AudioChoice[] {
   return (source.MediaStreams || [])
     .filter((stream) => stream.Type === "Audio" && stream.Index != null)
-    .map((stream) => ({
-      index: stream.Index as number,
-      label: stream.DisplayTitle || stream.Language || stream.Codec || `Audio ${stream.Index}`,
-    }))
+    .map((stream) => {
+      const displayed = stream.DisplayTitle || stream.Title || ""
+      const details = [
+        displayed || stream.Language,
+        !displayed && stream.Title,
+        !displayed && stream.Codec?.toUpperCase(),
+        stream.ChannelLayout || (stream.Channels ? `${stream.Channels} ch` : ""),
+        stream.IsDefault ? "Default" : "",
+      ].filter((value): value is string => Boolean(value))
+      return {
+        index: stream.Index as number,
+        label: [...new Set(details)].join(" · ") || stream.Codec?.toUpperCase() || `Audio ${stream.Index}`,
+      }
+    })
+}
+
+/** The source file's picture and sound, without guessing what a transcode will produce. */
+function planMedia(source: MediaSource): NonNullable<PlaybackPlan["media"]> {
+  const video = streamByType(source, "Video")
+  const audio = streamByType(source, "Audio", source.DefaultAudioStreamIndex)
+  return {
+    width: video?.Width,
+    height: video?.Height,
+    videoCodec: video?.Codec,
+    videoRange: video?.VideoRange,
+    audioCodec: audio?.Codec,
+    audioChannels: audio?.Channels,
+    audioLanguage: audio?.Language,
+    bitrate: source.Bitrate || video?.BitRate || audio?.BitRate,
+    container: source.Container,
+  }
 }
 
 function liveStreamContainer(source: MediaSource) {
@@ -1569,12 +1654,14 @@ export async function openPlayback(options: {
   forceTranscode?: boolean
   native?: boolean
   itemType?: string
+  /** A one-off quality ceiling. The saved preference is used when this is absent. */
+  maxBitrate?: number
   /** Second attempt for live TV: try the other stream type (direct MPEG-TS vs HLS transcode). */
   alternateLiveStream?: boolean
   /** Route flag `live=1` — use Jellyfin live TV playback even if Type is missing. */
   forceLive?: boolean
 }): Promise<PlaybackPlan> {
-  const maxBitrate = loadPrefs().maxBitrate
+  const maxBitrate = options.maxBitrate ?? loadPrefs().maxBitrate
   const native = Boolean(options.native)
   const isChannel = Boolean(options.forceLive) || isLiveTvChannel({ Type: options.itemType })
   const base = {
@@ -1622,11 +1709,14 @@ export async function openPlayback(options: {
       liveStreamId: source.LiveStreamId,
       url: stream.url,
       mode: stream.mode,
+      supportsTranscoding: source.SupportsTranscoding !== false || Boolean(source.TranscodingUrl),
       mimeType: stream.mimeType,
       liveStream: stream.liveStream,
       offsetTicks: 0,
       subtitles: subtitleChoices(options.itemId, source),
       audio: audioChoices(source),
+      media: planMedia(source),
+      defaultAudioIndex: source.DefaultAudioStreamIndex,
       runTimeTicks: source.RunTimeTicks,
     }
   }
@@ -1652,9 +1742,12 @@ export async function openPlayback(options: {
         mediaSourceId: source.Id,
         url,
         mode: "direct",
+        supportsTranscoding: source.SupportsTranscoding !== false,
         offsetTicks: options.startTicks,
         subtitles: subtitleChoices(options.itemId, source),
         audio: audioChoices(source),
+        media: planMedia(source),
+        defaultAudioIndex: source.DefaultAudioStreamIndex,
         runTimeTicks: source.RunTimeTicks,
       }
     }
@@ -1669,9 +1762,12 @@ export async function openPlayback(options: {
         mediaSourceId: source.Id,
         url: mediaUrl(`/Videos/${options.itemId}/stream.mp4?${params}`),
         mode: "remux",
+        supportsTranscoding: source.SupportsTranscoding !== false,
         offsetTicks: options.startTicks,
         subtitles: subtitleChoices(options.itemId, source),
         audio: audioChoices(source),
+        media: planMedia(source),
+        defaultAudioIndex: source.DefaultAudioStreamIndex,
         runTimeTicks: source.RunTimeTicks,
       }
     }
@@ -1692,9 +1788,12 @@ export async function openPlayback(options: {
     mediaSourceId: source.Id,
     url: playbackUrl(source.TranscodingUrl),
     mode: "hls",
+    supportsTranscoding: true,
     offsetTicks: options.startTicks,
     subtitles: subtitleChoices(options.itemId, source),
     audio: audioChoices(source),
+    media: planMedia(source),
+    defaultAudioIndex: source.DefaultAudioStreamIndex,
     runTimeTicks: source.RunTimeTicks,
   }
 }

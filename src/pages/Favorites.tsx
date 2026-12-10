@@ -291,7 +291,6 @@ export function FavoritesPage() {
               item={item}
               layout={wide ? "wide" : "poster"}
               size={prefs.posterSize}
-              showLogo
               href={itemCardHref(item)}
               detail={item.Type === "BoxSet" ? collectionSizeLabel(item.ChildCount) : undefined}
             />

@@ -6,10 +6,14 @@
     Node.js nor this source tree. The installer is per user and needs no administrator.
 
     Usage:  .\installer\build.ps1
-            .\installer\build.ps1 -SkipApp    # reuse the dist that is already built
+            .\installer\build.ps1 -SkipApp -WebDir C:\build\dist
+            .\installer\build.ps1 -StageDir C:\temp\miru-build -DistributionDir C:\Miru\distribution
 #>
 param(
-    [switch]$SkipApp
+    [switch]$SkipApp,
+    [string]$StageDir = (Join-Path $env:TEMP "miru-server-build-$PID"),
+    [string]$DistributionDir = (Join-Path $PSScriptRoot '..\distribution'),
+    [string]$WebDir = (Join-Path $PSScriptRoot '..\dist')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -21,9 +25,13 @@ Set-Location (Split-Path -Parent $PSScriptRoot)
 function Step($text) { Write-Host "==> $text" -ForegroundColor Cyan }
 function Note($text) { Write-Host "    $text" }
 
-$work = Join-Path (Get-Location) 'node_modules\.miru\win'
-$out = Join-Path (Get-Location) 'installer\dist'
-Remove-Item $work, $out -Recurse -Force -ErrorAction SilentlyContinue
+$stageRoot = [System.IO.Path]::GetFullPath($StageDir)
+if (Test-Path $stageRoot) {
+    throw "Staging directory already exists and will be preserved: $stageRoot. Choose a new -StageDir."
+}
+$work = Join-Path $stageRoot 'win'
+$out = Join-Path $stageRoot 'installer'
+$distribution = [System.IO.Path]::GetFullPath($DistributionDir)
 New-Item -ItemType Directory -Force -Path $work, $out | Out-Null
 
 function Write-Text([string]$path, [string]$text) {
@@ -47,7 +55,7 @@ if ($LASTEXITCODE -ne 0) { throw 'The server bundle failed.' }
 # leaves the server byte for byte identical: stamped by the server alone, such a build would find
 # the previous app already unpacked and go on serving the old pages.
 Step 'Packing the web app into the executable'
-$distRoot = Join-Path (Get-Location) 'dist'
+$distRoot = [System.IO.Path]::GetFullPath($WebDir)
 $webFiles = @(Get-ChildItem $distRoot -Recurse -File |
     ForEach-Object { $_.FullName.Substring($distRoot.Length + 1).Replace('\', '/') } |
     Sort-Object)
@@ -56,6 +64,9 @@ if (-not (Test-Path (Join-Path $distRoot 'index.html'))) { throw "The web app wa
 # The installer carries both the web app's update metadata and the APK it offers. Check that
 # they describe the version in package.json before either is packed into the executable.
 $version = (Get-Content 'package.json' -Raw | ConvertFrom-Json).version
+$productVersionText = Get-Content 'shared\productVersion.ts' -Raw
+$productVersion = [regex]::Match($productVersionText, 'MIRU_PRODUCT_VERSION\s*=\s*"([^"]+)"').Groups[1].Value
+if ($productVersion -ne $version) { throw "shared/productVersion.ts says $productVersion but package.json says $version." }
 $updatePath = Join-Path $distRoot 'miru-update.json'
 if (-not (Test-Path $updatePath)) { throw "The update manifest was not found at $updatePath." }
 $updateVersion = (Get-Content $updatePath -Raw | ConvertFrom-Json).version
@@ -109,6 +120,7 @@ Copy-Item 'Miru Server.vbs' (Join-Path $out 'Miru Server.vbs') -Force
 New-Item -ItemType Directory -Force -Path (Join-Path $out 'tray') | Out-Null
 Copy-Item 'tray\miru.ps1' (Join-Path $out 'tray\miru.ps1') -Force
 Copy-Item 'tray\miru-tray.ico' (Join-Path $out 'tray\miru-tray.ico') -Force
+Copy-Item 'tray\miru-update.ps1' (Join-Path $out 'tray\miru-update.ps1') -Force
 
 Step 'Building the installer'
 $wix = (Get-Command wix.exe -ErrorAction SilentlyContinue)
@@ -121,3 +133,11 @@ if ($LASTEXITCODE -ne 0) { throw 'The installer could not be built.' }
 Note "Server:    $exe ($([Math]::Round((Get-Item $exe).Length / 1MB, 1)) MB)"
 Note "Installer: $msi ($([Math]::Round((Get-Item $msi).Length / 1MB, 1)) MB)"
 Note 'Both are unsigned, so Windows SmartScreen asks before running them the first time.'
+
+$permanentMsi = Join-Path $distribution ("Miru-Server-v$version.msi")
+if (Test-Path $permanentMsi) {
+    throw "A distribution artifact already exists and was not overwritten: $permanentMsi. Choose another -DistributionDir."
+}
+New-Item -ItemType Directory -Force -Path $distribution | Out-Null
+Copy-Item -LiteralPath $msi -Destination $permanentMsi
+Note "Permanent copy: $permanentMsi"

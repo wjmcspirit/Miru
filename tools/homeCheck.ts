@@ -319,8 +319,16 @@ const saved = [
   { id: "continue", visible: false, style: "landscape" as const, size: "medium" as const },
 ]
 const merged = mergeHomeRows(saved, ["l1", "l2"])
+const liveDefault = mergeHomeRows([], ["live"], "live").find((row) => row.id === "lib:live")
+const savedLivePortrait = mergeHomeRows(
+  [{ id: "lib:live", visible: true, style: "poster" as const }],
+  ["live"],
+  "live",
+).find((row) => row.id === "lib:live")
 
 same("an arranged row keeps its place", merged[0].id, "lib:l2")
+same("a newly added Live TV row defaults to landscape artwork", liveDefault?.style, "landscape")
+same("an existing Live TV portrait choice remains saved", savedLivePortrait?.style, "poster")
 same("and its shape and size", [merged[0].style, merged[0].size], ["poster", "large"])
 same("a row the viewer turned off stays off", merged.find((row) => row.id === "continue")?.visible, false)
 same("a library the server no longer reports is dropped", merged.some((row) => row.id === "lib:l3"), false)
@@ -407,7 +415,10 @@ check("and the strip under that heading", rule(".scroller").includes("padding-in
 check("the page begins at the shared page inset", rule(".main").includes("padding: 32px var(--page-pad) 80px"), rule(".main").trim())
 check(
   "and the header is inset by the content boundary itself, so it lines up with the content below it",
-  rule(".side").includes("padding: 0 var(--content-pad)") && rule(".side").includes("height: 72px"),
+  // The rail's height is one token, shared with the stage's safe area, so the two can never drift.
+  rule(".side").includes("padding: 0 var(--content-pad)") &&
+    rule(".side").includes("height: var(--rail-h, 72px)") &&
+    /--rail-h:\s*72px/.test(css),
   rule(".side").trim(),
 )
 check(
@@ -597,16 +608,37 @@ check("the facts keep theirs, over two lines at most", rule(".hero.stage-copy .k
 check("and so does the synopsis, over three lines at most", rule(".hero.stage-copy .overview").includes("min-height: 4.35em"))
 check("the actions stay on one row, whatever their labels are", rule(".hero.stage-copy .actions").includes("flex-wrap: nowrap"))
 
-/* The hero is one component - `Hero` - and it draws itself as `.hero.stage-copy` wherever it is
-   used: Home's rotating hero, and the rotating hero at the top of a library. The composition above
-   is therefore written for the component rather than for Home, and nothing may put it back behind
-   a `.home` scope: that is exactly what left a library's hero on `.hero`'s own 520px floor - 62%
-   of the television's 844-unit canvas - with its heading, its count and its grid below the bottom
-   edge. `tools/foldCheck.ts` measures the library's own fold in a browser; this is the wiring. */
+/* Home adds only the rail clearance and a small height increase to the shared cinema carousel.
+   The override is a direct-child Home rule, so library/favorites heroes retain the shared
+   composition and their own fold measurements. */
 check(
-  "the hero's composition is written for the shared component, not for one page",
-  !/\n\.home \.hero/.test(css),
-  "a .home .hero rule would leave every other page on the base hero",
+  "Home alone gives its cinema hero more height and clearance below the fixed rail",
+  /html\.television \.home > \.hero\.hero-carousel\.cinema \{[^}]*height: clamp\(420px, calc\(var\(--app-height, 100dvh\) \* 0\.69\), 640px\)/.test(css) &&
+    /html\.television \.home > \.hero\.hero-carousel\.cinema \.hero-copy \{[^}]*padding-top: max\(104px, calc\(var\(--rail-h, 72px\) \+ 32px\)\)/.test(css),
+  "Home-scoped responsive hero rule",
+)
+const indexHtml = readFileSync("index.html", "utf8")
+check(
+  "TV mode is identified before the first layout paint without changing handheld detection",
+  /root\.classList\.toggle\("television", nativeApp && !handheld\)/.test(indexHtml),
+  "index.html",
+)
+check(
+  "the TV rail is transparent and has no blur over the full-bleed artwork",
+  rule("html.television .shell.full-bleed > .side").includes("background: transparent") &&
+    rule("html.television .shell.full-bleed > .side").includes("backdrop-filter: none"),
+  rule("html.television .shell.full-bleed > .side").trim(),
+)
+check(
+  "the TV cinema stage extends artwork behind the floating rail",
+  rule(".stage.pace-cinema .stage-art").includes("inset: 0") &&
+    rule(".stage.pace-cinema").includes("--art-safe-top: 0px"),
+  rule(".stage.pace-cinema .stage-art").trim(),
+)
+check(
+  "the TV navigation labels remain visible at compact desktop widths",
+  /html\.television \.side-nav \.nav-label,\s*html\.television \.side-end \.nav-label \{ display: block; \}/.test(css),
+  "styles.css",
 )
 const libraryPage = readFileSync("src/pages/Library.tsx", "utf8")
 const deckSource = readFileSync("src/lib/heroDeck.ts", "utf8")
@@ -753,6 +785,13 @@ const itemPage = readFileSync("src/pages/Item.tsx", "utf8")
 const editor = readFileSync("src/components/HomeEditor.tsx", "utf8")
 const settings = readFileSync("src/pages/Settings.tsx", "utf8")
 check(
+  "Live TV's existing row-shape control is named and offers 16:9 or 2:3 artwork without a duplicate",
+  editor.includes('label={liveTvRow ? "Live TV Artwork Layout"') &&
+    editor.includes('{ value: "landscape", label: "Landscape (16:9)" }') &&
+    editor.includes('{ value: "poster", label: "Portrait (2:3)" }'),
+  "HomeEditor.tsx",
+)
+check(
   "the library grid draws at the one shared poster size, and its toolbar changes that one value",
   libraryPage.includes("const size: HomeCardSize = prefs.posterSize") &&
     libraryPage.includes("className={`grid ${style} size-${size}`}") &&
@@ -893,6 +932,22 @@ check(
   home.includes("isLiveTvLibrary") && home.includes(".filter((view) => !isLiveTvLibrary(view))"),
   "Home.tsx",
 )
+check(
+  "Home loads Collections as BoxSet library items instead of the empty latest-items result",
+  home.includes("isCollectionsLibrary(view)") &&
+    home.includes('types: "BoxSet"') &&
+    home.includes('api.latest(userId, view.Id, HOME_ROW_LIMIT)'),
+  "Home.tsx",
+)
+check(
+  "Recently added episodes scans the last 30 days and keeps up to 16 distinct series",
+  home.includes("HOME_EPISODE_WINDOW_DAYS = 30") &&
+    home.includes("HOME_EPISODE_SCAN_LIMIT = 200") &&
+    home.includes("oneEpisodePerSeries(result.Items || []).slice(0, HOME_ROW_LIMIT)") &&
+    api.includes("params.set(\"MinDateCreated\", options.minDateCreated.toISOString())") &&
+    api.includes('EnableImageTypes: options?.includeAllImages ? CARD_IMAGES : "Primary"'),
+  "Home.tsx / api.ts",
+)
 
 function mainNavBlock(source: string) {
   const match = source.match(/className="side-nav"[\s\S]*?<\/nav>/)
@@ -1022,7 +1077,9 @@ check(
 )
 check(
   "the removed Coming up row and its data are gone from Home",
-  !/Coming up|comingUp|api\.nextUp|section\.id === "soon"|rowOnScreen/.test(homePage),
+  // Next up is its own row and has its own check above; this one only keeps the old Coming up
+  // row and its date-window request from coming back.
+  !/Coming up|comingUp|section\.id === "soon"|rowOnScreen/.test(homePage),
   "Home.tsx",
 )
 check(

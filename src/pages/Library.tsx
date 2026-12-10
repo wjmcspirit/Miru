@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { useParams, useSearchParams } from "react-router-dom"
-import { LiveTvGuide, liveChannelNote } from "../components/LiveTvGuide"
+import { LiveTvGuide } from "../components/LiveTvGuide"
 import { HeroCarousel } from "../components/HeroCarousel"
 import { PosterCard } from "../components/Cards"
 import { Row } from "../components/Row"
@@ -150,7 +150,6 @@ export function LibraryPage() {
   const [orderedShows, setOrderedShows] = useState<Item[]>([])
   const [addedInfo, setAddedInfo] = useState<Record<string, { note: string; episodeId: string; resume: boolean }>>({})
   const [addedMore, setAddedMore] = useState(false)
-  const [onNow, setOnNow] = useState<Record<string, string>>({})
   const [guidePrograms, setGuidePrograms] = useState<Item[]>([])
   // Which hours of which day the guide is showing. The page fetches exactly this window, so the
   // guide's controls and the listings it draws can never disagree about which four hours they are.
@@ -247,7 +246,6 @@ export function LibraryPage() {
     setMenu(null)
     setQuiet({})
     setOrderedShows([])
-    setOnNow({})
     setSaved([])
   }, [id])
 
@@ -408,12 +406,6 @@ export function LibraryPage() {
             ? { start: new Date(covered), end: new Date(coveredUntil) }
             : null,
         )
-        const airing: Record<string, string> = {}
-        for (const channel of result.Items || []) {
-          const name = liveChannelNote(programs.Items || [], channel)
-          if (name) airing[channel.Id] = name
-        }
-        setOnNow(airing)
         setGuidePrograms(programs.Items || [])
         setSaved(recorded.Items || [])
         setItems(result.Items || [])
@@ -781,13 +773,18 @@ export function LibraryPage() {
     holdPin(holdHero)
     return () => holdPin(false)
   }, [holdHero, holdPin])
-  // Every cinematic page - Home, TV Shows, Movies, Collections, Favorites - is the one shared
-  // carousel over the one stage look: a single controlled backdrop crossfade per turn.
-  useCinemaStage(Boolean(movies || shows || collections))
+  // Every cinematic page shares the same palette field; Live TV keeps its selected programme's
+  // landscape frame, while Movies, TV Shows and Collections feature their carousel title.
+  useCinemaStage(Boolean(movies || shows || collections || live), live)
   // A hero title without a backdrop of its own borrows the stage's poster fallback, exactly as an
   // A-Z selection already does - its own poster, never another title's picture.
   const heroPosterArt = Boolean((movies || shows || collections) && !letter && pinned && !ownBackdropSrc(pinned))
-  usePinnedArt(pinned, Boolean(letter && (movies || shows)) || heroPosterArt, Boolean(collectionArt && !collectionHeroItem))
+  usePinnedArt(
+    pinned,
+    Boolean(letter && (movies || shows)) || heroPosterArt,
+    Boolean(collectionArt && !collectionHeroItem),
+    !live,
+  )
 
   const hasMore = settled && status !== "error" && status !== "loading" && (addedMore || items.length < total) && !live
 
@@ -849,7 +846,7 @@ export function LibraryPage() {
 
   return (
     <div
-      className={!heroTitle && bandArt ? "library-page has-band" : "library-page"}
+      className={`${!heroTitle && bandArt ? "library-page has-band" : "library-page"}${live ? " live-page" : ""}`}
     >
       <div className="library-body">
       {heroTitle && (
@@ -1021,19 +1018,12 @@ export function LibraryPage() {
         <LiveTvGuide
           channels={items}
           programs={guidePrograms}
-          libraryName={name}
-          count={countLine}
           span={guideSpan}
           coverage={guideCoverage}
           onToday={() => setGuideSpan(guideWindowNow())}
+          userId={userId}
+          recordings={saved}
         />
-      )}
-      {live && saved.length > 0 && (
-        <Row title="Recordings">
-          {saved.map((entry) => (
-            <PosterCard key={entry.Id} item={entry} layout="wide" size="medium" href={itemCardHref(entry)} />
-          ))}
-        </Row>
       )}
       {items.length === 0 ? (
         <div className="problem">
@@ -1046,27 +1036,19 @@ export function LibraryPage() {
             </button>
           )}
         </div>
-      ) : (
-        <>
-          {live && items.length > 0 && (
-            <div className="row-head">
-              <h2>Channels</h2>
-            </div>
-          )}
-          <div className={`grid ${style} size-${size}`}>
-          {items.map((entry) => (
-            <PosterCard
-              key={entry.Id}
-              item={entry}
-              layout={layout}
-              size={size}
-              showLogo
-              href={itemCardHref(entry)}
-              note={onNow[entry.Id] || addedInfo[entry.Id]?.note || ""}
-            />
-          ))}
-          </div>
-        </>
+      ) : live ? null : (
+        <div className={`grid ${style} size-${size}`}>
+        {items.map((entry) => (
+          <PosterCard
+            key={entry.Id}
+            item={entry}
+            layout={layout}
+            size={size}
+            href={itemCardHref(entry)}
+            note={addedInfo[entry.Id]?.note || ""}
+          />
+        ))}
+        </div>
       )}
       {hasMore && <div ref={sentinel} className="more-sentinel" aria-hidden="true" />}
       {status === "error" && <p className="error">{error}</p>}

@@ -850,12 +850,19 @@ async function main() {
 
     const playback = await json(`/Items/${filmId}/PlaybackInfo?userId=${userId}`, {
       method: "POST",
-      body: JSON.stringify({ UserId: userId, StartTimeTicks: 0, EnableDirectPlay: true, EnableTranscoding: true }),
+      body: JSON.stringify({
+        UserId: userId,
+        StartTimeTicks: 0,
+        MaxStreamingBitrate: 2_000_000,
+        EnableDirectPlay: true,
+        EnableTranscoding: true,
+      }),
     })
     const sources = (playback.body as unknown as { MediaSources: { TranscodingUrl?: string; MediaStreams: { Index: number; Type: string }[] }[] })
       .MediaSources
     const transcodingUrl = sources?.[0]?.TranscodingUrl || ""
     check("playback answers with an HLS url", transcodingUrl.includes("/master.m3u8"), transcodingUrl.slice(0, 60))
+    check("the selected transcode ceiling reaches the HLS request", new URL(transcodingUrl, base).searchParams.get("MaxBitrate") === "2000000")
     check("the film's streams are described", (sources?.[0]?.MediaStreams || []).some((stream) => stream.Type === "Video"))
 
     const playlistResponse = await call(transcodingUrl)

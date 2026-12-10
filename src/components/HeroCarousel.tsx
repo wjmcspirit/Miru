@@ -3,7 +3,6 @@ import { CAROUSEL_DWELL_MS } from "../lib/heroDeck"
 import { heroArt, loadImage, primarySrc } from "../lib/images"
 import { ownArrows } from "../lib/remote"
 import type { Item } from "../lib/types"
-import { ChevronIcon } from "./Icons"
 import { HeroCopy } from "./HeroCopy"
 import { usePageVisible } from "./Stage"
 
@@ -12,6 +11,9 @@ const SWIPE_MIN = 48
 /** How long the track takes to settle on a slide; the outgoing copy stays mounted for it. */
 const SLIDE_MS = 420
 
+/** Where the remote's ring rests inside the feature: an action, or the description above them. */
+type Seat = { kind: "action"; index: number } | { kind: "synopsis" }
+
 /**
  * The featured carousel: one complete slide per title, with the viewer and a beat moving it.
  *
@@ -19,12 +21,14 @@ const SLIDE_MS = 420
  * from edge to edge and nothing on it can describe a different title. Moving the carousel moves the
  * whole track: the copy never updates on its own while the picture stays behind.
  *
- * It is driven by a swipe, by the Previous and Next controls beside its indicators, and by
- * Left/Right while one of those controls holds the remote's focus - the same `ownArrows` contract a
- * settings row uses, so the sideways press belongs to the control the viewer is on and every other
- * arrow press still walks the page. On the cinema variant it also turns itself every twenty
- * seconds; any change to the slide - the viewer's or the beat's own - restarts that clock, and a
- * deck of one has nothing to turn to.
+ * It is driven by a swipe and by Left/Right while anything in the feature holds the remote's focus -
+ * the same `ownArrows` contract a settings row uses, so a sideways press belongs to the feature the
+ * viewer is on instead of walking off to the rail or the row under it, and every vertical press
+ * still walks the page. The position is drawn as a row of dots under the copy's actions: there are
+ * no arrow buttons to walk to, because the feature is one title at a time and the remote already
+ * owns the sideways press. On the cinema variant it also turns itself every twenty seconds; any
+ * change to the slide - the viewer's or the beat's own - restarts that clock, and a deck of one has
+ * nothing to turn to.
  */
 export function HeroCarousel({
   items,
@@ -52,14 +56,15 @@ export function HeroCarousel({
   const [drag, setDrag] = useState(0)
   const [trailerOpen, setTrailerOpen] = useState(false)
   const root = useRef<HTMLElement>(null)
-  const pager = useRef<HTMLDivElement>(null)
   const dragStart = useRef<{ x: number; y: number; live: boolean } | null>(null)
   const dragged = useRef(0)
   const shown = useRef(0)
-  // Where the focus is inside the slide: the ordinal of the action it is on, or -1 for the pager
-  // and for nothing at all. A slide change replaces the copy, so the incoming slide's own control
-  // in that same place takes the focus instead of the ring falling off the page.
-  const at = useRef(-1)
+  // Where the focus is inside the slide, so a turn takes the ring with it. A slide change replaces
+  // the copy, which would otherwise unmount the control under the ring and hand the focus back to
+  // the page. The description is a stop of its own on the remote, not one of the actions, so it is
+  // a seat of its own: an ordinal among the actions alone reads it as "not in the feature" and
+  // loses the ring the moment the deck turns under it.
+  const at = useRef<Seat | null>(null)
   const leavingTimer = useRef(0)
   const onTrailerRef = useRef(onTrailer)
   onTrailerRef.current = onTrailer
@@ -91,20 +96,31 @@ export function HeroCarousel({
     }
   }, [current, next, prev])
 
-  shown.current = Math.min(index, last)
   const go = useCallback(
     (step: number) => {
       if (slides.length < 2) return
       const base = shown.current
+      const next = (base + step + slides.length) % slides.length
+      // The deck is advanced here rather than on the render: a held remote repeats faster than a
+      // screen paints, and two presses that both read the slide the viewer started from would
+      // move the deck once instead of twice. The ref is the slide the viewer has asked for, so
+      // every press counts from the last one.
+      shown.current = next
       // The outgoing copy stays mounted for the length of the slide so it travels out with its
       // own picture instead of blinking off the moment the track moves.
       setLeaving(base)
       window.clearTimeout(leavingTimer.current)
       leavingTimer.current = window.setTimeout(() => setLeaving(null), SLIDE_MS)
-      setIndex((base + step + slides.length) % slides.length)
+      setIndex(next)
     },
     [slides.length],
   )
+
+  // A deck that is rebuilt under the viewer - a shelf that reloads, a library whose filter changed
+  // - can leave the ref past the end of the new deck, so it follows what is really on screen.
+  useEffect(() => {
+    shown.current = Math.min(index, last)
+  }, [index, last])
 
   useEffect(() => () => window.clearTimeout(leavingTimer.current), [])
 
@@ -122,38 +138,72 @@ export function HeroCarousel({
     return () => window.clearTimeout(timer)
   }, [go, index, slides.length, trailerOpen, visible, current?.Id])
 
-  // The Previous and Next controls own the sideways press while they hold focus.
+  // The feature owns the sideways press: Left and Right are the previous and the next title,
+  // wherever in it the remote rests - the copy's actions and its description included - so the
+  // press never walks out to the rail or the row under the feature. The navigation offers a
+  // sideways press to the nearest registered control before it looks for a neighbour (`ownArrows`),
+  // which is how a settings row and the library's letters already behave; Up and Down are
+  // untouched, so the page above and below the feature stays one press away. A slide that turns takes the ring with it to the same
+  // action on the incoming slide (the effect below), so changing titles never loses the viewer's
+  // place.
   useLayoutEffect(() => {
-    const node = pager.current
+    const node = root.current
     if (!node) return
     return ownArrows(node, (key) => {
-      if (!node.contains(document.activeElement)) return false
+      if (!(document.activeElement instanceof HTMLElement) || !node.contains(document.activeElement)) return false
       go(key === "ArrowLeft" ? -1 : 1)
       return true
     })
   }, [go])
 
-  /** The controls the remote can land on inside the slide that is showing. */
-  function controlsOf(slot: number) {
+  /** The action controls of the slide at `slot`, in the order its copy draws them. */
+  function actionsOf(slot: number) {
     const slide = root.current?.querySelectorAll<HTMLElement>(".carousel-slide")[slot]
     if (!slide) return [] as HTMLElement[]
     return Array.from(slide.querySelectorAll<HTMLElement>(".actions a, .actions button"))
   }
 
+  /** Where a control of the slide at `slot` sits, or null for anything outside it. */
+  function seatOf(slot: number, control: Element | null): Seat | null {
+    const slide = root.current?.querySelectorAll<HTMLElement>(".carousel-slide")[slot]
+    if (!(control instanceof HTMLElement) || !slide?.contains(control)) return null
+    if (control.closest(".synopsis-control")) return { kind: "synopsis" }
+    const index = actionsOf(slot).indexOf(control)
+    return index < 0 ? null : { kind: "action", index }
+  }
+
   useLayoutEffect(() => {
-    const place = at.current
-    if (place < 0) return
+    const seat = at.current
+    if (!seat) return
     // Only a slide that turns under the ring takes the ring with it. A deck that is rebuilt while
     // the viewer is elsewhere on the page - a Favorites category switching the shelf its hero
     // samples - changes the featured title too, and that is not a turn they asked for: the remote
     // stays where they left it.
     if (!root.current?.contains(document.activeElement)) return
-    const controls = controlsOf(Math.min(index, last))
-    const incoming = controls[Math.min(place, controls.length - 1)]
+    const slot = Math.min(index, last)
+    const slide = root.current?.querySelectorAll<HTMLElement>(".carousel-slide")[slot]
+    if (!slide) return
+    const actions = actionsOf(slot)
+    // A title whose description fits its box has nothing to open, so the incoming slide's primary
+    // action takes the ring instead of the focus falling out of the feature.
+    const wanted =
+      seat.kind === "synopsis"
+        ? slide.querySelector<HTMLElement>(".synopsis-control:not([disabled])")
+        : actions[Math.min(seat.index, actions.length - 1)]
+    const incoming = wanted || actions[0]
     if (!incoming) return
-    for (const control of controls) control.classList.remove("dpad-focus")
+    for (const control of slide.querySelectorAll<HTMLElement>(".actions a, .actions button, .synopsis-control")) {
+      control.classList.remove("dpad-focus")
+    }
     incoming.classList.add("dpad-focus")
-    incoming.focus()
+    // The track is turned with a transform, never with the box's own scrolling, so anything that
+    // scrolls the window under the transform slides the copy out of the picture while the stage
+    // and the dots stay where they are - a blank feature on a television that nothing else would
+    // put right. So the focus must not scroll, and anything that scrolled before it is put back.
+    incoming.focus({ preventScroll: true })
+    const viewport = root.current?.querySelector<HTMLElement>(".carousel-viewport")
+    if (viewport?.scrollLeft) viewport.scrollLeft = 0
+    if (viewport?.scrollTop) viewport.scrollTop = 0
     // Keyed on the slide, not on the deck: a rebuilt deck that still shows the same title is the
     // same slide and must not move the viewer's focus.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -206,15 +256,22 @@ export function HeroCarousel({
       aria-roledescription="carousel"
       aria-label={label}
       onFocus={() => {
-        const active = document.activeElement
-        at.current = active instanceof HTMLElement ? controlsOf(Math.min(index, last)).indexOf(active) : -1
+        at.current = seatOf(Math.min(index, last), document.activeElement)
       }}
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) at.current = -1
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) at.current = null
       }}
     >
       <div
         className="carousel-viewport"
+        // The remote's own focus is brought into view by the page as well as by this feature, and
+        // a scroll inside the window would move the copy out from under the transform for good:
+        // the window has nothing to scroll to, so a scroll it takes is always put back.
+        onScroll={(event) => {
+          const node = event.currentTarget
+          if (node.scrollLeft) node.scrollLeft = 0
+          if (node.scrollTop) node.scrollTop = 0
+        }}
         onPointerDown={begin}
         onPointerMove={move}
         onPointerUp={end}
@@ -269,14 +326,6 @@ export function HeroCarousel({
             )
           })}
         </div>
-      </div>
-      <div className="carousel-pager" ref={pager} hidden={slides.length < 2}>
-        <button className="carousel-arrow" type="button" aria-label="Previous featured title" onClick={() => go(-1)}>
-          <ChevronIcon direction="left" size={20} />
-        </button>
-        <button className="carousel-arrow" type="button" aria-label="Next featured title" onClick={() => go(1)}>
-          <ChevronIcon direction="right" size={20} />
-        </button>
       </div>
       <div className="carousel-dots" aria-hidden="true" hidden={slides.length < 2}>
         {slides.map((item, slot) => (

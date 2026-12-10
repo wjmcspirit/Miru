@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react"
+import { useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import * as api from "../lib/api"
 import { collectionSizeLabel } from "../lib/collections"
@@ -31,21 +31,8 @@ export interface HeroFace {
  * viewer can do with it - and it is drawn from the item it is handed and nothing else. A screen that
  * shows a different title renders a different copy or none at all, so the text can never describe
  * one title over another title's picture.
- *
- * `leading` and `trailing` are the caller's own controls in the same row of actions: a carousel
- * brackets the row with its Previous and Next controls, and a single-slide hero passes nothing.
  */
-export function HeroCopy({
-  face,
-  onTrailer,
-  leading,
-  trailing,
-}: {
-  face: HeroFace
-  onTrailer: (open: boolean) => void
-  leading?: ReactNode
-  trailing?: ReactNode
-}) {
+export function HeroCopy({ face, onTrailer }: { face: HeroFace; onTrailer: (open: boolean) => void }) {
   const { userId } = useSession()
   const { item, presentation, playHref, playLabel, detail, eyebrow: givenEyebrow, flow } = face
   // The favorite is the copy's own state, the way the trailer button's is: this block is
@@ -125,7 +112,6 @@ export function HeroCopy({
           synopsis would be. */}
       {item.Overview ? <Synopsis text={item.Overview} title={item.Name || "Description"} /> : null}
       <div className="actions" data-nav-flow={flow}>
-        {leading}
         <Link className="btn btn-primary" to={href}>
           <PlayIcon />
           {label}
@@ -154,7 +140,6 @@ export function HeroCopy({
           </button>
         )}
         {(item.Type === "Movie" || item.Type === "Series" || episode) && <TrailerButton key={item.Id} item={item} onOpen={onTrailer} />}
-        {trailing}
       </div>
     </div>
   )

@@ -397,7 +397,7 @@ export function SearchPage() {
                 class they fell back to Medium whatever the viewer had chosen. */}
             <div className={`search-picks ${prefs.libraryStyle} size-${prefs.posterSize}`} ref={picksRef} style={{ "--pick-cols": shownPicks.length } as CSSProperties}>
               {shownPicks.map((item) => (
-                <PosterCard key={item.Id} item={item} layout={cardLayout} size={prefs.posterSize} showLogo href={itemCardHref(item)} />
+                <PosterCard key={item.Id} item={item} layout={cardLayout} size={prefs.posterSize} href={itemCardHref(item)} />
               ))}
             </div>
           </section>
@@ -424,7 +424,6 @@ export function SearchPage() {
                       item={item}
                       layout={cardLayout}
                       size={prefs.posterSize}
-                      showLogo
                       href={itemCardHref(item)}
                     />
                   ))}

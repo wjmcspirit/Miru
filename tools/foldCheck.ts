@@ -972,17 +972,21 @@ for (const { panel, report } of await measureAll(browser, probe, PANELS, "?synop
 // The probe drives the app's own navigation engine, so the engine is bundled for the page the way
 // the app bundles it: one file, loaded before the probe's own script. The bundler is run as the
 // npm scripts run it, because its own library reaches for `require` and cannot be bundled.
+/* The bundler's `bin/esbuild` is a JavaScript entry on Windows and the binary itself on the other
+   platforms, so the desktop the check is written on and the machine that builds the app both run
+   the bundler rather than needing the same one. */
+const bundler = resolve("node_modules/esbuild/bin/esbuild")
+const bundlerArgs = [
+  "src/lib/remote.ts",
+  "--bundle",
+  "--format=iife",
+  "--global-name=miruRemote",
+  "--log-level=warning",
+  "--outfile=node_modules/.miru/remoteProbe.js",
+]
 execFileSync(
-  process.execPath,
-  [
-    resolve("node_modules/esbuild/bin/esbuild"),
-    "src/lib/remote.ts",
-    "--bundle",
-    "--format=iife",
-    "--global-name=miruRemote",
-    "--log-level=warning",
-    "--outfile=node_modules/.miru/remoteProbe.js",
-  ],
+  process.platform === "win32" ? process.execPath : bundler,
+  process.platform === "win32" ? [bundler, ...bundlerArgs] : bundlerArgs,
   { stdio: ["ignore", "ignore", "inherit"] },
 )
 

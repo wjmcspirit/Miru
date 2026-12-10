@@ -135,8 +135,8 @@ function backdropUrl(item: Item, maxWidth: number) {
   return ownBackdropUrl(item, maxWidth) || parentBackdropUrl(item, maxWidth)
 }
 
-export function backdropSrc(item: Item) {
-  return backdropUrl(item, backdropWidth())
+export function backdropSrc(item: Item, maxWidth: number = backdropWidth()) {
+  return backdropUrl(item, maxWidth)
 }
 
 /**
@@ -186,45 +186,6 @@ export function wideBackdrop(item: Item | null | undefined) {
 
 const warmed: string[] = []
 const loaded = new Map<string, Promise<boolean>>()
-
-/**
- * Where a backdrop keeps its subject, as a background position.
- *
- * Read from the picture's own shape rather than centring every frame: a very wide still is held on
- * its middle, a 16:9 frame a little right of centre (where a film's artwork usually stands), and a
- * squarer frame further right still and nearer its top, which is where a portrait-ish still puts its
- * faces. The copy is drawn over the left of the frame, so the right of it is where the picture is
- * left to be looked at.
- */
-export function artworkFocus(image: HTMLImageElement) {
-  const width = image.naturalWidth
-  const height = image.naturalHeight
-  if (!width || !height) return { x: 58, y: 10 }
-  const ratio = width / height
-  if (ratio >= 1.85) return { x: 50, y: 6 }
-  if (ratio >= 1.6) return { x: 58, y: 10 }
-  if (ratio >= 1.3) return { x: 64, y: 8 }
-  return { x: 70, y: 4 }
-}
-
-/** The focus of an artwork URL once it has loaded, or the default frame if it never does. */
-export function artFocus(url: string): Promise<{ x: number; y: number }> {
-  const fallback = { x: 58, y: 10 }
-  if (typeof Image === "undefined") return Promise.resolve(fallback)
-  const existing = focusCache.get(url)
-  if (existing) return existing
-  const promise = new Promise<{ x: number; y: number }>((resolve) => {
-    const image = new Image()
-    image.crossOrigin = "anonymous"
-    image.onload = () => resolve(artworkFocus(image))
-    image.onerror = () => resolve(fallback)
-    image.src = url
-  })
-  focusCache.set(url, promise)
-  return promise
-}
-
-const focusCache = new Map<string, Promise<{ x: number; y: number }>>()
 
 /** Decode an artwork URL once and remember whether it is usable. */
 export function loadImage(url: string) {
@@ -373,6 +334,23 @@ export function episodeWideStill(item: Item, maxWidth: number = ART_WIDTH.wide.l
   )
 }
 
+/**
+ * Live TV cards prefer artwork owned by the airing episode. Landscape cards use a backdrop or
+ * episode thumbnail before the primary image (which is often a portrait frame); portrait cards
+ * prefer that primary variant when present.
+ */
+export function liveEpisodeArtworkCandidates(
+  item: Item,
+  maxWidth: number = ART_WIDTH.wide.medium,
+  layout: "poster" | "wide" = "wide",
+) {
+  const primary = ownPrimarySrc(item, maxWidth)
+  const thumb = ownThumbUrl(item, maxWidth)
+  const backdrop = ownBackdropUrl(item, maxWidth)
+  const candidates = layout === "poster" ? [primary, backdrop, thumb] : [backdrop, thumb, primary]
+  return candidates.filter((src, index): src is string => Boolean(src) && candidates.indexOf(src) === index)
+}
+
 function logoSize(options?: { maxWidth?: number; maxHeight?: number }) {
   return { maxWidth: options?.maxWidth ?? 800, maxHeight: options?.maxHeight ?? 240 }
 }
@@ -386,17 +364,6 @@ export function logoSrc(item: Item, options?: { maxWidth?: number; maxHeight?: n
     return imageUrl(item.ParentLogoItemId, "Logo", { ...size, tag: item.ParentLogoImageTag })
   }
   return null
-}
-
-/** The wordmark of the series an episode belongs to, for a card that names the series rather than
- * the episode. A resume card is titled with its show's name, and the resume answer carries no
- * parent-logo tag, so the show's own image endpoint is asked without a tag; a show with no logo
- * answers 404 and the card keeps its name in type. */
-export function seriesLogoSrc(item: Item, options?: { maxWidth?: number; maxHeight?: number }) {
-  if (item.Type === "Episode" && item.SeriesId) {
-    return imageUrl(item.SeriesId, "Logo", logoSize(options))
-  }
-  return logoSrc(item, options)
 }
 
 /** The logo endpoint with no version tag. Unlike `logoSrc`, this does not claim a wordmark exists:

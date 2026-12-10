@@ -472,6 +472,7 @@ const SECTIONS = {
   skipping: { name: 'Skipping', hint: 'Where intros and credits are, for the shows your files do not describe themselves.' },
   addresses: { name: 'Addresses', hint: 'Where a TV, phone or Firestick finds this server on your network.' },
   startup: { name: 'Startup', hint: 'Whether the server is already running when you sign in to Windows.' },
+  updates: { name: 'Updates', hint: 'Check for a newer Miru Server version and install it safely.' },
   account: { name: 'Account', hint: 'The name and password every device signs in with.' },
   metadata: { name: 'Metadata', hint: 'The Movie Database key that adds synopses, cast and extra artwork.' },
   live: { name: 'Live TV', hint: 'A Tunarr channel playlist and guide, shown as Live TV in Miru.' },
@@ -500,6 +501,11 @@ function renderLanding() {
   const folders = state.folders || [];
   const skipped = skippedFiles();
   const urls = state.urls || [];
+  const updatesValue = updateInfo
+    ? 'Version ' + updateInfo.version + ' ready'
+    : updateChecked
+      ? (updateNote ? 'Check status' : 'Up to date')
+      : 'Checking…';
   const libraryValue = state.status.scanning
     ? 'Scanning…'
     : state.status.items.toLocaleString() + ' titles · ' + countText(folders.length, 'folder', 'folders');
@@ -520,6 +526,7 @@ function renderLanding() {
       '<section class="settings-group"><h2 class="settings-group-name">This server</h2><div class="settings-cards">' +
         cardRow('addresses', 'Addresses', 'Where your TV, phone or Firestick finds Miru.', countText(urls.length, 'address', 'addresses')) +
         cardRow('startup', 'Startup', 'Keep the server running in the background.', state.startAtLogin ? 'Starts with Windows' : 'Started by hand') +
+        cardRow('updates', 'Updates', 'Check for a newer Miru Server version.', updatesValue) +
       '</div></section>' +
       '<section class="settings-group"><h2 class="settings-group-name">Account</h2><div class="settings-cards">' +
         cardRow('account', 'Account', 'The name and password every device signs in with.', esc(state.userName) + (state.hasPassword ? ' · password set' : ' · no password')) +
@@ -529,7 +536,50 @@ function renderLanding() {
         cardRow('live', 'Live TV', 'Channels and guide from your Tunarr server.', state.tunarrPlaylistUrl ? 'Connected' : 'Not set') +
       '</div></section>' +
     '</nav>' +
-    '<footer>Miru Server · ' + state.status.items.toLocaleString() + ' titles</footer>';
+      '<footer>Miru Server · ' + state.status.items.toLocaleString() + ' titles</footer>';
+  if (!updateChecked && !updateBusy) void checkServerUpdate();
+}
+
+let updateInfo = undefined;
+let updateChecked = false;
+let updateBusy = false;
+let updateNote = '';
+
+async function checkServerUpdate() {
+  if (updateBusy) return;
+  updateBusy = true;
+  updateInfo = undefined;
+  updateNote = 'Checking for updates…';
+  if (currentView() === 'updates') render();
+  try {
+    const result = await api('/update');
+    updateInfo = result.update || null;
+    updateNote = '';
+  } catch (error) {
+    updateInfo = null;
+    updateNote = error.message || 'Could not check for updates.';
+  } finally {
+    updateBusy = false;
+    updateChecked = true;
+    if (!currentView() || currentView() === 'updates') render();
+  }
+}
+
+function renderUpdateSection() {
+  const content = updateInfo === undefined
+    ? '<p class="hint">' + esc(updateNote || 'Checking for updates…') + '</p>'
+    : updateInfo
+      ? '<h3>Version ' + esc(updateInfo.version) + ' is ready</h3>' +
+        '<p class="hint">Released ' + esc(new Date(updateInfo.releaseDate).toLocaleDateString()) +
+        ' · ' + (updateInfo.size / (1024 * 1024)).toFixed(1) + ' MB · SHA-256 verified before installation.</p>' +
+        (updateInfo.releaseNotes ? '<p class="hint">' + esc(updateInfo.releaseNotes) + '</p>' : '')
+      : '<p class="hint">' + esc(updateNote || 'Miru Server is up to date.') + '</p>';
+  return '<section class="settings-section"><div class="block"><h3>Miru Server updates</h3>' +
+    '<p class="hint">The server downloads the signed release over HTTPS, verifies its size and SHA-256, then closes gracefully while Windows Installer updates the program. Your library, settings and watch history stay in your user data folder.</p>' +
+    content +
+    '<div class="actions"><button class="btn" id="update-check"' + (updateBusy ? ' disabled' : '') + '>Check again</button>' +
+    (updateInfo ? '<span class="spacer"></span><button class="btn primary" id="update-install"' + (updateBusy ? ' disabled' : '') + '>' + (updateBusy ? 'Preparing update…' : 'Download and install') + '</button>' : '') +
+    '</div><div class="error" id="update-error"></div></div></section>';
 }
 
 function renderLibrarySection() {
@@ -682,6 +732,7 @@ function renderSection(view) {
       : view === 'skipping' ? renderSkippingSection()
       : view === 'addresses' ? renderAddressesSection()
       : view === 'startup' ? renderStartupSection()
+      : view === 'updates' ? renderUpdateSection()
       : view === 'account' ? renderAccountSection()
       : view === 'metadata' ? renderMetadataSection()
       : renderLiveSection());
@@ -765,6 +816,33 @@ function wire(view) {
     });
     const all = document.getElementById('copy-all');
     if (all) all.onclick = () => navigator.clipboard.writeText((state.urls || []).join('\\n'));
+    return;
+  }
+
+  if (view === 'updates') {
+    const show = () => {
+      if (currentView() === 'updates') render();
+    };
+    const checkButton = document.getElementById('update-check');
+    if (checkButton) checkButton.onclick = () => void checkServerUpdate();
+    const installButton = document.getElementById('update-install');
+    if (installButton) installButton.onclick = async () => {
+      if (updateBusy || !confirm('Download and install Miru Server ' + updateInfo.version + '? The server will pause briefly. Your library and settings will be kept.')) return;
+      updateBusy = true;
+      updateNote = 'Preparing the verified installer…';
+      show();
+      try {
+        const result = await api('/update', { method: 'POST', body: '{}' });
+        updateNote = 'Version ' + result.version + ' is downloading. Miru Server will restart after Windows finishes the update.';
+        updateInfo = null;
+      } catch (error) {
+        updateNote = error.message || 'The update could not be started.';
+      } finally {
+        updateBusy = false;
+        show();
+      }
+    };
+    if (updateInfo === undefined && !updateBusy && !updateChecked) void checkServerUpdate();
     return;
   }
 

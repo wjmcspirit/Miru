@@ -6,11 +6,12 @@ import { ChevronIcon } from "../components/Icons"
 import { Choice, Pick, SettingsRow, Stepper, Switch, type Option } from "../components/SettingsControls"
 import { SettingsBackdrop } from "../components/SettingsBackdrop"
 import * as api from "../lib/api"
-import { CARD_SIZES, CARD_STYLES, mergeHomeRows } from "../lib/homeLayout"
+import { CARD_SIZES, CARD_STYLES, isLiveTvLibrary, mergeHomeRows } from "../lib/homeLayout"
 import { noteBackKeydown, ownBack, placeFocus } from "../lib/remote"
+import { QUALITY_CHOICES } from "../lib/quality"
 import { clearStartupProblem, startupDiagnostics } from "../lib/startup"
 import type { Preferences, SegmentType, SkipMode } from "../lib/types"
-import { APP_VERSION, installRelease, isNewerVersion, latestRelease } from "../lib/version"
+import { APP_VERSION, installRelease, latestRelease, type AppUpdate } from "../lib/version"
 import { usePrefs, useSession } from "../session"
 
 /**
@@ -33,13 +34,6 @@ const SKIP_OPTIONS: Option<SkipMode>[] = [
   { value: "ask", label: "Ask to skip" },
   { value: "auto", label: "Skip automatically" },
   { value: "off", label: "Play through" },
-]
-
-const RATES: Option<number>[] = [
-  { value: 20_000_000, label: "20 Mbps" },
-  { value: 40_000_000, label: "40 Mbps" },
-  { value: 80_000_000, label: "80 Mbps" },
-  { value: 120_000_000, label: "120 Mbps" },
 ]
 
 const SCREENSAVERS: Option<number>[] = [
@@ -97,7 +91,7 @@ const GROUPS: { id: SectionGroup; name: string }[] = [
 const SECTIONS: { id: SectionId; name: string; hint: string; group: SectionGroup }[] = [
   { id: "customize", name: "Home & layout", hint: "Home's featured title and rows, the poster size every screen draws with, and the top bar.", group: "home" },
   { id: "playback", name: "Playback", hint: "What plays next, how the remote skips, subtitles and picture quality.", group: "playback" },
-  { id: "appearance", name: "Screen & sound", hint: "Titles under posters, logo artwork, scores, the clock, the screensaver and theme music.", group: "appearance" },
+  { id: "appearance", name: "Screen & sound", hint: "Titles under posters, logo artwork on heroes and title pages, scores, the clock, the screensaver and theme music.", group: "appearance" },
   { id: "server", name: "This TV and your server", hint: "The server this TV is connected to, and the profiles on it.", group: "system" },
   { id: "metadata", name: "Titles and artwork", hint: "Match a title to its real name, and choose its poster or backdrop.", group: "system" },
   { id: "about", name: "About", hint: "Version, updates and diagnostics.", group: "system" },
@@ -109,8 +103,7 @@ export function SettingsPage() {
   const { serverUrl, serverName, serverVersion, userName, libraries, logout, disconnect } = useSession()
   const { prefs, setPrefs } = usePrefs()
   const [message, setMessage] = useState("")
-  const [available, setAvailable] = useState("")
-  const [availableUrl, setAvailableUrl] = useState("")
+  const [available, setAvailable] = useState<AppUpdate | null>(null)
   const [updateStatus, setUpdateStatus] = useState("")
   const [checking, setChecking] = useState(false)
   const [updating, setUpdating] = useState("")
@@ -131,18 +124,15 @@ export function SettingsPage() {
     updatePress.current = true
     setChecking(true)
     setUpdateStatus("Checking for updates…")
-    setAvailable("")
-    setAvailableUrl("")
+    setAvailable(null)
     try {
-      const update = await latestRelease(serverUrl)
+      const update = await latestRelease()
       if (!update) {
-        setUpdateStatus(serverUrl ? "No update is published on your Miru server." : "Connect to your Miru server to check for updates.")
-      } else if (isNewerVersion(update.version)) {
-        setAvailable(update.version)
-        setAvailableUrl(update.url)
-        setUpdateStatus(`Version ${update.version} is ready.`)
-      } else {
+        setAvailable(null)
         setUpdateStatus("Miru is up to date.")
+      } else {
+        setAvailable(update)
+        setUpdateStatus(`Version ${update.version} is ready.`)
       }
     } catch (caught) {
       setUpdateStatus(caught instanceof Error ? caught.message : "Could not check for updates.")
@@ -153,8 +143,8 @@ export function SettingsPage() {
   }
 
   useEffect(() => {
-    if (Capacitor.isNativePlatform() && serverUrl) void checkForUpdates()
-  }, [serverUrl])
+    if (Capacitor.isNativePlatform()) void checkForUpdates()
+  }, [])
 
   useEffect(() => {
     let cancel = false
@@ -224,7 +214,11 @@ export function SettingsPage() {
     if (id === "customize") {
       const shape = CARD_STYLES.find((style) => style.id === prefs.libraryStyle)?.label || "Poster"
       const size = CARD_SIZES.find((entry) => entry.id === prefs.posterSize)?.label || "Medium"
-      const rows = mergeHomeRows(prefs.homeRows, libraries.map((library) => library.Id))
+      const rows = mergeHomeRows(
+        prefs.homeRows,
+        libraries.map((library) => library.Id),
+        libraries.find(isLiveTvLibrary)?.Id,
+      )
       const shown = rows.filter((row) => row.visible).length
       return `${prefs.homeStyle === "compact" ? "Compact" : "Cinema"} · ${shape} · ${size} · ${shown} of ${rows.length} rows`
     }
@@ -243,7 +237,7 @@ export function SettingsPage() {
     if (id === "metadata") {
       return "Matches, artwork and edits"
     }
-    return `Version ${APP_VERSION}${available ? ` · ${available} ready` : ""}`
+    return `Version ${APP_VERSION}${available ? ` · ${available.version} ready` : ""}`
   }
 
   if (!active) {
@@ -397,13 +391,15 @@ export function SettingsPage() {
                   aria-disabled={updateBusy}
                   onClick={() => {
                     if (updatePress.current || updateBusy) return
-                    if (availableUrl) {
+                    if (available) {
                       updatePress.current = true
                       setUpdating("Downloading…")
-                      void installRelease(availableUrl, (percent) => setUpdating(percent > 0 ? `Downloading ${percent}%` : "Downloading…"))
+                      void installRelease(available, (progress) =>
+                        setUpdating(progress.percent > 0 ? `Downloading ${progress.percent}%` : "Downloading…"),
+                      )
                         .then(() => {
                           setUpdating("")
-                          setUpdateStatus("Installer opened. Confirm the update on your TV.")
+                          setUpdateStatus("Checksum verified. Android's installer will ask you to confirm.")
                         })
                         .catch((caught) => {
                           setUpdating("")
@@ -417,9 +413,17 @@ export function SettingsPage() {
                     }
                   }}
                 >
-                  {updating || "Update to latest version"}
+                  {updating || (available ? `Update to ${available.version}` : "Check for updates")}
                 </button>
               </div>
+              {available && (
+                <div className="settings-block">
+                  <p className="hint">
+                    Released {new Date(available.releaseDate).toLocaleDateString()} · {(available.size / (1024 * 1024)).toFixed(1)} MB
+                  </p>
+                  {available.releaseNotes && <p className="hint">{available.releaseNotes}</p>}
+                </div>
+              )}
               {updateStatus && <p className="hint" role="status">{updateStatus}</p>}
             </>
           )}
@@ -490,10 +494,10 @@ function AppearanceSection() {
           <Switch label="Titles under posters" checked={prefs.showTitles} onChange={(showTitles) => setPrefs({ showTitles })} />
         </SettingsRow>
         <SettingsRow
-          title="Logo artwork"
-          hint="Where the server has a title's logo, draw the logo instead of its name in type - on a title's page, in the featured title, under posters on Home, Libraries, Search and Favorites, and on a season's banner."
+          title="Logo artwork in heroes and title pages"
+          hint="Where the server has a title's logo, draw the logo instead of its name in type - on a title's page, in the featured title, and on a season's banner. Poster rows always use the name in type."
         >
-          <Switch label="Logo artwork" checked={prefs.preferLogos} onChange={(preferLogos) => setPrefs({ preferLogos })} />
+          <Switch label="Logo artwork in heroes and title pages" checked={prefs.preferLogos} onChange={(preferLogos) => setPrefs({ preferLogos })} />
         </SettingsRow>
         <SettingsRow title="Scores" hint="Which ratings are printed on a title: the community's, the critics', both, or none.">
           <Pick label="Scores" value={prefs.ratings} options={RATINGS} onChange={(ratings) => setPrefs({ ratings })} />
@@ -616,9 +620,9 @@ function PlaybackSection() {
         </header>
         <SettingsRow
           title="Transcode quality"
-          hint="The ceiling used when the server has to convert a file to play it here. A file that plays directly is sent untouched, at its own quality."
+          hint="The ceiling used when the server has to convert a file to play it here. Auto sends a compatible file directly, at its own quality; a lower value caps the conversion."
         >
-          <Pick label="Transcode quality" value={prefs.maxBitrate} options={RATES} onChange={(maxBitrate) => setPrefs({ maxBitrate })} />
+          <Pick label="Transcode quality" value={prefs.maxBitrate} options={QUALITY_CHOICES} onChange={(maxBitrate) => setPrefs({ maxBitrate })} />
         </SettingsRow>
       </section>
     </>

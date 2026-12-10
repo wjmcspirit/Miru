@@ -64,6 +64,8 @@ public class NativePlayerPlugin extends Plugin {
     private volatile String session = "";
     private String cueSize = "medium";
     private float cueRaise = 8f;
+    /** The viewer's picture fit, kept across a new player until it reports for the first time. */
+    private String aspectMode = "auto";
     private boolean ticking = false;
     private boolean revealed = false;
 
@@ -144,6 +146,7 @@ public class NativePlayerPlugin extends Plugin {
         activity.runOnUiThread(() -> {
             try {
                 ensureView(activity);
+                applyAspect();
                 releasePlayer();
                 Map<String, String> headerMap = new HashMap<>();
                 Iterator<String> keys = headers.keys();
@@ -227,6 +230,21 @@ public class NativePlayerPlugin extends Plugin {
     public void seek(PluginCall call) {
         double seconds = call.getDouble("seconds", 0d);
         runPlayer(call, () -> player.seekTo(Math.max(0L, (long) (seconds * 1000))));
+    }
+
+    @PluginMethod
+    public void aspectRatio(PluginCall call) {
+        String mode = call.getString("mode", "auto");
+        aspectMode = mode == null || mode.isEmpty() ? "auto" : mode;
+        Activity activity = getActivity();
+        if (activity == null) {
+            call.resolve();
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            applyAspect();
+            call.resolve();
+        });
     }
 
     @PluginMethod
@@ -460,7 +478,7 @@ public class NativePlayerPlugin extends Plugin {
             int state = hasPlayer ? player.getPlaybackState() : Player.STATE_IDLE;
             data.put("seconds", position / 1000.0);
             data.put("duration", duration > 0 ? duration / 1000.0 : 0);
-            data.put("paused", PlayerState.paused(hasPlayer, hasPlayer && player.getPlayWhenReady()));
+            data.put("paused", PlayerState.paused(hasPlayer, hasPlayer && player.getPlayWhenReady(), state));
             data.put("buffering", PlayerState.buffering(hasPlayer, state));
             data.put("ended", PlayerState.ended(hasPlayer, state));
             data.put("rendered", revealed);
@@ -470,6 +488,11 @@ public class NativePlayerPlugin extends Plugin {
         } catch (RuntimeException failure) {
             Log.w(TAG, "Could not report playback.", failure);
         }
+    }
+
+    private void applyAspect() {
+        if (view == null) return;
+        view.setResizeMode(PlayerAspect.resizeMode(aspectMode));
     }
 
     private void applyCueStyle() {

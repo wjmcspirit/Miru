@@ -1,17 +1,25 @@
 import { Link } from "react-router-dom"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   channelPlayHref,
-  guideWindowExpired,
+  guideWindowStale,
+  listingsReach,
   nowMark,
   placedRow,
   programAt,
-  programTimeLabel,
+  programmeLabels,
+  programWhenLabel,
+  timeLeft,
   type GuideWindow,
 } from "../lib/liveTv"
+import { cachedLiveTvArtwork } from "../lib/liveTvArtwork"
 import { primarySrc } from "../lib/images"
+import { itemCardHref } from "../lib/seasons"
 import type { Item } from "../lib/types"
-import { MediaImage } from "./Cards"
+import * as api from "../lib/api"
+import { usePinnedArt } from "./Stage"
+import { MediaImage, PosterCard } from "./Cards"
+import { Row } from "./Row"
 
 /** How often the guide re-reads the clock, in milliseconds: twice a minute keeps the marker honest. */
 const CLOCK_TICK = 30_000
@@ -24,73 +32,138 @@ function clockLabel(at: Date) {
 function halfHours(span: GuideWindow) {
   const from = span.start.getTime()
   const length = span.end.getTime() - from
-  const ticks: { at: Date; left: number; label: string }[] = []
+  const ticks: { at: Date; left: number; label: string; end: boolean }[] = []
   if (!(length > 0)) return ticks
-  for (let at = from; at < from + length; at += 30 * 60_000) {
+  for (let at = from; at <= from + length; at += 30 * 60_000) {
     const tick = new Date(at)
-    ticks.push({ at: tick, left: (at - from) / length, label: clockLabel(tick) })
+    ticks.push({ at: tick, left: (at - from) / length, label: clockLabel(tick), end: at === from + length })
   }
   return ticks
-}
-
-function episodeCode(program: Item) {
-  const season = program.SeasonNumber ?? program.ParentIndexNumber
-  const episode = program.EpisodeNumber ?? program.IndexNumber
-  if (!season && !episode) return ""
-  const pad = (value: number) => String(value).padStart(2, "0")
-  return `S${pad(season || 0)}E${pad(episode || 0)}`
 }
 
 export function LiveTvGuide({
   channels,
   programs,
-  libraryName,
-  count,
   span,
   coverage,
   onToday,
+  userId,
+  recordings,
 }: {
   channels: Item[]
   programs: Item[]
-  libraryName: string
-  count: string
   span: GuideWindow
   coverage: GuideWindow | null
   onToday: () => void
+  userId: string
+  recordings: Item[]
 }) {
   const [inspection, setInspection] = useState<{ channel: Item; program: Item | null } | null>(null)
   const [now, setNow] = useState(() => new Date())
+  const [favourites, setFavourites] = useState<Record<string, boolean>>({})
+  const [saving, setSaving] = useState(false)
+  // The failure belongs to the channel the write was for, not to whichever channel the viewer has
+  // moved on to: the hero under the pointer must not blame a channel they did not choose.
+  const [error, setError] = useState<{ channelId: string; message: string } | null>(null)
+  const [heroArtwork, setHeroArtwork] = useState<Item | null>(null)
   const boxRef = useRef<HTMLDivElement>(null)
+  const screenRef = useRef<HTMLElement>(null)
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), CLOCK_TICK)
     return () => clearInterval(timer)
   }, [])
   const ticks = useMemo(() => halfHours(span), [span])
-  // The guide is the clock's own four hours and nothing else. When that window runs out it moves on
-  // by itself, so NOW never slides off the edge.
+  /**
+   * The guide is two rolling hours on the clock. When a new half hour begins the window moves on,
+   * but never under the remote: a press that changed the listings mid-walk would take the card the
+   * viewer is on out of the grid. The roll waits until focus has left the screen, and the canvas'
+   * own press or the next visit picks it up.
+   */
+  const rollIfSafe = useCallback(() => {
+    // An expired window is always stale, so the half-hour test covers both a screen that is a tick
+    // behind and one that has not re-read the clock since it was opened.
+    if (!guideWindowStale(span, new Date())) return
+    const active = document.activeElement as HTMLElement | null
+    if (active && screenRef.current?.contains(active)) return
+    setInspection(null)
+    onToday()
+  }, [onToday, span])
   useEffect(() => {
-    if (guideWindowExpired(span, now)) onToday()
-  }, [now, onToday, span])
-  if (channels.length === 0) return null
+    rollIfSafe()
+  }, [now, rollIfSafe])
   const liveAt = nowMark(span, now)
-  // A window that is not the clock's own - earlier, later, another day - has no "now" to read the
-  // panel from, so it opens on what is airing when the window does.
+  // A window that is not the clock's own - another day, or one the viewer has not jumped from -
+  // has no "now" to read the hero from, so it opens on what is airing when the window does.
   const anchor = liveAt === null ? new Date(span.start.getTime() + 60_000) : now
-  const firstChannel = channels[0]
-  const details =
+  const firstChannel = channels[0] || null
+  const details = firstChannel &&
     inspection && channels.some((channel) => channel.Id === inspection.channel.Id)
       ? inspection
-      : { channel: firstChannel, program: programAt(programs, firstChannel.Id, anchor, firstChannel.Name) }
-  const program = details.program
-  const title = program?.EpisodeTitle || program?.Name || "No program information"
-  const seriesName = program?.EpisodeTitle && program.Name !== program.EpisodeTitle ? program.Name : ""
-  const code = program ? episodeCode(program) : ""
-  const detailMeta = [details.channel.Name || "Channel", program ? programTimeLabel(program) : "No listing"].join(" · ")
-  const art = program && (program.ImageTags?.Primary || program.SeriesPrimaryImageTag)
-    ? primarySrc(program, 320)
-    : primarySrc(details.channel, 240)
+      : firstChannel
+        ? { channel: firstChannel, program: programAt(programs, firstChannel.Id, anchor, firstChannel.Name) }
+        : null
+  const channel = details?.channel || null
+  const program = details?.program || null
+  const artworkKey = channel
+    ? [channel.Id, program?.Id, program?.EpisodeTitle, program?.SeasonNumber, program?.EpisodeNumber, program?.SeriesName].join("|")
+    : ""
+
+  // The selected guide item is pinned to the shared Stage: focus moves change the image and the
+  // Stage reads/crossfades its palette once, while a brief lookup keeps the outgoing art in place.
+  usePinnedArt(heroArtwork, false, true, Boolean(channel))
+  useEffect(() => {
+    let closed = false
+    if (!channel) {
+      setHeroArtwork(null)
+      return () => {
+        closed = true
+      }
+    }
+    const timer = window.setTimeout(() => {
+      void cachedLiveTvArtwork(userId, program, channel, "wide", "large", true).then((artwork) => {
+        if (!closed) setHeroArtwork(artwork?.item || null)
+      })
+    }, 140)
+    return () => {
+      closed = true
+      window.clearTimeout(timer)
+    }
+  }, [userId, artworkKey])
+
+  if (!channel) return null
+  const number = channel.ChannelNumber ? String(channel.ChannelNumber) : ""
+  // The hero names the programme the viewer is choosing, and the line under it is the episode: the
+  // same two lines the guide's cards draw, from the same rule.
+  const labels = program ? programmeLabels(program) : { title: "No programme information", sub: "" }
+  const when = program ? programWhenLabel(program, now) : "No listing"
+  const left = program ? timeLeft(program, now) : ""
+  const start = Date.parse(program?.StartDate || "")
+  const end = Date.parse(program?.EndDate || "")
+  const isLive = Number.isFinite(start) && Number.isFinite(end) && start <= now.getTime() && end > now.getTime()
+  const isUpcoming = Number.isFinite(start) && start > now.getTime()
+  const statusLabel = !program ? "No listing" : isLive ? "Live" : isUpcoming ? "Upcoming" : "Aired"
+  const favourite = favourites[channel.Id] ?? Boolean(channel.UserData?.IsFavorite)
   const windowLabel = `${clockLabel(span.start)} – ${clockLabel(span.end)}`
-  const horizon = coverage ? ` · listings to ${clockLabel(coverage.end)}` : ""
+  const horizon = coverage ? ` · listings to ${listingsReach(coverage.end, span.start)}` : ""
+  const dayLabel = span.start.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })
+
+  async function toggleFavourite() {
+    const selectedChannel = channel
+    if (!selectedChannel || saving) return
+    const next = !favourite
+    setError(null)
+    setFavourites((current) => ({ ...current, [selectedChannel.Id]: next }))
+    setSaving(true)
+    try {
+      await api.setFavorite(userId, selectedChannel.Id, next)
+    } catch {
+      setFavourites((current) => ({ ...current, [selectedChannel.Id]: !next }))
+      setError({ channelId: selectedChannel.Id, message: "The channel could not be favorited. Try again." })
+    } finally {
+      setSaving(false)
+    }
+  }
+
   // NOW is the guide's one control: it puts the window back on the clock and brings the current
   // time into view for a box that has been scrolled along. The window is rebuilt first, so the
   // marker is moved on the next frame, when it belongs to the new window.
@@ -108,89 +181,117 @@ export function LiveTvGuide({
   }
 
   return (
-    <section className="live-guide" aria-label="TV guide">
-      <div className="live-guide-overview">
-        <header className="page-head library-head live-tv-library-head">
-          <div>
-            <p className="eyebrow">Library</p>
-            <h1>{libraryName}</h1>
-            <p className="count-line">{count}</p>
-          </div>
-        </header>
-        <div className="live-guide-detail" aria-label="Selected program">
-          <MediaImage src={art} alt="" className="live-guide-detail-art" />
-          <div className="live-guide-detail-copy">
-            <p className="live-guide-detail-meta">{detailMeta}</p>
-            <h3>{title}</h3>
-            <p className="live-guide-detail-series">
-              {[seriesName, code].filter(Boolean).join(" · ") || "\u00a0"}
-            </p>
-            {/* The synopsis keeps its two lines whether or not this programme has one: the panel
-                sits above the guide, so a shorter panel would move the whole grid as the viewer
-                moves between programmes. */}
-            <p className="live-guide-detail-overview">{program?.Overview || "\u00a0"}</p>
-          </div>
-          <Link className="btn btn-primary live-guide-watch" to={channelPlayHref(details.channel.Id)}>
-            Watch
-          </Link>
-        </div>
-      </div>
-      <div className="row-head live-guide-head">
-        <div className="live-guide-heading">
-          <h2>Guide</h2>
-          <p className="live-guide-window">
-            {windowLabel}
-            {horizon}
+    <section
+      className="live-guide"
+      aria-label="TV guide"
+      ref={screenRef}
+      onBlur={(event) => {
+        // Focus leaving the screen is the safe moment for a roll that was put off while the remote
+        // was walking the guide.
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) rollIfSafe()
+      }}
+    >
+      <header className="live-hero" aria-label={`${channel.Name || "Channel"}: ${labels.title}`}>
+        <div className="live-hero-copy">
+          <p className="live-hero-eyebrow">
+            <span className={`live-dot${isLive ? "" : " is-upcoming"}`} aria-hidden="true" />
+            <span className={`live-hero-status${program ? (isLive ? "" : " is-upcoming") : " is-empty"}`}>{statusLabel}</span>
+            {number ? <span className="live-hero-channel-number">Channel {number}</span> : null}
+            <span className="live-hero-channel-name">{channel.Name || "Channel"}</span>
           </p>
-        </div>
-        <div className="live-guide-controls">
-          <button
-            className={`live-guide-btn live-guide-now${liveAt !== null ? " is-live" : ""}`}
-            type="button"
-            onClick={jumpToNow}
-          >
-            NOW
-          </button>
-        </div>
-      </div>
-      {programs.length === 0 && (
-        <p className="live-guide-empty">No listings for this time. Try NOW.</p>
-      )}
-      <div className="live-guide-scroll" ref={boxRef}>
-        <div className="live-guide-table" role="grid" aria-label="Channels and programs">
-          <div className="live-guide-times" role="row">
-            <div className="live-guide-corner" aria-hidden="true" />
-            <div className="live-guide-time-track">
-              {ticks.map((tick) => (
-                <span key={tick.at.toISOString()} className="live-guide-time" style={{ left: `${tick.left * 100}%` }}>
-                  {tick.label}
-                </span>
-              ))}
-              {liveAt !== null && (
-                <span className="live-guide-now-label" style={{ left: `${liveAt * 100}%` }}>
-                  NOW
-                </span>
-              )}
-            </div>
+          <h1>{labels.title}</h1>
+          {labels.sub ? <p className="live-hero-episode">{labels.sub}</p> : null}
+          <p className="live-hero-meta">
+            {when}
+            {left ? ` · ${left}` : ""}
+          </p>
+          <p className="live-hero-overview">{program?.Overview || "No synopsis for this programme."}</p>
+          <div className="live-hero-actions">
+            <Link className="btn btn-primary live-guide-watch" to={channelPlayHref(channel.Id)}>
+              Watch live
+            </Link>
+            <button
+              className="btn live-hero-favourite"
+              type="button"
+              aria-pressed={favourite}
+              disabled={saving}
+              onClick={toggleFavourite}
+            >
+              {favourite ? "Favorited" : "Favorite channel"}
+            </button>
           </div>
-          {channels.map((channel) => (
-            <GuideChannelRow
-              key={channel.Id}
-              channel={channel}
-              programs={programs}
-              span={span}
-              now={now}
-              onInspect={(entry) => setInspection({ channel, program: entry })}
-            />
-          ))}
-          {liveAt !== null && (
-            <span
-              className="live-guide-now-line"
-              aria-hidden="true"
-              style={{
-                left: `calc(var(--guide-pad) + var(--guide-channel-w) + var(--guide-gap) + (100% - var(--guide-pad) * 2 - var(--guide-channel-w) - var(--guide-gap)) * ${liveAt})`,
-              }}
-            />
+          {error?.channelId === channel.Id ? <p className="live-hero-error" role="status">{error.message}</p> : null}
+        </div>
+      </header>
+      <div className="live-guide-body">
+        <div className="live-guide-head">
+          <div className="live-guide-heading">
+            <h2>Guide</h2>
+            <p className="live-guide-window">
+              {dayLabel} · {windowLabel}
+              {horizon}
+            </p>
+          </div>
+          <div className="live-guide-controls">
+            <button
+              className={`live-guide-btn live-guide-now${liveAt !== null ? " is-live" : ""}`}
+              type="button"
+              onClick={jumpToNow}
+            >
+              NOW
+            </button>
+          </div>
+        </div>
+        {programs.length === 0 && <p className="live-guide-empty">No listings for this time. Try NOW.</p>}
+        <div className="live-guide-scroll" ref={boxRef}>
+          <div className="live-guide-table" role="grid" aria-label="Channels and programmes">
+            <div className="live-guide-times" role="row">
+              <div className="live-guide-corner" aria-hidden="true" />
+              <div className="live-guide-time-track">
+                {ticks.map((tick) => (
+                  <span
+                    key={tick.at.toISOString()}
+                    className={`live-guide-time${tick.end ? " is-end" : ""}`}
+                    style={{ left: `${tick.left * 100}%` }}
+                  >
+                    {tick.label}
+                  </span>
+                ))}
+                {liveAt !== null && (
+                  <span className="live-guide-now-label" style={{ left: `${liveAt * 100}%` }}>
+                    NOW
+                  </span>
+                )}
+              </div>
+            </div>
+            {channels.map((entry) => (
+              <GuideChannelRow
+                key={entry.Id}
+                channel={entry}
+                programs={programs}
+                span={span}
+                now={now}
+                onInspect={(selected) => setInspection({ channel: entry, program: selected })}
+              />
+            ))}
+            {liveAt !== null && (
+              <span
+                className="live-guide-now-line"
+                aria-hidden="true"
+                style={{
+                  left: `calc(var(--guide-pad) + var(--guide-channel-w) + var(--guide-gap) + (100% - var(--guide-pad) * 2 - var(--guide-channel-w) - var(--guide-gap)) * ${liveAt})`,
+                }}
+              />
+            )}
+          </div>
+          {recordings.length > 0 && (
+            <div className="live-guide-recordings">
+              <Row title="Recordings" className="size-medium">
+                {recordings.map((entry) => (
+                  <PosterCard key={entry.Id} item={entry} layout="wide" size="medium" href={itemCardHref(entry)} />
+                ))}
+              </Row>
+            </div>
           )}
         </div>
       </div>
@@ -224,7 +325,7 @@ function GuideChannelRow({
         onMouseEnter={() => onInspect(current)}
         onFocus={() => onInspect(current)}
       >
-        <MediaImage src={primarySrc(channel, 120)} alt="" className="live-guide-logo" />
+        <MediaImage src={primarySrc(channel, 160)} alt="" className="live-guide-logo" />
         <span className="live-guide-channel-copy">
           {number ? <span className="live-guide-channel-number">{number}</span> : null}
           <span className="live-guide-channel-name">{channel.Name || "Channel"}</span>
@@ -233,7 +334,6 @@ function GuideChannelRow({
       <div className="live-guide-track">
         {cells.map((cell) => {
           const at = cell.start.toISOString()
-          const bounds = { left: `${cell.left * 100}%`, width: `${cell.width * 100}%` }
           if (!cell.program) {
             return (
               <span
@@ -241,7 +341,7 @@ function GuideChannelRow({
                 className="live-guide-cell is-empty"
                 role="gridcell"
                 aria-label={`${channel.Name}: no listing`}
-                style={bounds}
+                style={{ left: `${cell.left * 100}%`, width: `${cell.width * 100}%` }}
               >
                 <div className="live-guide-cell-inner">
                   <span className="live-guide-cell-unavailable">Unavailable</span>
@@ -250,10 +350,9 @@ function GuideChannelRow({
             )
           }
           const entry = cell.program
-          const title = entry.EpisodeTitle || entry.Name || "Program"
-          // The timeline already says when; the second line is only the show an episode belongs to,
-          // which is the one thing a bare episode title cannot tell the viewer.
-          const showTitle = entry.EpisodeTitle && entry.Name !== entry.EpisodeTitle ? entry.Name : ""
+          // The card names the programme the viewer is choosing; the second line is the episode it
+          // is - its number and its own title - from the same rule the hero uses.
+          const { title, sub } = programmeLabels(entry)
           // A listing whose sliver of the window is only a few minutes wide cannot hold a readable
           // title. It is drawn as the bar it is, rather than as a card of clipped letters; its
           // aria-label still says what it is.
@@ -261,21 +360,21 @@ function GuideChannelRow({
           return (
             <Link
               key={`${at}-${entry.Id}`}
-              className={`live-guide-cell${sliver ? " is-sliver" : ""}${current?.Id === entry.Id ? " is-now" : ""}`}
+              className={`live-guide-cell${sliver ? " is-sliver" : ""}`}
               to={play}
               role="gridcell"
               style={{
                 left: `calc(${cell.left * 100}% + 2px)`,
                 width: `calc(${cell.width * 100}% - 4px)`,
               }}
-              aria-label={`${channel.Name}: ${title}${showTitle ? `, ${showTitle}` : ""}, ${programTimeLabel(entry)}`}
+              aria-label={`${channel.Name}: ${title}${sub ? `, ${sub}` : ""}, ${programWhenLabel(entry, now)}`}
               onMouseEnter={() => onInspect(entry)}
               onFocus={() => onInspect(entry)}
             >
               {sliver ? null : (
                 <div className="live-guide-cell-inner">
                   <strong>{title}</strong>
-                  {showTitle ? <span>{showTitle}</span> : null}
+                  {sub ? <span>{sub}</span> : null}
                 </div>
               )}
             </Link>
@@ -286,6 +385,3 @@ function GuideChannelRow({
   )
 }
 
-export function liveChannelNote(programs: Item[], channel: Pick<Item, "Id" | "Name">) {
-  return programAt(programs, channel.Id, new Date(), channel.Name)?.Name || ""
-}

@@ -33,6 +33,8 @@ import {
   type MetaKind,
 } from "./metadata"
 import { createLibraryMeta } from "./libraryMeta"
+import { MIRU_PRODUCT_VERSION } from "../shared/productVersion"
+import { fetchUpdateManifest, isNewerProductVersion, type UpdateArtifact } from "../shared/updateManifest"
 import { COLLECTIONS_LIBRARY_ID, createCollections, type CollectionIndex } from "./collections"
 import { createWorth, selectWorth, WORTH_LIMIT, WORTH_MIN_ROW, type WorthFilm } from "./worth"
 import { selectSimilar, SIMILAR_LIMIT } from "./similar"
@@ -375,6 +377,8 @@ export interface MediaServerOptions {
   launcher?: string
   /** Start answering at once and scan the folders in the background. */
   deferScan?: boolean
+  /** Graceful process handoff requested by the local Windows updater. */
+  requestShutdown?: () => void
   /** The settings file of an installed server; its values are live, not fixed at start. */
   store?: {
     config: () => MiruConfig
@@ -400,6 +404,14 @@ export interface MediaServer {
   scanState: () => ScanState
   stats: () => AdminStats
   close: () => Promise<void>
+}
+
+function isInstalledTrayServer() {
+  return (
+    process.platform === "win32" &&
+    process.env.MIRU_TRAY_SERVER === "1" &&
+    path.basename(process.execPath).toLowerCase() === "miru server.exe"
+  )
 }
 
 export async function createMediaServer(options: MediaServerOptions = {}): Promise<MediaServer> {
@@ -1781,14 +1793,16 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     const startTicks = Math.max(0, Number(url.searchParams.get("StartTimeTicks")) || 0)
     const audioParam = url.searchParams.get("AudioStreamIndex")
     const subtitleParam = url.searchParams.get("SubtitleStreamIndex")
-    const key = md5(`${entry.item.Id}|${startTicks}|${audioParam || ""}|${subtitleParam || ""}`)
+    const rawMaxBitrate = Number(url.searchParams.get("MaxBitrate"))
+    const maxBitrate = Number.isFinite(rawMaxBitrate) && rawMaxBitrate > 0 ? Math.floor(rawMaxBitrate) : 0
+    const key = md5(`${entry.item.Id}|${startTicks}|${audioParam || ""}|${subtitleParam || ""}|${maxBitrate}`)
     const dir = path.join(cacheDir, "hls", key)
     const playlist = path.join(dir, "out.m3u8")
-    return { key, dir, playlist, startTicks, audioParam, subtitleParam }
+    return { key, dir, playlist, startTicks, audioParam, subtitleParam, maxBitrate }
   }
 
   async function ensureEncoding(entry: LibraryEntry, url: URL) {
-    const { key, dir, playlist, startTicks, audioParam, subtitleParam } = startEncoding(entry, url)
+    const { key, dir, playlist, startTicks, audioParam, subtitleParam, maxBitrate } = startEncoding(entry, url)
     const running = encodings.get(key)
     if (running && !running.exited) return running
 
@@ -1828,6 +1842,14 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         "veryfast",
         "-crf",
         "22",
+      )
+      // MaxStreamingBitrate includes audio. Keep CRF quality while constraining the encoder's
+      // peak video bitrate for an explicitly selected transcode ceiling.
+      if (maxBitrate > 0) {
+        const videoMaxKbps = Math.max(256, Math.floor((maxBitrate - 192_000) / 1000))
+        args.push("-maxrate:v", `${videoMaxKbps}k`, "-bufsize:v", `${videoMaxKbps * 2}k`)
+      }
+      args.push(
         "-pix_fmt",
         "yuv420p",
         "-profile:v",
@@ -2128,7 +2150,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
 
     if (options.store) {
       const bridge: AdminBridge = {
-        version: VERSION,
+        version: MIRU_PRODUCT_VERSION,
         config: () => options.store!.config(),
         persist: (next) => options.store!.save(next),
         apply,
@@ -2157,6 +2179,49 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         launcher: () => options.launcher ?? path.join(process.cwd(), "Miru Server.vbs"),
         asset: assetUrl,
         log,
+        updateAvailable: async () => {
+          if (!isInstalledTrayServer()) return null
+          const launcher = options.launcher ?? path.join(process.cwd(), "Miru Server.vbs")
+          const updater = path.join(path.dirname(launcher), "tray", "miru-update.ps1")
+          try {
+            await fs.access(updater)
+          } catch {
+            return null
+          }
+          const manifest = await fetchUpdateManifest()
+          const update = manifest?.server
+          return update && isNewerProductVersion(update.version, MIRU_PRODUCT_VERSION) ? update : null
+        },
+        installUpdate: async (update: UpdateArtifact) => {
+          if (!isInstalledTrayServer()) throw new Error("Windows updates are available from the Miru Server tray build.")
+          const launcher = options.launcher ?? path.join(process.cwd(), "Miru Server.vbs")
+          const updater = path.join(path.dirname(launcher), "tray", "miru-update.ps1")
+          const child = spawn(
+            "powershell.exe",
+            [
+              "-NoProfile",
+              "-ExecutionPolicy",
+              "Bypass",
+              "-File",
+              updater,
+              "-Url",
+              update.downloadUrl,
+              "-Version",
+              update.version,
+              "-Sha256",
+              update.sha256,
+              "-Size",
+              String(update.size),
+            ],
+            { detached: true, windowsHide: true, stdio: "ignore" },
+          )
+          await new Promise<void>((resolve, reject) => {
+            child.once("spawn", resolve)
+            child.once("error", reject)
+          })
+          child.unref()
+        },
+        requestShutdown: options.requestShutdown ?? (() => {}),
       }
       if (await handleAdmin(req, res, url, method, bridge)) return
     }
@@ -3038,6 +3103,10 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
           AudioCodec: "aac",
           SegmentContainer: "ts",
         })
+        const maxBitrate = Number(body.MaxStreamingBitrate)
+        if (Number.isFinite(maxBitrate) && maxBitrate > 0) {
+          params.set("MaxBitrate", String(Math.floor(maxBitrate)))
+        }
         const audioIndex = Number(body.AudioStreamIndex)
         if (Number.isFinite(audioIndex) && audioIndex >= 0) params.set("AudioStreamIndex", String(audioIndex))
         const subtitleIndex = Number(body.SubtitleStreamIndex)
@@ -3405,4 +3474,3 @@ export async function startFromEnvironment() {
   process.on("SIGINT", stop)
   process.on("SIGTERM", stop)
 }
-

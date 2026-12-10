@@ -21,7 +21,8 @@ export function channelPlayHref(channelId: string) {
 }
 
 export const GUIDE_SLOT_MINUTES = 30
-export const GUIDE_HOURS = 4
+/** The guide is a rolling two hours: enough to choose from, short enough to read at a glance. */
+export const GUIDE_HOURS = 2
 
 export interface GuideSlot {
   start: Date
@@ -150,6 +151,80 @@ export function guideWindowNow(when = new Date(), hours = GUIDE_HOURS): GuideWin
 /** Whether the clock has run past a window: the guide moves on so NOW stays on screen. */
 export function guideWindowExpired(span: GuideWindow, now = new Date()) {
   return span.end.getTime() <= now.getTime()
+}
+
+/**
+ * Whether a new half hour began after the window did. The guide rolls on at that boundary, rather
+ * than waiting for its last minute to leave the screen: the viewer reads the same two hours either
+ * way, and NOW is never at the edge of them.
+ */
+export function guideWindowStale(span: GuideWindow, now = new Date()) {
+  return guideWindowStart(now).getTime() > span.start.getTime()
+}
+
+/**
+ * How long a programme has left - "43m left", "1h 12m left" - and nothing once it has ended. The
+ * hero states it beside the times, so a viewer who is choosing knows how much of the programme is
+ * still to come.
+ */
+export function timeLeft(program: Item, now = new Date()) {
+  const start = programStart(program)
+  const end = programEnd(program)
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return ""
+  // A listing that has not begun has no time left to state: the hero follows the viewer's own
+  // choice, and "55m left" under a programme that starts in 25 minutes would be a lie.
+  if (start > now.getTime()) return ""
+  const minutes = Math.ceil((end - now.getTime()) / 60_000)
+  if (minutes <= 0) return ""
+  if (minutes < 60) return `${minutes}m left`
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  return rest ? `${hours}h ${rest}m left` : `${hours}h left`
+}
+
+function episodeCode(program: Item) {
+  const season = program.SeasonNumber ?? program.ParentIndexNumber
+  const episode = program.EpisodeNumber ?? program.IndexNumber
+  if (!season && !episode) return ""
+  const pad = (value: number) => String(value).padStart(2, "0")
+  return `S${pad(season || 0)}E${pad(episode || 0)}`
+}
+
+/**
+ * A programme's two lines. A guide listing that names both the programme and the episode is drawn
+ * as the programme with the episode under it, and an episode without one keeps the programme's own
+ * name: the hero and every card state the same rule, so the screen can never name one thing at the
+ * top and another in the grid.
+ */
+export function programmeLabels(program: Item) {
+  const name = program.Name || ""
+  const episode = program.EpisodeTitle || ""
+  const title = name || episode || "Programme"
+  const sub = [episodeCode(program), episode && episode !== title ? episode : ""].filter(Boolean).join(" · ")
+  return { title, sub }
+}
+
+/** A programme's times with the day they belong to: "Today, 2:58 – 3:51 PM". */
+export function programWhenLabel(program: Item, now = new Date()) {
+  const start = programStart(program)
+  if (!Number.isFinite(start)) return "No listing"
+  const at = new Date(start)
+  const day = at.toDateString() === now.toDateString() ? "Today" : at.toLocaleDateString([], { weekday: "long" })
+  return `${day}, ${programTimeLabel(program)}`
+}
+
+/**
+ * How far the guide's listings reach.
+ *
+ * Tunarr holds more than one day, so the end can be tomorrow or later. A bare time would then
+ * read as if it were today - a guide at 5:30 PM that says "listings to 4:38 PM" is telling the
+ * viewer the listings stop before they start. The day is named only when it is not the window's
+ * own day.
+ */
+export function listingsReach(end: Date, day: Date) {
+  const at = end.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+  if (end.toDateString() === day.toDateString()) return at
+  return `${end.toLocaleDateString([], { weekday: "long" })} ${at}`
 }
 
 /** Where `now` falls across the window: 0 at its start, 1 at its end, null outside it. */

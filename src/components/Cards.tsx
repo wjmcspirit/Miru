@@ -1,7 +1,7 @@
 import { memo, useEffect, useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
 import { criticLabel, episodeCode, isInProgress, progressPct, remainingLabel } from "../lib/format"
-import { artWidth, logoSrc, primarySrc, seriesLogoSrc, seriesPosterSrc, thumbSrc } from "../lib/images"
+import { artWidth, primarySrc, seriesPosterSrc, thumbSrc } from "../lib/images"
 import type { HomeCardSize, Item } from "../lib/types"
 import { CheckIcon } from "./Icons"
 import { MetaText } from "./Meta"
@@ -49,7 +49,7 @@ export function MediaImage({
       key={chosen}
       src={chosen}
       alt={alt}
-      className={className}
+      className={className ? `${className}${step > 0 ? " is-fallback" : ""}` : undefined}
       draggable={false}
       loading={loading ?? "lazy"}
       decoding="async"
@@ -68,8 +68,6 @@ export const PosterCard = memo(function PosterCard({
   seriesArt = false,
   heading,
   detail,
-  showLogo = false,
-  seriesLogo = false,
 }: {
   item: Item
   layout: "poster" | "wide"
@@ -80,9 +78,6 @@ export const PosterCard = memo(function PosterCard({
   seriesArt?: boolean
   heading?: string
   detail?: string
-  showLogo?: boolean
-  /** Draw the logo of the series an episode belongs to, for a card that names the series. */
-  seriesLogo?: boolean
 }) {
   const { prefs } = usePrefs()
   // Series artwork is a poster-only treatment. A row's selected shape still controls its frame:
@@ -99,27 +94,10 @@ export const PosterCard = memo(function PosterCard({
   const showProgress = isInProgress(item)
   const title = heading ?? item.Name ?? "Untitled"
   const showTitle = heading !== undefined || layout === "wide" || prefs.showTitles
-  // A wordmark is a title's name in its own type. It replaces the name on the card only where the
-  // card is asked to draw one, and only while the title setting still draws captions at all; a
-  // missing or unreadable wordmark leaves the card exactly as it was, with the name in type.
-  const logoSizes = { maxWidth: artWidth(frame, size), maxHeight: 120 }
-  const logo = showLogo && showTitle && prefs.preferLogos ? (seriesLogo ? seriesLogoSrc(item, logoSizes) : logoSrc(item, logoSizes)) : null
-  const [failedLogo, setFailedLogo] = useState("")
-  const drawLogo = logo !== null && failedLogo !== logo
-  const name = drawLogo ? (
-    <img
-      className="card-logo"
-      key={logo}
-      src={logo}
-      alt={title}
-      draggable={false}
-      loading="lazy"
-      decoding="async"
-      onError={() => setFailedLogo(logo)}
-    />
-  ) : (
-    <span className="card-title">{title}</span>
-  )
+  // A card names its title in type, always. A wordmark is a hero's treatment and a title page's
+  // head - at a row's size it is smaller than the name it replaces and reads as decoration rather
+  // than a title, so the rows use type and the server's logos stay with the hero and page heads
+  // (`TitleLogo`).
   const subtitle = detail !== undefined ? detail : [
     note,
     note
@@ -160,7 +138,7 @@ export const PosterCard = memo(function PosterCard({
       </span>
       {showTitle && (
         <span className="card-copy">
-          {showLogo ? <span className="card-name">{name}</span> : name}
+          <span className="card-title">{title}</span>
           {subtitle && (
             <span className="card-sub">
               <MetaText text={subtitle} />

@@ -20,6 +20,7 @@ media/
 # The built Windows server and its installer: the executable carries a Node runtime and the msi
 # wraps it, so both are build output rather than source.
 installer/dist/
+/distribution/
 # Old installers, APKs and logs kept while checking a release by hand.
 work/
 # Screenshots captured while checking the interface: test output, not source.

@@ -1,7 +1,7 @@
 {
   "name": "miru",
   "private": true,
-  "version": "0.2.35",
+  "version": "0.2.36",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -19,6 +19,7 @@
     "herocheck": "esbuild tools/heroCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.miru/heroCheck.mjs && node node_modules/.miru/heroCheck.mjs",
     "lookcheck": "esbuild tools/lookCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.miru/lookCheck.mjs && node node_modules/.miru/lookCheck.mjs",
     "playbackcheck": "esbuild tools/playbackCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.miru/playbackCheck.mjs && node node_modules/.miru/playbackCheck.mjs",
+    "autoplaycheck": "esbuild tools/autoplayCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.miru/autoplayCheck.mjs && node node_modules/.miru/autoplayCheck.mjs",
     "sessioncheck": "esbuild tools/sessionCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.miru/sessionCheck.mjs && node node_modules/.miru/sessionCheck.mjs",
     "voicecheck": "esbuild tools/voiceCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.miru/voiceCheck.mjs && node node_modules/.miru/voiceCheck.mjs",
     "metacheck": "esbuild tools/metaCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.miru/metaCheck.mjs && node node_modules/.miru/metaCheck.mjs",
@@ -35,6 +36,7 @@
     "tray": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File tray/miru.ps1",
     "server:exe": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File installer/build.ps1",
     "servercheck": "esbuild tools/mediaServerCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.miru/mediaServerCheck.mjs && node node_modules/.miru/mediaServerCheck.mjs",
+    "updatemanifestcheck": "esbuild tools/updateManifestCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.miru/updateManifestCheck.mjs && node node_modules/.miru/updateManifestCheck.mjs",
     "skipcheck": "esbuild tools/skipCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.miru/skipCheck.mjs && node node_modules/.miru/skipCheck.mjs",
     "introdbcheck": "esbuild tools/introDbCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.miru/introDbCheck.mjs && node node_modules/.miru/introDbCheck.mjs",
     "preview": "vite preview",

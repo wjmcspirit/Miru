@@ -68,6 +68,13 @@ export async function startServer(options: StartOptions = {}): Promise<void> {
 
   let started: MediaServer | null = null
   let libraryWatch: LibraryWatch | null = null
+  let stopping = false
+  const stop = () => {
+    if (stopping) return
+    stopping = true
+    libraryWatch?.close()
+    void started?.close().then(() => process.exit(0))
+  }
   for (const port of ports) {
     if (await answered(port)) {
       console.log(`Port ${port} is already used by something else, trying another.`)
@@ -86,6 +93,7 @@ export async function startServer(options: StartOptions = {}): Promise<void> {
         deferScan: true,
         discovery: process.env.MIRU_DISCOVERY !== "0",
         log: (message) => console.log(message),
+        requestShutdown: () => setTimeout(stop, 250),
         store: {
           config: () => state.config,
           save: async (next) => {
@@ -136,10 +144,6 @@ export async function startServer(options: StartOptions = {}): Promise<void> {
   if (state.config.folders.length > 0) console.log(`Folders: ${state.config.folders.join(", ")}`)
   if (!hasPassword(state.config) && network.length > 0) console.log("No password is set: anyone on your network can watch. Set one in the dashboard.")
 
-  const stop = () => {
-    libraryWatch?.close()
-    void started?.close().then(() => process.exit(0))
-  }
   process.on("SIGINT", stop)
   process.on("SIGTERM", stop)
 

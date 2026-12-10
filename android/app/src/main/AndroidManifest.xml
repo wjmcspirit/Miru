@@ -20,6 +20,9 @@
         <intent>
             <action android:name="android.intent.action.RECOGNIZE_SPEECH" />
         </intent>
+        <!-- The trailer sheet hands a video to the YouTube app when the embed cannot play
+             (see LinksPlugin). Naming the package is what lets Miru see it at all. -->
+        <package android:name="com.google.android.youtube.tv" />
     </queries>
 
     <application

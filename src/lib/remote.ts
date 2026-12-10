@@ -185,11 +185,11 @@ export function landingControl(nodes: HTMLElement[]): HTMLElement | null {
   return (
     shown.find((node) => node.closest(".episode, .card")) ||
     shown.find((node) => node.closest(".hero, .detail-hero")) ||
-    // A guide lands in its listings, not on the panel's Watch action and not on its time
-    // controls: the panel follows whatever the viewer is on, and landing on Watch would open a
-    // channel on the first press of OK.
+    // A guide lands in its listings, not on the hero's Watch action and not on its time controls:
+    // the hero follows whatever the viewer is on, and landing on Watch would open a channel on the
+    // first press of OK.
     shown.find((node) => node.closest(".live-guide-cell, .live-guide-channel")) ||
-    shown.find((node) => !node.closest(".live-guide-detail")) ||
+    shown.find((node) => !node.closest(".live-hero")) ||
     shown[0] ||
     null
   )
@@ -409,7 +409,7 @@ function reveal(node: HTMLElement, column = true) {
  * Bring a control into view: its own row sideways, and - unless the page's own placement is
  * what put the remote here - the column as well. See `placeFocus`.
  */
-function placeReveal(node: HTMLElement, column = true) {
+export function placeReveal(node: HTMLElement, column = true) {
   const scroller = node.closest(".scroller")
   if (scroller instanceof HTMLElement) scrollRow(scroller, node)
   // A dialog scrolls itself: its wall of artwork, or its own sheet, is the box the remote brings a
@@ -452,21 +452,26 @@ function placeReveal(node: HTMLElement, column = true) {
     placeWithin(main, node)
     return
   }
-  // The guide reads as one block: its hours are pinned above the listings, and the listings scroll
-  // under them inside the guide's own box rather than with the page. A focused listing is brought
-  // into view inside that box - both ways, so a guide wider than the screen follows the remote
-  // sideways as well - and the box itself is only moved on the page when it has left it.
-  const guide = node.closest<HTMLElement>(".live-guide-table")
-  if (guide) {
-    const box = node.closest<HTMLElement>(".live-guide-scroll")
-    if (!box) {
+  // The guide reads as one block: its hours are pinned above the listings, and everything inside
+  // its box - the listings and the recordings under them - scrolls with that box rather than with
+  // the page. A focused control is brought into view inside the box, both ways. The recordings are
+  // already centred in their own strip by `scrollRow` above. `scrollInside` cannot do the vertical
+  // job here: it returns after a sideways move, and a guide that is wide as well as tall would
+  // leave a card that is below the fold exactly where it was. On a narrow layout the box does not
+  // scroll down at all - the page does - so the page is what brings the control into view.
+  const guideBox = node.closest<HTMLElement>(".live-guide-scroll")
+  if (guideBox) {
+    if (guideBox.scrollHeight > guideBox.clientHeight + 8) {
+      const frame = guideBox.getBoundingClientRect()
+      const rect = node.getBoundingClientRect()
+      if (rect.top < frame.top + 8 || rect.bottom > frame.bottom - 8) {
+        const top = guideBox.scrollTop + (rect.top - frame.top - (frame.height - rect.height) / 2) / scrollScale(guideBox)
+        guideBox.scrollTo({ top: Math.max(0, top), behavior: "auto" })
+      }
+    } else {
       placeWithin(main, node)
-      return
     }
-    const screen = main.getBoundingClientRect()
-    const frame = box.getBoundingClientRect()
-    if (frame.top < screen.top + 8 || frame.bottom > screen.bottom - 8) placeWithin(main, box)
-    scrollInside(box, node)
+    scrollInside(guideBox, node)
     return
   }
   const row = node.closest<HTMLElement>(".row, .season-block")

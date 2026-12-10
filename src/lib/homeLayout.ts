@@ -186,15 +186,16 @@ export function railEntries(libraries: Item[], saved: NavItemSetting[]): RailEnt
   return entries
 }
 
-function freshRow(id: string): HomeRowSetting {
-  const builtIn = id === "continue"
+function freshRow(id: string, liveTvLibraryId?: string): HomeRowSetting {
+  const builtIn = id === "continue" || id === "next"
+  const liveTv = liveTvLibraryId && id === libraryRowId(liveTvLibraryId)
   // No size of its own: a row that has never been sized for itself follows the one shared poster
   // size, so a fresh install is Medium everywhere and changing the size anywhere moves the rows
   // that have not been sized individually.
   return {
     id,
     visible: true,
-    style: builtIn ? "landscape" : "poster",
+    style: builtIn || liveTv ? "landscape" : "poster",
   }
 }
 
@@ -227,11 +228,11 @@ export function oneEpisodePerSeries(items: Item[]): Item[] {
   return kept
 }
 
-export function mergeHomeRows(saved: HomeRowSetting[], libraryIds: string[]) {
+export function mergeHomeRows(saved: HomeRowSetting[], libraryIds: string[], liveTvLibraryId?: string) {
   // The worth watching shelf is a row of the screen like the others, so it can be moved or hidden
   // with them. It comes after the libraries because that is where the films it draws from have
   // always been offered, and it draws nothing at all when the library cannot fill it.
-  const known = new Set(["continue", ...libraryIds.map(libraryRowId), "worth"])
+  const known = new Set(["continue", "next", ...libraryIds.map(libraryRowId), "worth"])
   const ordered: HomeRowSetting[] = []
   const seen = new Set<string>()
   for (const row of saved) {
@@ -241,7 +242,7 @@ export function mergeHomeRows(saved: HomeRowSetting[], libraryIds: string[]) {
   }
   for (const id of known) {
     if (seen.has(id)) continue
-    ordered.push(freshRow(id))
+    ordered.push(freshRow(id, liveTvLibraryId))
     seen.add(id)
   }
   return ordered
@@ -249,6 +250,7 @@ export function mergeHomeRows(saved: HomeRowSetting[], libraryIds: string[]) {
 
 export function sectionTitle(id: string, views: Item[]) {
   if (id === "continue") return "Continue watching"
+  if (id === "next") return "Next up"
   if (id === "worth") return "Worth watching"
   const view = views.find((entry) => libraryRowId(entry.Id) === id)
   return view ? latestTitle(view) : "Row"

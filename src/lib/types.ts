@@ -99,6 +99,12 @@ export interface MediaSegment {
 export type SegmentType = "Intro" | "Outro" | "Recap" | "Preview" | "Commercial"
 export type SkipMode = "ask" | "auto" | "off"
 
+/** What happens when a title ends. */
+export type RepeatMode = "none" | "one" | "all"
+
+/** How the picture is fitted to the screen. */
+export type AspectMode = "auto" | "fit" | "fill" | "original" | "16:9"
+
 export interface Item {
   Id: string
   Name?: string
@@ -270,6 +276,12 @@ export interface Preferences {
   signInAutomatically: boolean
   themeMusic: boolean
   pauseWithOneClick: boolean
+  /** Whether an episode carries on to the next one when it ends. */
+  autoplayNext: boolean
+  /** What to do when any title ends: stop, repeat it, or play the run again. */
+  repeat: RepeatMode
+  /** How the picture is fitted to the screen. */
+  aspect: AspectMode
   resumeRewind: number
   skipBack: number
   skipForward: number

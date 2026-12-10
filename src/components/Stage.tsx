@@ -1,6 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
 import * as api from "../lib/api"
-import { artworkFocus, backdropSrc, primarySrc, warmImage, wideBackdrop } from "../lib/images"
+import { DEFAULT_PALETTE, paletteFromImage, rememberPalette, rememberedPalette, type ArtPalette, type RGB } from "../lib/artPalette"
+import { heroAccent } from "../lib/heroAccent"
+import { artworkFocus, DEFAULT_ART_FOCUS, type ArtFocus } from "../lib/artFocus"
+import { backdropSrc, primarySrc, warmImage, wideBackdrop } from "../lib/images"
 import type { Item } from "../lib/types"
 import { useSession } from "../session"
 
@@ -10,6 +13,12 @@ interface StageLook {
   atmosphere: boolean
   wide: boolean
   reel: boolean
+  /**
+   * Whether the page is lit by its own artwork: the surface the picture dissolves into is mixed
+   * from the colours read out of it (see `artPalette`). Every cinematic page asks for it, so the
+   * artwork's own colour continues from the picture into the page around it.
+   */
+  dynamic: boolean
 }
 
 const DEFAULT_LOOK: StageLook = {
@@ -18,9 +27,11 @@ const DEFAULT_LOOK: StageLook = {
   atmosphere: false,
   wide: false,
   reel: true,
+  dynamic: false,
 }
 
 const FILMOGRAPHY_LOOK: StageLook = {
+  ...DEFAULT_LOOK,
   pace: "focus",
   retain: true,
   atmosphere: true,
@@ -29,16 +40,25 @@ const FILMOGRAPHY_LOOK: StageLook = {
 }
 
 /**
- * The cinematic hero: the one look Home, TV Shows, Movies, Collections and Favorites share.
+ * The cinematic hero: the one look Home, TV Shows, Movies, Collections, Favorites and Worth watching
+ * share.
  *
- * The artwork is the page rather than a band above it - it runs from the top of the window, behind
- * the rail and the shelves, and dissolves through its own colour at the bottom (see
- * `.stage.pace-cinema` in the stylesheet) - and it moves on the one controlled crossfade beat, so
- * the outgoing frame never lingers as a second picture under the incoming one.
+ * The artwork is the page rather than a band above it: it runs behind the transparent rail and shelves,
+ * then resolves into the flat content ink through three scrims. Its crop keeps the subject on the right.
+ * It moves on the one controlled crossfade beat, so the outgoing frame never lingers as a second
+ * picture under the incoming one. The page it lights is mixed from the colours read out of that same
+ * picture, so every cinematic screen ends in the title's own colour rather than a fixed ink.
  */
 const CINEMA_LOOK: StageLook = {
   ...DEFAULT_LOOK,
   pace: "cinema",
+  dynamic: true,
+}
+/** Live TV uses the same cinematic palette sheets, with a guide-program landscape frame. */
+const CINEMA_WIDE_LOOK: StageLook = {
+  ...CINEMA_LOOK,
+  wide: true,
+  reel: false,
 }
 
 /**
@@ -64,8 +84,8 @@ const BROWSE_LOOK: StageLook = {
  * collection's films must not start playing one of their trailers behind them.
  *
  * The wash is the cinema one, which is what lets the picture end the page in its own colour: the
- * ramp dissolves the frame through the tone read from it (`artworkTone`) and lands on that tone's
- * deep shade, so the films under the head stand on a page made of the collection's own artwork
+ * ramp dissolves the frame through the colours read out of it (`src/lib/artPalette.ts`) and lands
+ * on the palette's deep shade, so the films under the head stand on a page made of the collection's
  * rather than on a fixed ink that is the same for every collection. Nothing else about the page's
  * composition changes: it is still the retained, wide, quiet picture a shelf of films wants.
  */
@@ -205,11 +225,54 @@ export function StageProvider({ children }: { children: ReactNode }) {
   return (
     <StageActionsContext.Provider value={actions}>
       <StageStateContext.Provider value={state}>
-        <StageArt src={art} reelId={reelId} retain={look.retain} pace={look.pace} quick={artMotion.current === "quick"} atmosphere={look.atmosphere} />
+        <StageArt
+          src={art}
+          reelId={reelId}
+          retain={look.retain}
+          pace={look.pace}
+          quick={artMotion.current === "quick"}
+          atmosphere={look.atmosphere}
+          dynamic={look.dynamic}
+        />
         {children}
       </StageStateContext.Provider>
     </StageActionsContext.Provider>
   )
+}
+
+/** The fifteen numbers a palette is painted with, as custom properties.
+ *
+ * They are written on a sheet as well as on the stage: a sheet is a whole surface painted once
+ * with one title's palette, and a title change turns one finished sheet over to the next by
+ * opacity alone. That is the difference between a fade the compositor can run and a fade that
+ * repaints every gradient reading the number, once per frame, for as long as it lasts.
+ */
+function paletteStyle(palette: ArtPalette, deep: RGB): CSSProperties {
+  const [r, g, b] = palette.dominant
+  const [altR, altG, altB] = palette.secondary
+  const [muteR, muteG, muteB] = palette.muted
+  const [darkR, darkG, darkB] = palette.dark
+  const accent = heroAccent(palette)
+  return {
+    "--art-r": r,
+    "--art-g": g,
+    "--art-b": b,
+    "--art-deep-r": deep[0],
+    "--art-deep-g": deep[1],
+    "--art-deep-b": deep[2],
+    "--art-alt-r": altR,
+    "--art-alt-g": altG,
+    "--art-alt-b": altB,
+    "--art-mute-r": muteR,
+    "--art-mute-g": muteG,
+    "--art-mute-b": muteB,
+    "--art-dark-r": darkR,
+    "--art-dark-g": darkG,
+    "--art-dark-b": darkB,
+    "--art-accent-r": accent.color[0],
+    "--art-accent-g": accent.color[1],
+    "--art-accent-b": accent.color[2],
+  } as CSSProperties
 }
 
 /**
@@ -222,64 +285,10 @@ export function StageProvider({ children }: { children: ReactNode }) {
  * shape, the further right the frame is held. A frame as wide as the screen is not cropped sideways
  * at all and is left where the artwork put it.
  *
- * The vertical anchor keeps the top of the frame - faces, a title treatment, a skyline - and only
- * gives way as the artwork gets taller than the screen.
+ * The vertical reading holds the frame a step below its top edge rather than at it: a still whose
+ * subject stands high in its own frame is the one the navigation would cover, so the frame is held
+ * lower and only gives way as the artwork gets taller than the screen.
  */
-/**
- * The artwork's own colour, as the wash under it is tinted.
- *
- * Read from the part of the frame the viewer is actually looking at - the right of it, above the
- * bottom ramp - rather than from the whole picture: the left of the frame is behind the copy and
- * under the darkest part of the wash, so sampling it would tint the page with a colour nobody sees.
- * Saturated pixels are what the wash is drawn from; a monochrome frame is read from its own light,
- * and only a frame too dark to read anything from leaves the page's own background in place.
- */
-function artworkTone(image: HTMLImageElement) {
-  try {
-    const canvas = document.createElement("canvas")
-    canvas.width = 32
-    canvas.height = 20
-    const context = canvas.getContext("2d", { willReadFrequently: true })
-    if (!context) return null
-    context.drawImage(image, 0, 0, 32, 20)
-    const { data } = context.getImageData(11, 4, 21, 12)
-    let red = 0
-    let green = 0
-    let blue = 0
-    let weight = 0
-    for (let index = 0; index < data.length; index += 4) {
-      const r = data[index]
-      const g = data[index + 1]
-      const b = data[index + 2]
-      const max = Math.max(r, g, b)
-      const min = Math.min(r, g, b)
-      if (max < 28) continue
-      const saturation = max === 0 ? 0 : (max - min) / max
-      const sample = saturation * saturation * 4
-      if (sample < 0.02) continue
-      red += r * sample
-      green += g * sample
-      blue += b * sample
-      weight += sample
-    }
-    if (weight < 1) return null
-    const raw = [red / weight, green / weight, blue / weight]
-    const spread = Math.max(...raw) - Math.min(...raw)
-    // A frame with a colour of its own is read from that colour. A frame that is effectively
-    // monochrome is read from its own light rather than thrown away: a black-and-white backdrop
-    // still ends the page in its own dark grey, and Home's rows stand on it instead of on the
-    // app's ink. Flattening it to that light also drops the small cast a monochrome picture picks
-    // up on its way through a video encoder, so it cannot tint the page green.
-    const light = raw[0] * 0.299 + raw[1] * 0.587 + raw[2] * 0.114
-    const source = spread < 14 ? [light, light, light] : raw
-    const tone = source.map((value) => Math.round(Math.min(126, value * 0.46))) as [number, number, number]
-    const deep = tone.map((value) => Math.round(value * 0.5)) as [number, number, number]
-    return { tone, deep }
-  } catch {
-    return null
-  }
-}
-
 function StageArt({
   src,
   reelId,
@@ -287,6 +296,7 @@ function StageArt({
   pace,
   quick,
   atmosphere,
+  dynamic,
 }: {
   src: string | null
   reelId: string | null
@@ -294,14 +304,47 @@ function StageArt({
   pace: StageLook["pace"]
   quick: boolean
   atmosphere: boolean
+  dynamic: boolean
 }) {
-  type StageFrame = { src: string; focus: { x: number; y: number }; portrait: boolean }
+  // A frame carries its own palette: the colours are read from the picture and stored with it, so
+  // the wash on screen is always the wash of the artwork on screen, in the same render.
+  type StageFrame = { src: string; focus: ArtFocus; portrait: boolean; palette: ArtPalette }
   const [current, setCurrent] = useState<StageFrame | null>(null)
   const [previous, setPrevious] = useState<StageFrame | null>(null)
   const [settled, setSettled] = useState(false)
-  const [tone, setTone] = useState<[number, number, number]>([9, 9, 11])
-  const [deep, setDeep] = useState<[number, number, number]>([9, 9, 11])
-  const [focus, setFocus] = useState({ x: 58, y: 10 })
+  // The colours read out of the picture on screen. `DEFAULT_PALETTE` is the page's own ink, so a
+  // frame that has not been read yet - or one the page is not allowed to read - leaves the stage
+  // exactly as it was rather than flashing a guess.
+  const palette = current?.palette || DEFAULT_PALETTE
+  const accent = useMemo(() => heroAccent(dynamic ? palette : DEFAULT_PALETTE), [dynamic, palette])
+  // The colour fade is a crossfade of two finished sheets rather than an animation of the fifteen
+  // palette numbers. A registered number that changes is a repaint of every gradient that reads it,
+  // and the cinematic stage paints it into two full-screen surfaces; the compositor turns two
+  // painted sheets over by opacity without repainting anything, which is what lets the fade stay
+  // smooth on a television.
+  const [sheets, setSheets] = useState<{ painted: [ArtPalette, ArtPalette]; front: number }>({
+    painted: [DEFAULT_PALETTE, DEFAULT_PALETTE],
+    front: 0,
+  })
+  useEffect(() => {
+    if (!dynamic) return
+    setSheets((current) => {
+      // The sheet in front can already hold this reading (a pinned frame re-rendered, a carousel
+      // that never moved): painting it again would be a fade from a colour to itself.
+      if (current.painted[current.front] === palette) return current
+      // The new palette is written into the sheet that is not on screen, and that sheet is brought
+      // forward in the same commit: it is painted with the new title's colours while it is still
+      // invisible, and only then does its opacity begin to move. A title that arrives during a fade
+      // takes the field at once instead, which is the price of a two-sheet crossfade - a third
+      // sheet would be needed to blend an interruption smoothly, and the picture is crossfading
+      // anyway.
+      const next = 1 - current.front
+      const painted = current.painted.slice() as [ArtPalette, ArtPalette]
+      painted[next] = palette
+      return { painted, front: next }
+    })
+  }, [palette, dynamic])
+  const [focus, setFocus] = useState<ArtFocus>(DEFAULT_ART_FOCUS)
   const focusRef = useRef(focus)
   focusRef.current = focus
 
@@ -311,9 +354,7 @@ function StageArt({
       setPrevious(null)
       setCurrent(null)
       setSettled(false)
-      setTone([9, 9, 11])
-      setDeep([9, 9, 11])
-      setFocus({ x: 58, y: 10 })
+      setFocus(DEFAULT_ART_FOCUS)
       return
     }
     if (src === current?.src) return
@@ -328,19 +369,26 @@ function StageArt({
         if (retain) return
         setSettled(false)
         setPrevious(current)
-        setCurrent({ src, focus: focusRef.current, portrait: false })
+        setCurrent({ src, focus: focusRef.current, portrait: false, palette: rememberedPalette(src) || DEFAULT_PALETTE })
         return
       }
-      const next = artworkTone(image)
-      const nextFocus = artworkFocus(image)
+      // One read per picture, at the moment it is decoded: the colours the page is lit with are
+      // committed with the frame, so the wash and the picture crossfade together and the page can
+      // never show the previous title's light behind the new title's artwork.
+      // A picture the viewer has already been shown is not read twice: its palette is kept by the
+      // artwork's URL, so turning the carousel back to a title costs one decoded frame and nothing
+      // else. Only a picture seen for the first time is sampled.
+      const nextPalette = rememberedPalette(src) || paletteFromImage(image)
+      if (nextPalette) rememberPalette(src, nextPalette)
+      // The reading is kept by URL in `artFocus`, so a picture the viewer has already seen - and
+      // turned back to - is held exactly where it was the first time.
+      const nextFocus = artworkFocus(image, src)
       const nextPortrait = image.naturalWidth > 0 && image.naturalHeight > 0 && image.naturalWidth / image.naturalHeight < 1.2
-      setTone(next?.tone || [9, 9, 11])
-      setDeep(next?.deep || [9, 9, 11])
       setFocus(nextFocus)
       setSettled(false)
       const outgoing = current
       setPrevious(outgoing)
-      setCurrent({ src, focus: nextFocus, portrait: nextPortrait })
+      setCurrent({ src, focus: nextFocus, portrait: nextPortrait, palette: nextPalette || DEFAULT_PALETTE })
       // The outgoing frame leaves on the end of its fade. A window that is not painting - it is
       // occluded, or the viewer asked for less motion and the stylesheet drops every transition -
       // never reports that end, so the frame is dropped on a timer as well; it is two opaque
@@ -396,13 +444,37 @@ function StageArt({
     root.style.setProperty("--art-focus-y", `${focus.y}%`)
   }, [focus.x, focus.y])
 
+  // The copy's local contrast pool is mixed from the same palette as the page, but it stands
+  // outside the stage. The deep shade is published at the root as well, so the pool belongs to
+  // the title on screen instead of falling back to the page's ink.
+  const [deepR, deepG, deepB] = palette.deep
+  useEffect(() => {
+    const root = document.documentElement
+    root.style.setProperty("--art-deep-r", String(deepR))
+    root.style.setProperty("--art-deep-g", String(deepG))
+    root.style.setProperty("--art-deep-b", String(deepB))
+  }, [deepB, deepG, deepR])
+  useEffect(() => {
+    const root = document.documentElement
+    root.style.setProperty("--hero-accent-r", String(accent.color[0]))
+    root.style.setProperty("--hero-accent-g", String(accent.color[1]))
+    root.style.setProperty("--hero-accent-b", String(accent.color[2]))
+    root.style.setProperty("--hero-accent-ink-r", String(accent.ink[0]))
+    root.style.setProperty("--hero-accent-ink-g", String(accent.ink[1]))
+    root.style.setProperty("--hero-accent-ink-b", String(accent.ink[2]))
+  }, [accent])
+
+  const [dominantR, dominantG, dominantB] = palette.dominant
+  // A page lit by its picture ends on the palette's own deep shade. The browse looks, which are
+  // not lit by their own art, keep the shared half-tone they always had.
+  const deep: RGB = dynamic
+    ? palette.deep
+    : [Math.round(dominantR / 2), Math.round(dominantG / 2), Math.round(dominantB / 2)]
+  // The stage still states the numbers for the pages whose wash reads them (and fades them);
+  // the cinematic pages paint their own sheets from each frame's palette, so nothing on them is
+  // left to animate here.
   const tint = {
-    "--art-r": tone[0],
-    "--art-g": tone[1],
-    "--art-b": tone[2],
-    "--art-deep-r": deep[0],
-    "--art-deep-g": deep[1],
-    "--art-deep-b": deep[2],
+    ...paletteStyle(palette, deep),
     // Where the frame is held when it is cropped to the screen: read from the artwork's own shape
     // by `artworkFocus`, so the subject stays where the artwork put it and the left of the screen
     // stays the quiet side the copy is read on.
@@ -411,39 +483,78 @@ function StageArt({
   } as CSSProperties
 
   return (
-    <div className={["stage", PACE_CLASS[pace], quick ? "pace-quick" : ""].filter(Boolean).join(" ")} style={tint} aria-hidden="true">
+    <div
+      className={["stage", PACE_CLASS[pace], quick ? "pace-quick" : "", dynamic ? "art-dynamic" : ""].filter(Boolean).join(" ")}
+      style={tint}
+      aria-hidden="true"
+    >
+      {/* The surface the picture dissolves into, mixed from its own colours: the dominant hue,
+          the muted one and the dark complement, kept deep enough for white copy to stand on. It is
+          under the picture rather than over it, so the artwork keeps its own light across its full
+          width. It is drawn twice, on two sheets, so a title change is a crossfade of two finished
+          fields rather than an animation of the numbers they were mixed from. */}
+      {dynamic && (
+        <div className="stage-ambient">
+          {sheets.painted.map((colours, index) => (
+            <div
+              key={index}
+              className={sheets.front === index ? "stage-sheet stage-field is-front" : "stage-sheet stage-field"}
+              style={paletteStyle(colours, colours.deep)}
+            />
+          ))}
+        </div>
+      )}
       {atmosphere && (!current || (!previous && !settled)) && <div className="stage-atmosphere" />}
-      {previous && previous.src !== current?.src && (
-        <div
-          key={previous.src}
-          className={`stage-img on${previous.portrait ? " poster-art" : ""}`}
-          style={{
-            backgroundImage: `url("${previous.src}")`,
-            "--art-focus-x": `${previous.focus.x}%`,
-            "--art-focus-y": `${previous.focus.y}%`,
-          } as CSSProperties}
-        />
-      )}
-      {/*
-        Once the incoming frame has finished its fade it is the only artwork on the screen: the
-        outgoing one is dropped rather than left mounted underneath it. Two live full-bleed frames
-        were what made the same picture read as two - an interrupted fade left the older crop on
-        screen at full opacity, under a newer one at a slightly different scale.
-      */}
-      {current && (
-        <div
-          key={current.src}
-          className={[settled ? "stage-img on" : "stage-img", current.portrait ? "poster-art" : ""].filter(Boolean).join(" ")}
-          style={{
-            backgroundImage: `url("${current.src}")`,
-            "--art-focus-x": `${current.focus.x}%`,
-            "--art-focus-y": `${current.focus.y}%`,
-          } as CSSProperties}
-          onTransitionEnd={() => setPrevious(null)}
-        />
-      )}
-      <StageReel itemId={reelId} />
-      <div className="stage-scrim" />
+      {/* One shared artwork frame: the dynamic hero holds a full-width backdrop with its own scrims;
+          the other looks use a full bleed. A portrait fallback is a whole card on the field. */}
+      <div className={current?.portrait || previous?.portrait ? "stage-art poster-mode" : "stage-art"}>
+        {previous && previous.src !== current?.src && (
+          <div
+            key={previous.src}
+            className={`stage-img on${previous.portrait ? " poster-art" : ""}`}
+            style={{
+              backgroundImage: `url("${previous.src}")`,
+              "--art-focus-x": `${previous.focus.x}%`,
+              "--art-focus-y": `${previous.focus.y}%`,
+            } as CSSProperties}
+          />
+        )}
+        {/*
+          Once the incoming frame has finished its fade it is the only artwork on the screen: the
+          outgoing one is dropped rather than left mounted underneath it. Two live full-bleed
+          frames were what made the same picture read as two - an interrupted fade left the older
+          crop on screen at full opacity, under a newer one at a slightly different scale.
+        */}
+        {current && (
+          <div
+            key={current.src}
+            className={[settled ? "stage-img on" : "stage-img", current.portrait ? "poster-art" : ""].filter(Boolean).join(" ")}
+            style={{
+              backgroundImage: `url("${current.src}")`,
+              "--art-focus-x": `${current.focus.x}%`,
+              "--art-focus-y": `${current.focus.y}%`,
+            } as CSSProperties}
+            onTransitionEnd={() => setPrevious(null)}
+          />
+        )}
+        {/* A background trailer uses the same full-width frame and lower palette transition. */}
+        <StageReel itemId={reelId} />
+      </div>
+      {/* The lower ramp is painted from the same paired palette sheets as the backdrop field, so
+          the artwork and the page beneath it transition together when the featured title changes. */}
+      <div className="stage-scrim">
+        {dynamic && (
+          <>
+            {sheets.painted.map((colours, index) => (
+              <div
+                key={`ramp-${index}`}
+                className={sheets.front === index ? "stage-sheet stage-ramp is-front" : "stage-sheet stage-ramp"}
+                style={paletteStyle(colours, colours.deep)}
+              />
+            ))}
+          </>
+        )}
+      </div>
     </div>
   )
 }
@@ -557,9 +668,9 @@ function focusArtwork(item: Item, look: StageLook, pinnedFocus: boolean) {
 }
 
 /**
- * A page whose top is the stage itself hands the rail to the picture, the way the five cinematic
- * screens do: the shell draws the rail over the page instead of in a row above it, so the artwork
- * reaches the top edge of the window and no strip of ink stands between the navigation and it.
+ * A page whose top is the stage itself hands the rail to the picture, the way the cinematic screens
+ * do: the shell draws the transparent rail over the page instead of in a row above it, so the column
+ * begins at the window's own top edge and the stage runs behind the navigation.
  *
  * Home, Favorites and the three libraries say so by route, because a route is known before the page
  * draws. A season's page is not a route of its own - it opens from its show, at `/item/`, the same
@@ -609,19 +720,21 @@ export function useCollectionStage(enabled = true) {
 }
 
 /**
- * A page whose top is a cinematic hero: Home, TV Shows, Movies, Collections, Favorites.
+ * A page whose top is a cinematic hero: Home, TV Shows, Movies, Collections, Favorites and Worth
+ * watching.
  *
  * Every one of them asks for the same look - the artwork is the page, and the page below it is the
- * colour the artwork gave it - so the five cannot drift apart. Hover-driven changes on the same
+ * colour the artwork gave it - so the six cannot drift apart. Hover-driven changes on the same
  * screen still use the quick pace.
  */
-export function useCinemaStage(enabled = true) {
+export function useCinemaStage(enabled = true, wide = false) {
   const { setLook } = useStageActions()
+  const look = wide ? CINEMA_WIDE_LOOK : CINEMA_LOOK
   useEffect(() => {
     if (!enabled) return
-    setLook(CINEMA_LOOK)
+    setLook(look)
     return () => setLook(null)
-  }, [enabled, setLook])
+  }, [enabled, look, setLook])
 }
 
 /** Whether this page is on screen: watched live, so backgrounding the app stops a rotating hero. */

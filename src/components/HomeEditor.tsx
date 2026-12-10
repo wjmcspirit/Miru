@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { useSearchParams } from "react-router-dom"
-import { CARD_SIZES, CARD_STYLES, FAVORITES_NAV_ID, HOME_NAV_ID, WORTH_NAV_ID, isFixedNavId, libraryRowId, mergeHomeRows, mergeNavItems, rowSize, sectionTitle } from "../lib/homeLayout"
+import { CARD_SIZES, CARD_STYLES, FAVORITES_NAV_ID, HOME_NAV_ID, WORTH_NAV_ID, isFixedNavId, isLiveTvLibrary, libraryRowId, mergeHomeRows, mergeNavItems, rowSize, sectionTitle } from "../lib/homeLayout"
 import type { HomeCardSize, HomeCardStyle, HomeDensity, HomeRowSetting, HomeStyle, NavItemSetting } from "../lib/types"
 import { usePrefs, useSession } from "../session"
 import { Choice, MoveControl, Switch, type Option } from "./SettingsControls"
@@ -23,6 +23,11 @@ import { Choice, MoveControl, Switch, type Option } from "./SettingsControls"
  */
 
 const SHAPES: Option<HomeCardStyle>[] = CARD_STYLES.map((style) => ({ value: style.id, label: style.label }))
+
+const LIVE_TV_LAYOUTS: Option<HomeCardStyle>[] = [
+  { value: "landscape", label: "Landscape (16:9)" },
+  { value: "poster", label: "Portrait (2:3)" },
+]
 
 const SIZES: Option<HomeCardSize>[] = CARD_SIZES.map((size) => ({ value: size.id, label: size.label }))
 
@@ -186,37 +191,40 @@ function HomeExperience({ sizes, onSizes }: { sizes: boolean; onSizes: (next: bo
         <h3>Home rows</h3>
         <p className="hint">
           {ready
-            ? "Choose Poster or Landscape for each row independently. The arrows reorder rows; a shape change affects only that row."
+            ? "Choose Poster or Landscape for each row independently. Live TV Artwork Layout controls its 16:9 or 2:3 artwork. The arrows reorder rows."
             : "Your home rows appear once the server's libraries load."}
         </p>
         <div className="row-list">
-          {rows.map((row, index) => (
-            <div className={row.visible ? "row-item" : "row-item off"} key={row.id}>
-              <span className="row-item-name">{row.title}</span>
-              <div className="row-item-tools">
-                <Choice
-                  label={`${row.title} shape`}
-                  value={row.style}
-                  options={SHAPES}
-                  onChange={(style) => patchRow(row.id, { style })}
-                />
-                {sizes && (
+          {rows.map((row, index) => {
+            const liveTvRow = libraries.some((library) => isLiveTvLibrary(library) && libraryRowId(library.Id) === row.id)
+            return (
+              <div className={row.visible ? "row-item" : "row-item off"} key={row.id}>
+                <span className="row-item-name">{row.title}</span>
+                <div className="row-item-tools">
                   <Choice
-                    label={`${row.title} poster size`}
-                    value={rowSize(row, prefs.posterSize)}
-                    options={SIZES}
-                    onChange={(size) => patchRow(row.id, { size })}
+                    label={liveTvRow ? "Live TV Artwork Layout" : `${row.title} shape`}
+                    value={row.style}
+                    options={liveTvRow ? LIVE_TV_LAYOUTS : SHAPES}
+                    onChange={(style) => patchRow(row.id, { style })}
                   />
-                )}
-                <MoveControl label={row.title} index={index} count={rows.length} onMove={(delta) => moveRow(row.id, delta)} />
-                <Switch
-                  label={`${row.title} on Home`}
-                  checked={row.visible}
-                  onChange={(visible) => patchRow(row.id, { visible })}
-                />
+                  {sizes && (
+                    <Choice
+                      label={`${row.title} size`}
+                      value={rowSize(row, prefs.posterSize)}
+                      options={SIZES}
+                      onChange={(size) => patchRow(row.id, { size })}
+                    />
+                  )}
+                  <MoveControl label={row.title} index={index} count={rows.length} onMove={(delta) => moveRow(row.id, delta)} />
+                  <Switch
+                    label={`${row.title} on Home`}
+                    checked={row.visible}
+                    onChange={(visible) => patchRow(row.id, { visible })}
+                  />
+                </div>
               </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
         <div className="actions">
           <button className="btn tiny" type="button" aria-pressed={sizes} onClick={() => onSizes(!sizes)}>
@@ -231,6 +239,7 @@ function HomeExperience({ sizes, onSizes }: { sizes: boolean; onSizes: (next: bo
                   homeRows: mergeHomeRows(
                     current.homeRows,
                     libraries.map((library) => library.Id),
+                    libraries.find(isLiveTvLibrary)?.Id,
                   ).map((row) => ({ ...row, size: undefined })),
                 }))
               }
@@ -322,14 +331,15 @@ function useHomeRows() {
   const { libraries } = useSession()
   const { prefs, setPrefs } = usePrefs()
   const ids = libraries.map((library) => library.Id)
-  const rows = mergeHomeRows(prefs.homeRows, ids).map((row) => ({ ...row, title: sectionTitle(row.id, libraries) }))
+  const liveTvLibraryId = libraries.find(isLiveTvLibrary)?.Id
+  const rows = mergeHomeRows(prefs.homeRows, ids, liveTvLibraryId).map((row) => ({ ...row, title: sectionTitle(row.id, libraries) }))
 
   function saveRows(update: (rows: HomeRowSetting[]) => HomeRowSetting[]) {
     setPrefs((current) => {
       const known = new Set(ids.map(libraryRowId))
       const hidden = current.homeRows.some((row) => row.id.startsWith("lib:") && !known.has(row.id))
       if (hidden) return current
-      return { homeRows: update(mergeHomeRows(current.homeRows, ids)) }
+      return { homeRows: update(mergeHomeRows(current.homeRows, ids, liveTvLibraryId)) }
     })
   }
 

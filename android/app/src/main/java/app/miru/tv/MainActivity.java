@@ -72,6 +72,7 @@ public class MainActivity extends BridgeActivity {
         installCrashLogger();
         registerPlugin(DiscoveryPlugin.class);
         registerPlugin(UpdatePlugin.class);
+        registerPlugin(LinksPlugin.class);
         registerPlugin(NativePlayerPlugin.class);
         registerPlugin(StartupPlugin.class);
         // The television's own voice input, for the search screen. Registered here so the page can

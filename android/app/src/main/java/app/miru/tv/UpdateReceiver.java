@@ -17,6 +17,17 @@ public class UpdateReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         if (intent == null || !Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction())) return;
+        try {
+            String installed = context.getPackageManager()
+                .getPackageInfo(context.getPackageName(), 0)
+                .versionName;
+            context.getSharedPreferences("miru.updater", Context.MODE_PRIVATE)
+                .edit()
+                .putString("installedVersion", installed == null ? "" : installed)
+                .apply();
+        } catch (Exception ignored) {
+            // The new app still launches; this only affects the next-launch success notice.
+        }
         // The installer has finished reading the staged APK by now.
         try {
             UpdatePlugin.stagedApk(context).delete();

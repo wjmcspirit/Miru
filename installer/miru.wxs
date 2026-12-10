@@ -29,6 +29,7 @@
       AllowSameVersionUpgrades="yes"
       DowngradeErrorMessage="A newer Miru Server is already installed." />
     <MediaTemplate EmbedCab="yes" />
+    <Icon Id="MiruAppIcon" SourceFile="$(var.SourceDir)tray\miru-tray.ico" />
 
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="INSTALLFOLDER" Name="Miru Server">
@@ -64,6 +65,9 @@
       <Component Id="ServerTray" Directory="TrayFolder" Guid="3d6eac32-8f4b-4c65-9c77-9e3a2a4f5c66">
         <File Id="TrayScript" Source="$(var.SourceDir)tray\miru.ps1" />
         <File Id="TrayIcon" Source="$(var.SourceDir)tray\miru-tray.ico" />
+        <!-- The server checks for this beside the tray launcher before it offers an update. The
+             build stages it, so the component has to install it as well. -->
+        <File Id="TrayUpdateScript" Source="$(var.SourceDir)tray\miru-update.ps1" />
         <RegistryValue Root="HKCU" Key="Software\Miru\Server" Name="tray" Type="integer" Value="1" KeyPath="yes" />
         <RemoveFolder Id="RemoveTrayFolder" On="uninstall" />
       </Component>
@@ -78,6 +82,7 @@
           Name="Miru Server"
           Description="Start the Miru server in the system tray"
           Target="[INSTALLFOLDER]Miru Server.vbs"
+          Icon="MiruAppIcon"
           WorkingDirectory="INSTALLFOLDER" />
         <RemoveFolder Id="RemoveProgramMenuDir" On="uninstall" />
         <RegistryValue Root="HKCU" Key="Software\Miru\Server" Name="installed" Type="integer" Value="1" KeyPath="yes" />

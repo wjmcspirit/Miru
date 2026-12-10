@@ -2,8 +2,8 @@
 <resources>
     <string name="app_name">Miru</string>
     <string name="title_activity_main">Miru</string>
-    <string name="package_name">app.miru.tv</string>
-    <string name="custom_url_scheme">app.miru.tv</string>
+    <string name="package_name">app.mirufin.tv</string>
+    <string name="custom_url_scheme">app.mirufin.tv</string>
     <string name="problem_title">Miru could not start</string>
     <string name="problem_restart">Restart</string>
     <string name="problem_clear">Clear all data and restart</string>
