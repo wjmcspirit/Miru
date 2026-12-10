@@ -1,7 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
 import * as api from "../lib/api"
 import { DEFAULT_PALETTE, paletteFromImage, rememberPalette, rememberedPalette, type ArtPalette, type RGB } from "../lib/artPalette"
-import { heroAccent } from "../lib/heroAccent"
 import { artworkFocus, DEFAULT_ART_FOCUS, type ArtFocus } from "../lib/artFocus"
 import { backdropSrc, primarySrc, warmImage, wideBackdrop } from "../lib/images"
 import type { Item } from "../lib/types"
@@ -52,7 +51,7 @@ const FILMOGRAPHY_LOOK: StageLook = {
 const CINEMA_LOOK: StageLook = {
   ...DEFAULT_LOOK,
   pace: "cinema",
-  dynamic: true,
+  dynamic: false,
 }
 /** Live TV uses the same cinematic palette sheets, with a guide-program landscape frame. */
 const CINEMA_WIDE_LOOK: StageLook = {
@@ -252,7 +251,6 @@ function paletteStyle(palette: ArtPalette, deep: RGB): CSSProperties {
   const [altR, altG, altB] = palette.secondary
   const [muteR, muteG, muteB] = palette.muted
   const [darkR, darkG, darkB] = palette.dark
-  const accent = heroAccent(palette)
   return {
     "--art-r": r,
     "--art-g": g,
@@ -269,9 +267,9 @@ function paletteStyle(palette: ArtPalette, deep: RGB): CSSProperties {
     "--art-dark-r": darkR,
     "--art-dark-g": darkG,
     "--art-dark-b": darkB,
-    "--art-accent-r": accent.color[0],
-    "--art-accent-g": accent.color[1],
-    "--art-accent-b": accent.color[2],
+    "--art-accent-r": 0,
+    "--art-accent-g": 183,
+    "--art-accent-b": 255,
   } as CSSProperties
 }
 
@@ -316,7 +314,6 @@ function StageArt({
   // frame that has not been read yet - or one the page is not allowed to read - leaves the stage
   // exactly as it was rather than flashing a guess.
   const palette = current?.palette || DEFAULT_PALETTE
-  const accent = useMemo(() => heroAccent(dynamic ? palette : DEFAULT_PALETTE), [dynamic, palette])
   // The colour fade is a crossfade of two finished sheets rather than an animation of the fifteen
   // palette numbers. A registered number that changes is a repaint of every gradient that reads it,
   // and the cinematic stage paints it into two full-screen surfaces; the compositor turns two
@@ -369,7 +366,7 @@ function StageArt({
         if (retain) return
         setSettled(false)
         setPrevious(current)
-        setCurrent({ src, focus: focusRef.current, portrait: false, palette: rememberedPalette(src) || DEFAULT_PALETTE })
+        setCurrent({ src, focus: focusRef.current, portrait: false, palette: dynamic ? rememberedPalette(src) || DEFAULT_PALETTE : DEFAULT_PALETTE })
         return
       }
       // One read per picture, at the moment it is decoded: the colours the page is lit with are
@@ -378,8 +375,11 @@ function StageArt({
       // A picture the viewer has already been shown is not read twice: its palette is kept by the
       // artwork's URL, so turning the carousel back to a title costs one decoded frame and nothing
       // else. Only a picture seen for the first time is sampled.
-      const nextPalette = rememberedPalette(src) || paletteFromImage(image)
-      if (nextPalette) rememberPalette(src, nextPalette)
+      // Brand surfaces are fixed: only a look that explicitly asks to be lit by its artwork reads
+      // the picture at all. The streaming heroes never sample, so no slide can change the UI's
+      // accent or the page's ink.
+      const nextPalette = dynamic ? rememberedPalette(src) || paletteFromImage(image) : DEFAULT_PALETTE
+      if (dynamic && nextPalette) rememberPalette(src, nextPalette)
       // The reading is kept by URL in `artFocus`, so a picture the viewer has already seen - and
       // turned back to - is held exactly where it was the first time.
       const nextFocus = artworkFocus(image, src)
@@ -454,16 +454,6 @@ function StageArt({
     root.style.setProperty("--art-deep-g", String(deepG))
     root.style.setProperty("--art-deep-b", String(deepB))
   }, [deepB, deepG, deepR])
-  useEffect(() => {
-    const root = document.documentElement
-    root.style.setProperty("--hero-accent-r", String(accent.color[0]))
-    root.style.setProperty("--hero-accent-g", String(accent.color[1]))
-    root.style.setProperty("--hero-accent-b", String(accent.color[2]))
-    root.style.setProperty("--hero-accent-ink-r", String(accent.ink[0]))
-    root.style.setProperty("--hero-accent-ink-g", String(accent.ink[1]))
-    root.style.setProperty("--hero-accent-ink-b", String(accent.ink[2]))
-  }, [accent])
-
   const [dominantR, dominantG, dominantB] = palette.dominant
   // A page lit by its picture ends on the palette's own deep shade. The browse looks, which are
   // not lit by their own art, keep the shared half-tone they always had.

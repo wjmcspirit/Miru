@@ -427,8 +427,8 @@ check(
   "styles.css and Stage.tsx",
 )
 check(
-  "every cinematic page is lit by its own artwork",
-  /const CINEMA_LOOK: StageLook = \{[\s\S]{0,160}?dynamic:\s*true/.test(stage) &&
+  "every cinematic page uses the fixed brand surface",
+  /const CINEMA_LOOK: StageLook = \{[\s\S]{0,160}?dynamic:\s*false/.test(stage) &&
     ["Home.tsx", "Library.tsx", "Favorites.tsx", "WorthWatching.tsx"].every((page) =>
       /useCinemaStage\(/.test(readFileSync(`src/pages/${page}`, "utf8")),
     ) &&
@@ -461,9 +461,9 @@ check(
   "styles.css",
 )
 check(
-  "the cinematic pages leave the image treatment to their paired palette sheets",
-  /--scrim-art-at:/.test(heroScrim) &&
-    !/background:/.test(heroScrim) &&
+  "the cinematic page resolves into the fixed brand ink rather than a sampled colour",
+  /--scrim-art-at: 62%/.test(heroScrim) &&
+    /background:[\s\S]{0,600}?#121212 72%/.test(heroScrim) &&
     /background:\s*none/.test(dynamicScrimRule) &&
     /transition:\s*none/.test(dynamicScrimRule) &&
     !/background:/.test(focusScrim),
@@ -473,14 +473,27 @@ check(
    fades out over the lower half of the frame and the ramp under it reaches the artwork's deep
    shade before the rows, which is what keeps the hero and the content below it on one picture. */
 check(
-  "the primary action and the active dot take the artwork's accent and ink",
-  /\.hero \.actions \.btn-primary,[\s\S]{0,500}?background: rgb\(var\(--hero-accent-r\), var\(--hero-accent-g\), var\(--hero-accent-b\)\);[\s\S]{0,200}?color: rgb\(var\(--hero-accent-ink-r\), var\(--hero-accent-ink-g\), var\(--hero-accent-ink-b\)\);/.test(css) &&
-    /\.hero-carousel \.carousel-dot\.on \{[\s\S]{0,160}?background: rgb\(var\(--hero-accent-r\), var\(--hero-accent-g\), var\(--hero-accent-b\)\)/.test(css),
+  "the primary action is brand orange with white ink",
+  /\.btn-primary,\s*\n\.hero \.actions \.btn-primary \{[\s\S]{0,400}?background: linear-gradient\(90deg, #ff8a00 0%, #ff6b00 100%\);[\s\S]{0,200}?color: #ffffff;/.test(css),
+  "styles.css",
+)
+check(
+  "the active navigation pill and carousel dot take brand blue",
+  /\.nav\.active \{[\s\S]{0,300}?background: rgba\(0, 183, 255, 0\.18\);[\s\S]{0,200}?box-shadow: inset 0 0 0 1px rgba\(0, 183, 255, 0\.55\);/.test(css) &&
+    /\.hero-carousel \.carousel-dot\.on \{[\s\S]{0,160}?background: #00b7ff/.test(css),
+  "styles.css",
+)
+check(
+  "the hero keeps the exact open scrim stops over a full-brightness picture",
+  /\.hero-carousel\.cinema::before \{[\s\S]{0,700}?rgba\(18, 18, 18, 0\.88\) 22%[\s\S]{0,200}?rgba\(18, 18, 18, 0\.42\) 38%[\s\S]{0,200}?rgba\(18, 18, 18, 0\) 54%/.test(css) &&
+    /rgba\(18, 18, 18, 0\.45\) 0%, rgba\(18, 18, 18, 0\) 12%/.test(css) &&
+    /#121212 0%, #121212 8%, rgba\(18, 18, 18, 0\) 30%/.test(css) &&
+    /\.stage\.pace-cinema \.stage-img \{ filter: none; \}/.test(css),
   "styles.css",
 )
 check(
   "the page's own ink remains the fallback where there is no artwork",
-  /--bg: #0b0c0e/.test(css) && /--bg-rgb: 11, 12, 14/.test(css) && /background:\s*var\(--bg\)/.test(css),
+  /--bg: #121212/.test(css) && /--bg-rgb: 18, 18, 18/.test(css) && /background:\s*var\(--bg\)/.test(css),
   "styles.css",
 )
 /* The cinematic rows stand on the picture rather than under it, so the ramp ends in the deep tone

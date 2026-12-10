@@ -1,8 +1,9 @@
 import type { CapacitorConfig } from "@capacitor/cli"
 
 const config: CapacitorConfig = {
-  // Keep the ID that the installed phone and TV apps already use, so this build updates them.
-  appId: "app.mirufin.tv",
+  // The Miru ID: it is what the installed television app already runs under, so a release
+  // updates that app instead of installing a second one beside it.
+  appId: "app.miru.tv",
   appName: "Miru",
   webDir: "dist",
   android: {

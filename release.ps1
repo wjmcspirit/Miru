@@ -30,9 +30,9 @@ $REPO = 'wjmcspirit/miru'
 # The certificate every release has been signed with. A build signed by anything else would
 # be refused by the television as an update, so it is checked rather than assumed.
 $RELEASE_CERT_SHA256 = '97998D1CDD2C54A0538446A68C02B7B8B59C8E492BC68487879FDDAB47075C8B'
-# The installed phone and TV copies already use this ID. Publishing an APK with a different
-# package would install a second app instead of updating the one the viewer already has.
-$EXPECTED_APP_ID = 'app.mirufin.tv'
+# The installed television app runs under this ID. Publishing an APK with a different package
+# would install a second app instead of updating the one the viewer already has.
+$EXPECTED_APP_ID = 'app.miru.tv'
 
 function Step($text) { Write-Host "==> $text" -ForegroundColor Cyan }
 function Note($text) { Write-Host "    $text" }

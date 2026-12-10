@@ -2,8 +2,8 @@
   /* INK & EMBER. One ink, one warm white, one accent: the artwork is the only thing on screen
      allowed to be loud. Nothing here is a gradient, a glow or a tint of its own, and every
      surface is the same ink at one of three heights. */
-  --bg: #0b0c0e;
-  --bg-rgb: 11, 12, 14;
+  --bg: #121212;
+  --bg-rgb: 18, 18, 18;
   --raise: #14161a;
   --raise-2: #1b1e23;
   --line: rgba(246, 242, 233, 0.08);
@@ -25,12 +25,12 @@
   --accent: var(--brand-blue);
   --accent-2: var(--brand-orange);
   --accent-ink: #061018;
-  --hero-accent-r: 14;
-  --hero-accent-g: 165;
-  --hero-accent-b: 233;
-  --hero-accent-ink-r: 11;
-  --hero-accent-ink-g: 15;
-  --hero-accent-ink-b: 20;
+  --hero-accent-r: 0;
+  --hero-accent-g: 183;
+  --hero-accent-b: 255;
+  --hero-accent-ink-r: 6;
+  --hero-accent-ink-g: 16;
+  --hero-accent-ink-b: 24;
   --neon: linear-gradient(105deg, var(--brand-blue) 0%, var(--brand-orange) 100%);
   --violet: var(--brand-blue);
   --danger: #ff8a7a;
@@ -603,12 +603,12 @@ h1, h2, h3 {
 @property --art-deep-r { syntax: "<number>"; inherits: true; initial-value: 9; }
 @property --art-deep-g { syntax: "<number>"; inherits: true; initial-value: 9; }
 @property --art-deep-b { syntax: "<number>"; inherits: true; initial-value: 11; }
-@property --hero-accent-r { syntax: "<number>"; inherits: true; initial-value: 14; }
-@property --hero-accent-g { syntax: "<number>"; inherits: true; initial-value: 165; }
-@property --hero-accent-b { syntax: "<number>"; inherits: true; initial-value: 233; }
-@property --hero-accent-ink-r { syntax: "<number>"; inherits: true; initial-value: 11; }
-@property --hero-accent-ink-g { syntax: "<number>"; inherits: true; initial-value: 15; }
-@property --hero-accent-ink-b { syntax: "<number>"; inherits: true; initial-value: 20; }
+@property --hero-accent-r { syntax: "<number>"; inherits: true; initial-value: 0; }
+@property --hero-accent-g { syntax: "<number>"; inherits: true; initial-value: 183; }
+@property --hero-accent-b { syntax: "<number>"; inherits: true; initial-value: 255; }
+@property --hero-accent-ink-r { syntax: "<number>"; inherits: true; initial-value: 6; }
+@property --hero-accent-ink-g { syntax: "<number>"; inherits: true; initial-value: 16; }
+@property --hero-accent-ink-b { syntax: "<number>"; inherits: true; initial-value: 24; }
 /* The copy pool stands outside the stage, so it follows the same beat as the palette sheets
    rather than snapping to the new shade while the outgoing title is still on screen. */
 :root {
@@ -8182,5 +8182,153 @@ html.television:not(.handheld) .side.nav-icons .side-nav .nav-label {
   }
   .hero-carousel.cinema .carousel-dots {
     bottom: 14px;
+  }
+}
+
+/* ============================================================================================
+   MIRU BRAND SURFACES AND THE OPEN HERO
+
+   The featured picture is never read for a colour. The interface speaks in the three approved
+   brand values on every slide: blue `#00B7FF` is the interactive accent, orange `#FF8A00` is the
+   warm action, and `#FFFFFF` is the crisp neutral. The scrims below protect the left copy column
+   and the very edges of the picture and nothing else, so the artwork keeps its own brightness
+   and saturation across the frame.
+   ============================================================================================ */
+
+/* ---- Primary action: brand orange, white ink ------------------------------------------------ */
+.btn-primary,
+.hero .actions .btn-primary {
+  background: linear-gradient(90deg, #ff8a00 0%, #ff6b00 100%);
+  color: #ffffff;
+  border-color: transparent;
+  font-weight: 700;
+  text-shadow: none;
+  box-shadow: 0 10px 24px rgba(255, 138, 0, 0.35);
+}
+.btn-primary:hover { filter: brightness(1.06); }
+.btn-primary svg { color: #ffffff; }
+
+/* ---- Active navigation pill: brand blue fill, border and mark ------------------------------- */
+.nav.active {
+  color: #ffffff;
+  border-color: rgba(0, 183, 255, 0.55);
+  background: rgba(0, 183, 255, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(0, 183, 255, 0.55);
+}
+.nav.active svg { color: #00b7ff; }
+.nav.active .nav-label { color: #ffffff; }
+.nav.active .nav-mark {
+  background: #00b7ff;
+  box-shadow: 0 0 8px rgba(0, 183, 255, 0.65);
+}
+html:not(.remote) .nav:hover {
+  color: #ffffff;
+  background: rgba(0, 183, 255, 0.1);
+}
+/* The floating pills carry the header's contrast, so the full-bleed rail paints no shade of its
+   own over the top of the picture. */
+.shell.full-bleed > .side::before { display: none; }
+
+/* ---- Active carousel position: the brand blue pagination pill ------------------------------- */
+.hero-carousel .carousel-dot.on {
+  background: #00b7ff;
+  box-shadow: 0 0 10px rgba(0, 183, 255, 0.5);
+}
+
+/* ---- Category eyebrow: a compact brand-blue badge ------------------------------------------ */
+.hero.stage-copy .eyebrow {
+  display: inline-block;
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px 10px 4px;
+  border-radius: 999px;
+  background: #00b7ff;
+  background-clip: border-box;
+  -webkit-background-clip: border-box;
+  color: #061018;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-shadow: none;
+  box-shadow: 0 4px 14px rgba(0, 183, 255, 0.28);
+}
+.hero.stage-copy .eyebrow:empty { display: none; }
+
+/* ---- Focused poster: the same brand blue as the rest of the focus language ----------------- */
+.card:focus .card-art,
+.card:focus-visible .card-art,
+.card.dpad-focus .card-art { outline-color: #00b7ff; }
+
+/* ---- Avatar pill and top-bar hover: blue and orange, like the app icon's glow --------------- */
+.account {
+  padding: 4px 10px 4px 4px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.account-mark {
+  background: linear-gradient(135deg, #00b7ff 0%, #ff8a00 100%);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(0, 183, 255, 0.28), 0 0 18px rgba(255, 138, 0, 0.16);
+}
+.account:hover {
+  background: rgba(0, 183, 255, 0.1);
+  border-color: rgba(255, 138, 0, 0.45);
+}
+.account:hover .account-mark {
+  box-shadow: 0 0 18px rgba(0, 183, 255, 0.45), 0 0 24px rgba(255, 138, 0, 0.3);
+}
+
+/* ---- The open hero: full-brightness artwork with three tight edge scrims --------------------
+   Left: a deep strip under the copy only, gone by 54% of the width. Top: a short vignette that
+   ends at 12% of the hero's height. Bottom: a theatrical fade that lands on the page's own ink
+   in the last 8% and leaves every face above it untouched. */
+.hero-carousel.cinema::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      90deg,
+      rgba(18, 18, 18, 0.88) 0%,
+      rgba(18, 18, 18, 0.88) 22%,
+      rgba(18, 18, 18, 0.42) 38%,
+      rgba(18, 18, 18, 0) 54%
+    ),
+    linear-gradient(180deg, rgba(18, 18, 18, 0.45) 0%, rgba(18, 18, 18, 0) 12%),
+    linear-gradient(0deg, #121212 0%, #121212 8%, rgba(18, 18, 18, 0) 30%);
+}
+.hero-carousel.cinema .hero-copy { z-index: 2; }
+.hero-carousel.cinema .carousel-dots { z-index: 3; }
+/* The left strip is the copy's only shade: no second pool is painted over the picture. */
+.hero.hero-carousel.cinema .hero-copy::before { background: none; }
+
+/* The cinematic page resolves into the same neutral ink; the picture itself is never filtered. */
+.stage.pace-cinema { background: #121212; }
+.stage.pace-cinema .stage-img { filter: none; }
+.stage.pace-cinema .stage-scrim {
+  --scrim-art-at: 62%;
+  background: linear-gradient(
+    180deg,
+    rgba(18, 18, 18, 0) 0%,
+    rgba(18, 18, 18, 0) 62%,
+    rgba(18, 18, 18, 0.55) 68%,
+    #121212 72%,
+    #121212 100%
+  );
+}
+/* A phone's feature is the whole screen: its ink only needs the bottom band. */
+@media (max-width: 760px) {
+  .stage.pace-cinema .stage-scrim {
+    background: linear-gradient(
+      180deg,
+      rgba(18, 18, 18, 0) 0%,
+      rgba(18, 18, 18, 0) 70%,
+      rgba(18, 18, 18, 0.55) 86%,
+      #121212 92%,
+      #121212 100%
+    );
   }
 }

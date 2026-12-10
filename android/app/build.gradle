@@ -7,7 +7,7 @@ android {
         // The installed phone and TV copies use this older ID. Changing it would install a second
         // app and leave the saved server, sign-in and watch history behind. The source namespace
         // stays app.miru.tv; only the package that Android updates has to remain the same.
-        applicationId "app.mirufin.tv"
+        applicationId "app.miru.tv"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 134
