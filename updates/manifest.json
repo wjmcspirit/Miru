@@ -1,19 +1,19 @@
 {
     "schemaVersion":  1,
     "server":  {
-                   "version":  "0.2.39",
+                   "version":  "0.2.40",
                    "releaseDate":  "2026-12-10",
-                   "releaseNotes":  "Visible category badge on the brand home screen",
+                   "releaseNotes":  "Continue watching uses series key art",
                    "downloadUrl":  "https://github.com/wjmcspirit/miru/releases/latest/download/Miru-Server.msi",
                    "size":  37535744,
-                   "sha256":  "52ee58835919ebf4ddaa7bc67fae8b068a9754b649b9fd3db1236344cfb85df7"
+                   "sha256":  "5f095766c20be82cb76d6565b21baa5e8c547463acb924547dcc5e77ea4287c4"
                },
     "android":  {
-                    "version":  "0.2.39",
+                    "version":  "0.2.40",
                     "releaseDate":  "2026-12-10",
-                    "releaseNotes":  "Visible category badge on the brand home screen",
+                    "releaseNotes":  "Continue watching uses series key art",
                     "downloadUrl":  "https://github.com/wjmcspirit/miru/releases/latest/download/miru.apk",
-                    "size":  8680368,
-                    "sha256":  "bf802f7eae5f2a47f9edbdb09f3cbe903b4fe6a265201b399fdbb613b35a25f9"
+                    "size":  8681760,
+                    "sha256":  "fa7c7020b8b3565c165d7aaf4406a9663351044e968c37ac10e170b8f9fbc738"
                 }
 }
