@@ -1207,6 +1207,18 @@ html.handheld .nav-mark { display: none; }
    those parts is what it needs to be and no more. It is scoped to Home: every other page keeps
    the rhythm it has. */
 .home .row { margin-top: 0; }
+/* The opening screen is the feature and one shelf. At 1080p the first shelf is drawn at the small
+   card size - the size the design's reference uses - so the whole row and its captions clear the
+   bottom edge. Every later row keeps the size the viewer chose for it. */
+html:not(.handheld) .home > .row.home-first-row {
+  --poster-w: 120px;
+  --card-w-wide: calc(var(--poster-w) * 1.78);
+}
+/* A narrow card's detail can wrap; the first shelf holds it to one line, as the reference's
+   shelf does, so a long episode code cannot put its last line under the screen's edge. */
+html:not(.handheld) .home > .row.home-first-row .card-sub {
+  -webkit-line-clamp: 1;
+}
 .home .row-head { margin-bottom: 8px; }
 .home .row .scroller {
   padding-top: 16px;

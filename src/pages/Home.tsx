@@ -297,6 +297,15 @@ export function HomePage() {
   // A Live TV-only account still has something to watch: do not put the empty-account notice over
   // a row of channels. While the row is reading, `null` keeps the notice back rather than flashing it.
   const empty = pool.length === 0 && !(liveRowVisible && liveCount !== 0)
+  // The first shelf is sized for the fold: the feature and one row are the whole opening screen
+  // at 1080p, and the design's reference draws that row compact. Every later row keeps the size
+  // the viewer chose. Only the first row that actually draws claims it.
+  let firstRow = true
+  const rowClassName = (size: string) => {
+    const name = `size-${size}${firstRow ? " home-first-row" : ""}`
+    firstRow = false
+    return name
+  }
 
   return (
     <div className={prefs.density === "compact" ? "home dense" : "home"}>
@@ -318,7 +327,7 @@ export function HomePage() {
           // owns it, never from an episode still, and the viewer chooses wide key art or a poster.
           const resumeLayout = prefs.continueStyle === "poster" ? "poster" : "wide"
           return (
-            <Row key={section.id} className={`size-${size}`} title="Continue watching">
+            <Row key={section.id} className={rowClassName(size)} title="Continue watching">
               {/* One card per series. An in-progress episode plays from where it stopped; an
                   unwatched next episode plays from the start and carries the Up Next pill. The
                   key is the series, so a finished episode advances the same card in place. */}
@@ -347,7 +356,7 @@ export function HomePage() {
           // the server already answered with nothing when the library had no such shelf to offer.
           if (!worthRow || worthRow.items.length < 5) return null
           return (
-            <Row key={section.id} className={`size-${size}`} title="Worth watching" href="/worth-watching">
+            <Row key={section.id} className={rowClassName(size)} title="Worth watching" href="/worth-watching">
               {worthRow.items.map((item) => (
                 <PosterCard
                   key={item.Id}
@@ -370,6 +379,7 @@ export function HomePage() {
               title={latestTitle(liveView)}
               layout={layout}
               size={size}
+              className={rowClassName(size)}
               onChannels={setLiveCount}
             />
           )
@@ -378,7 +388,7 @@ export function HomePage() {
         if (!row || row.items.length === 0) return null
         const seriesArt = isShowLibrary(row.view)
         return (
-          <Row key={section.id} className={`size-${size}`} title={latestTitle(row.view)} href={`/library/${row.view.Id}`}>
+          <Row key={section.id} className={rowClassName(size)} title={latestTitle(row.view)} href={`/library/${row.view.Id}`}>
             {row.items.map((item) => (
               <PosterCard
                 key={item.Id}

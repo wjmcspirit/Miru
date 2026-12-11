@@ -28,6 +28,7 @@ export function LiveTvRow({
   title,
   layout,
   size,
+  className,
   onChannels,
 }: {
   userId: string
@@ -35,6 +36,8 @@ export function LiveTvRow({
   title: string
   layout: "poster" | "wide"
   size: HomeCardSize
+  /** The page's own class for this row, after the size it was asked for. */
+  className?: string
   onChannels?: (count: number) => void
 }) {
   const [channels, setChannels] = useState<Item[]>([])
@@ -100,7 +103,7 @@ export function LiveTvRow({
   if (channels.length === 0) return null
 
   return (
-    <Row title={title} className={`size-${size}`} href={`/library/${libraryId}`}>
+    <Row title={title} className={className ? `size-${size} ${className}` : `size-${size}`} href={`/library/${libraryId}`}>
       {airing.map(({ channel, program }) => (
         <ChannelCard
           key={channel.Id}

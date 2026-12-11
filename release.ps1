@@ -367,6 +367,11 @@ $uploadedMsi = Invoke-RestMethod -Method Post `
     -Headers $headers -ContentType 'application/octet-stream' -InFile $releaseMsi
 Note "Attached Miru-Server.msi ($($uploadedMsi.size) bytes)"
 
+# The checkout's server offers public/miru.apk to older clients. The release is live, so that file
+# must be this release too: it was held out of the app's assets, not away from the server.
+Copy-Item -LiteralPath $apk -Destination $publicApk -Force
+Note "Server update APK set to $nextName"
+
 Step "Miru $nextName is live"
 Note "https://github.com/$REPO/releases/latest"
 Note 'The television will offer the update the next time Miru starts.'
