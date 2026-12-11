@@ -1,19 +1,19 @@
 {
     "schemaVersion":  1,
     "server":  {
-                   "version":  "0.2.43",
+                   "version":  "0.2.44",
                    "releaseDate":  "2026-12-11",
-                   "releaseNotes":  "The first Home shelf fits under the hero on the television.",
+                   "releaseNotes":  "The TV remote can go back and forth between the rail and the page, Live TV fits on one screen, and every page sits on a clearer artwork backdrop.",
                    "downloadUrl":  "https://github.com/wjmcspirit/miru/releases/latest/download/Miru-Server.msi",
-                   "size":  37380096,
-                   "sha256":  "f36e0aa832f8c3e5d8edbb6996d8fc1f22b3831b5e833e9fd3a17740dfff79ca"
+                   "size":  37388288,
+                   "sha256":  "98f6b7d019fb169e19c236e138e67560fc0925c108fe81377e63a3724a543ce4"
                },
     "android":  {
-                    "version":  "0.2.43",
+                    "version":  "0.2.44",
                     "releaseDate":  "2026-12-11",
-                    "releaseNotes":  "The first Home shelf fits under the hero on the television.",
+                    "releaseNotes":  "The TV remote can go back and forth between the rail and the page, Live TV fits on one screen, and every page sits on a clearer artwork backdrop.",
                     "downloadUrl":  "https://github.com/wjmcspirit/miru/releases/latest/download/miru.apk",
-                    "size":  8690928,
-                    "sha256":  "fef9837bb5c4893275cadbd26d0fa94284207961bf28ec4234cfcbef65d81233"
+                    "size":  8691660,
+                    "sha256":  "668aacebe8d578e888598a3652a66719fd618b536400a7e09a711beaeadaecf1"
                 }
 }
