@@ -11,7 +11,7 @@
  * a real test runner.
  */
 import { readFileSync } from "node:fs"
-import { autoplayNext, endChoice, firstEpisode, nextEpisode, previousEpisode } from "../src/lib/autoplay"
+import { autoplayNext, creditsHandoff, endChoice, episodeTransitionLabel, firstEpisode, leavesSeries, nextEpisode, previousEpisode } from "../src/lib/autoplay"
 import { loadPrefs, updatePrefs } from "../src/lib/storage"
 import type { Item } from "../src/lib/types"
 
@@ -136,6 +136,31 @@ same("Repeat All repeats a one-episode series rather than stopping", endChoice([
 same("Repeat All repeats a film", endChoice([], { Id: "m1", Type: "Movie" }, true, false, "all"), { kind: "repeat" })
 same("Repeat None at the final episode stops", endChoice(run, e3, true, true, "none"), { kind: "stop" })
 
+// --------------------------------------------------------------------------- the handoff at the credits
+
+same("automatic credits hand off when autoplay is on", creditsHandoff(true, "auto", true), true)
+same("the button choice keeps the credits", creditsHandoff(true, "ask", true), false)
+same("playing through keeps the credits", creditsHandoff(true, "off", true), false)
+same("autoplay off keeps the credits", creditsHandoff(false, "auto", true), false)
+same("outside the credits there is no handoff", creditsHandoff(true, "auto", false), false)
+same("Repeat One finishes its credits before repeating", creditsHandoff(true, "auto", true, "one"), false)
+same("Repeat All hands off at the credits too", creditsHandoff(true, "auto", true, "all"), true)
+
+// --------------------------------------------------------------------------- the end of an episode
+
+same("an ended episode with autoplay off returns to its season", leavesSeries(true, true, false, "none"), true)
+same("autoplay on does not return", leavesSeries(true, true, true, "none"), false)
+same("a repeat choice does not return", leavesSeries(true, true, false, "all"), false)
+same("a film does not return to a season", leavesSeries(true, false, false, "none"), false)
+same("a picture that has not ended does not return", leavesSeries(false, true, false, "none"), false)
+
+same(
+  "the corner note pads the episode code",
+  episodeTransitionLabel({ Id: "x", Name: "The Long Way", Type: "Episode", ParentIndexNumber: 1, IndexNumber: 2 }),
+  "S01E02 · The Long Way",
+)
+same("a special without numbers is named", episodeTransitionLabel({ Id: "x", Name: "Special", Type: "Episode" }), "Special")
+
 // --------------------------------------------------------------------------- when it is started
 
 same("an ended episode with autoplay on starts the next one", autoplayNext(e1, e2, true, true)?.Id, "e2")
@@ -196,6 +221,7 @@ const player = readFileSync("src/pages/Player.tsx", "utf8")
 const apiFile = readFileSync("src/lib/api.ts", "utf8")
 const qualityFile = readFileSync("src/lib/quality.ts", "utf8")
 const styles = readFileSync("src/styles.css", "utf8")
+const settings = readFileSync("src/pages/Settings.tsx", "utf8")
 const aspectJava = readFileSync("android/app/src/main/java/app/miru/tv/PlayerAspect.java", "utf8")
 
 check(
@@ -240,7 +266,44 @@ check(
 )
 check(
   "an episode that ends starts the next one in place of the finished one",
-  player.includes("navigate(`/play/${nextTargetId}`, { replace: true })"),
+  player.includes("navigate(`/play/${episode.Id}`, { replace: true })"),
+  "Player.tsx",
+)
+check(
+  "an ended episode hands off at once rather than after a countdown",
+  /if \(choice\.kind === "next"\) \{\s*goToEpisode\(choice\.episode, true\)/.test(player),
+  "Player.tsx",
+)
+check(
+  "automatic credits hand off at the first credit",
+  /activeSegment\.Type === "Outro"[\s\S]{0,900}?creditsHandoff\(prefs\.autoplayNext, activeMode, true, prefs\.repeat\)[\s\S]{0,900}?if \(chainTo\(following\)\) return[\s\S]{0,80}?goToEpisode\(following, true\)/.test(player),
+  "Player.tsx",
+)
+check(
+  "the episode left at the credit marker is settled as watched",
+  /activeSegment\.Type === "Outro"[\s\S]{0,1200}?api\.setPlayed\(userId, item\.Id, true\)/.test(player),
+  "Player.tsx",
+)
+check(
+  "autoplay off returns to the episode's season page",
+  player.includes("leavesSeries(ended, item?.Type === \"Episode\", prefs.autoplayNext, prefs.repeat)") &&
+    player.includes("itemCardHref(item)"),
+  "Player.tsx",
+)
+check(
+  "the player has no next-up card, countdown or cancel control",
+  !/NEXT_SECONDS|nextCancelled|setCountdown|className="next-up"|Play now|Cancel</.test(player),
+  "Player.tsx",
+)
+check(
+  "the handoff hides the HUD and resets the ended picture",
+  /function goToEpisode\([\s\S]{0,600}?setEnded\(false\)[\s\S]{0,120}?setPaused\(false\)[\s\S]{0,120}?setChrome\(false\)/.test(player),
+  "Player.tsx",
+)
+check(
+  "the handoff names the episode in a corner note",
+  player.includes("setEpisodeToast(episodeTransitionLabel(episode))") &&
+    player.includes('className="episode-toast"'),
   "Player.tsx",
 )
 check(
@@ -252,7 +315,7 @@ check(
 )
 check(
   "the automatic episode handoff claims its route before navigating",
-  /if \(handoffStarted\.current\) return[\s\S]{0,120}?handoffStarted\.current = true[\s\S]{0,100}?navigate\(`\/play\/\$\{nextTargetId\}`/.test(player),
+  /if \(!episode \|\| handoffStarted\.current\) return[\s\S]{0,160}?handoffStarted\.current = true[\s\S]{0,260}?navigate\(`\/play\/\$\{episode\.Id\}`/.test(player),
   "Player.tsx",
 )
 check(
@@ -261,29 +324,69 @@ check(
   "Player.tsx",
 )
 check(
-  "the next episode waits ten seconds",
-  player.includes("const NEXT_SECONDS = 10") && player.includes("setCountdown(NEXT_SECONDS)"),
-  "Player.tsx",
-)
-check(
-  "the countdown can be started at once or cancelled",
-  player.includes("function cancelNext()") && player.includes("onClick={cancelNext}") && player.includes("Play now"),
-  "Player.tsx",
-)
-check(
-  "the countdown waits for an open player menu to close",
-  player.includes("if (!nextTargetId || !ended || nextCancelled || menu) return"),
-  "Player.tsx",
-)
-check(
-  "the next card names the episode's code and title",
-  player.includes("episodeCode(nextTarget)") && player.includes("nextTarget.Name"),
-  "Player.tsx",
-)
-check(
   "the next episode keeps its own resume point",
-  !player.includes("/play/${nextTargetId}?resume=0"),
+  !player.includes("/play/${episode.Id}?resume=0"),
   "Player.tsx",
+)
+check(
+  "the next file's plan is read and its first bytes warmed before the handoff",
+  player.includes(".nextPlaybackPlan({") &&
+    player.includes("warmMedia(plan.url, plan.mode)") &&
+    player.includes("api.mediaSegments(following.Id)"),
+  "Player.tsx",
+)
+check(
+  "the warm-up never starts a transcode",
+  apiFile.includes("export async function nextPlaybackPlan") && /autoOpen: false[\s\S]{0,120}?direct: true/.test(apiFile),
+  "api.ts",
+)
+check(
+  "the next episode is put in the native player's own playlist while this one plays",
+  /nativePlayer[\s\S]{0,40}?\.queueNext\(\{/.test(player) &&
+    /queuedEpisode\.current = following/.test(player) &&
+    player.includes("if (chainTo(following)) return"),
+  "Player.tsx",
+)
+check(
+  "a chain follows the player instead of opening the title again",
+  player.includes("event.index") &&
+    player.includes("if (adopted.Id !== id)") &&
+    player.includes("window.history.replaceState") &&
+    player.includes("setEpisodeToast(episodeTransitionLabel(adopted))"),
+  "Player.tsx",
+)
+check(
+  "the new episode's own markers are read so its intro can be skipped at once",
+  /api\s*\.mediaSegments\(adopted\.Id\)/.test(player) && /autoSkipped\.current = new Set\(\)/.test(player),
+  "Player.tsx",
+)
+check(
+  "autoplay off takes the queued episode back out of the player",
+  /if \(!wantsNext\)[\s\S]{0,260}?nativePlayer\.clearQueue\(\)/.test(player),
+  "Player.tsx",
+)
+const nativePlugin = readFileSync("android/app/src/main/java/app/miru/tv/NativePlayerPlugin.java", "utf8")
+check(
+  "the native player really keeps a playlist: queue, clear and move",
+  ["public void queueNext(", "public void clearQueue(", "public void next("].every((name) => nativePlugin.includes(name)) &&
+    nativePlugin.includes("setPauseAtEndOfMediaItems(false)") &&
+    nativePlugin.includes("seekToNextMediaItem()"),
+  "NativePlayerPlugin.java",
+)
+check(
+  "the native player reports which playlist item is on screen",
+  nativePlugin.includes('data.put("index"') && nativePlugin.includes('data.put("mediaId"'),
+  "NativePlayerPlugin.java",
+)
+check(
+  "the corner note clears itself after three seconds",
+  player.includes('setEpisodeToast(""), 3000'),
+  "Player.tsx",
+)
+check(
+  "the toast is styled as a small translucent corner note",
+  /\.episode-toast \{[\s\S]{0,500}?top: 32px;[\s\S]{0,120}?right: 32px;/.test(styles) && styles.includes("pointer-events: none"),
+  "styles.css",
 )
 check(
   "the chrome shows the episode's own artwork",
@@ -291,10 +394,10 @@ check(
   "Player.tsx",
 )
 check(
-  "the countdown waits for an open player menu to close",
-  player.includes("if (!nextTargetId || !ended || nextCancelled || menu) return") &&
-    player.includes("[countdown, ended, menu, navigate, nextCancelled, nextTargetId]"),
-  "Player.tsx",
+  "the switch is offered in Settings' Playback page",
+  /title="Autoplay next episode"[\s\S]{0,400}?checked=\{prefs\.autoplayNext\}/.test(settings) &&
+    settings.includes("setPrefs({ autoplayNext })"),
+  "Settings.tsx",
 )
 check(
   "the ended path sends one stop before it clears the player",
@@ -323,7 +426,7 @@ check(
 )
 check(
   "the switch is offered in the transport's second row",
-  player.includes('className="transport-secondary"') && /transport-secondary[\s\S]{0,4000}?Auto play/.test(player),
+  player.includes('className="transport-secondary"') && /transport-secondary[\s\S]{0,4000}?Autoplay/.test(player),
   "Player.tsx",
 )
 check(

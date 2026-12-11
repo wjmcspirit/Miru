@@ -292,13 +292,13 @@ check(
   "Player.tsx",
 )
 check(
-  "a film and an episode ask the server for their segments the same way",
-  (player.match(/api\.mediaSegments\(/g) || []).length === 1,
+  "a film and an episode ask the server for their own segments in one place",
+  (player.match(/api\.mediaSegments\(loaded\.Id\)/g) || []).length === 1,
   "Player.tsx",
 )
 check(
   "skipping lands past the end of the segment, so the credits are left behind rather than re-entered",
-  /seekTo\(segmentEnd\(activeSegment\) \+ 0\.2\)/.test(player),
+  /seekTo\(segmentEnd\(activeSegment\) \+ 0\.2, true\)/.test(player),
   "Player.tsx",
 )
 check(
@@ -329,7 +329,7 @@ check(
 )
 check(
   "a skip is recorded only once it has been carried out",
-  /if \(seekTo\(segmentEnd\(activeSegment\) \+ 0\.2\)\) autoSkipped\.current\.add\(key\)/.test(player),
+  /if \(seekTo\(segmentEnd\(activeSegment\) \+ 0\.2, true\)\) autoSkipped\.current\.add\(key\)/.test(player),
   "Player.tsx",
 )
 check(
@@ -344,7 +344,7 @@ check(
 )
 check(
   "so a segment that was waited on is asked about again the moment the player reports",
-  /\}, \[activeMode, activeSegment, ended, playerLive, prelude\]\)/.test(player),
+  /\}, \[activeMode, activeSegment, ended,[^\]]*playerLive[^\]]*prelude\]\)/.test(player),
   "Player.tsx",
 )
 check(
@@ -354,7 +354,9 @@ check(
 )
 check(
   "a seek a skip makes is still measured from the stream's own start on a transcode",
-  /const base = plan\?\.mode === "hls" \? ticksToSeconds\(plan\.offsetTicks\) : 0/.test(player),
+  /const base = baseRef\.current/.test(player) &&
+    /timelineBase = nextPlan\.mode === "hls" \? offset : 0/.test(player) &&
+    /baseRef\.current = timelineBase/.test(player),
   "Player.tsx",
 )
 check(

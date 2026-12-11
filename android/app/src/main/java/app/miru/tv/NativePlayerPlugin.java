@@ -98,6 +98,14 @@ public class NativePlayerPlugin extends Plugin {
         }
 
         @Override
+        public void onMediaItemTransition(MediaItem mediaItem, int reason) {
+            // The playlist carried the picture into the episode that was queued while the last
+            // one played. The screen listens for this report to follow it without rebuilding a
+            // player: no new surface and no black frame stand between the two episodes.
+            publish(null);
+        }
+
+        @Override
         public void onPlayerError(PlaybackException error) {
             // A live channel whose address is really an HLS playlist is refused by every
             // progressive extractor (ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED): the server's own
@@ -181,6 +189,9 @@ public class NativePlayerPlugin extends Plugin {
                 String mime = mimeType == null ? "" : mimeType.trim();
                 MediaItem item = mediaItem(url, mime, subtitle);
                 exo.setMediaItem(item, Math.max(0L, (long) (start * 1000)));
+                // The playlist is a run of episodes: the end of one item is the start of the
+                // next, not a finished picture waiting for a press.
+                exo.setPauseAtEndOfMediaItems(false);
                 exo.addListener(listener);
                 mediaUrl = url;
                 mediaMime = mime;
@@ -224,6 +235,81 @@ public class NativePlayerPlugin extends Plugin {
     @PluginMethod
     public void resume(PluginCall call) {
         runPlayer(call, () -> player.play());
+    }
+
+    /**
+     * Put the episode that follows into this player's own playlist.
+     *
+     * A playlist is what makes the handoff seamless: ExoPlayer prepares the next item while the
+     * current one plays, so the move between them is a change of source inside one player rather
+     * than a new player, a new surface and a black screen. Only one item is ever queued, so a plan
+     * that changed cannot play twice, and the item carries the id the screen knows it by.
+     */
+    @PluginMethod
+    public void queueNext(PluginCall call) {
+        String url = call.getString("url");
+        if (url == null || url.isEmpty()) {
+            call.reject("Missing playback address.");
+            return;
+        }
+        String itemId = call.getString("itemId", "");
+        String mimeType = call.getString("mimeType", "");
+        Activity activity = getActivity();
+        if (activity == null || player == null) {
+            JSObject result = new JSObject();
+            result.put("queued", false);
+            call.resolve(result);
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            boolean queued = false;
+            if (player != null) {
+                int current = player.getCurrentMediaItemIndex();
+                int count = player.getMediaItemCount();
+                if (count > current + 1) player.removeMediaItems(current + 1, count);
+                MediaItem item = mediaItem(url, mimeType == null ? "" : mimeType, "")
+                    .buildUpon()
+                    .setMediaId(itemId == null ? "" : itemId)
+                    .build();
+                player.addMediaItem(item);
+                player.setPauseAtEndOfMediaItems(false);
+                player.prepare();
+                queued = true;
+                Log.i(TAG, "queue " + redact(url));
+            }
+            JSObject result = new JSObject();
+            result.put("queued", queued);
+            call.resolve(result);
+        });
+    }
+
+    /** Take a queued episode back out of the playlist, leaving the one playing alone. */
+    @PluginMethod
+    public void clearQueue(PluginCall call) {
+        Activity activity = getActivity();
+        if (activity == null || player == null) {
+            call.resolve();
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            if (player != null) {
+                int current = player.getCurrentMediaItemIndex();
+                int count = player.getMediaItemCount();
+                if (count > current + 1) player.removeMediaItems(current + 1, count);
+            }
+            call.resolve();
+        });
+    }
+
+    /** Move into the queued episode now, without opening a second player. */
+    @PluginMethod
+    public void next(PluginCall call) {
+        runPlayer(call, () -> {
+            if (player.getCurrentMediaItemIndex() < player.getMediaItemCount() - 1) {
+                player.seekToNextMediaItem();
+                player.play();
+            }
+        });
     }
 
     @PluginMethod
@@ -483,6 +569,10 @@ public class NativePlayerPlugin extends Plugin {
             data.put("ended", PlayerState.ended(hasPlayer, state));
             data.put("rendered", revealed);
             data.put("session", session);
+            data.put("index", hasPlayer ? player.getCurrentMediaItemIndex() : 0);
+            data.put("queueLength", hasPlayer ? player.getMediaItemCount() : 0);
+            MediaItem current = hasPlayer ? player.getCurrentMediaItem() : null;
+            data.put("mediaId", current == null ? "" : current.mediaId);
             if (error != null) data.put("error", error);
             notifyListeners("state", data);
         } catch (RuntimeException failure) {

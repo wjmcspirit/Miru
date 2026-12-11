@@ -434,6 +434,12 @@ interface SearchAnswer {
   }[]
 }
 
+/** What `/find/{external_id}` answers: the provider's own record for a TVDb or IMDb id. */
+interface FindAnswer {
+  movie_results?: { id?: number; title?: string; release_date?: string }[]
+  tv_results?: { id?: number; name?: string; first_air_date?: string }[]
+}
+
 /** A title's name reduced to what two sources can agree on. */
 export function normalizeTitle(value: string) {
   return value
@@ -504,6 +510,11 @@ interface Options {
   cacheDir: string
   apiKey: () => string
   log: (message: string) => void
+  /**
+   * Told once when the matcher commits to a title by itself, after the match is saved. The manager
+   * uses it to download the artwork the title is missing; it runs beside the answer, never in it.
+   */
+  onAutoMatch?: (item: MetaItem, match: MetaMatch) => void
 }
 
 /**
@@ -840,6 +851,92 @@ export function createMetadata(options: Options) {
     return details
   }
 
+  /** Save one match, so every later read - the manager, the details page - sees it. */
+  async function rememberMatch(item: MetaItem, found: MetaMatch) {
+    await saveMatches({ ...(await loadMatches()), [keyFor(item)]: found })
+    // A newly matched title is the moment the artwork store is told about it. The call is not
+    // awaited: a page waits for its match, never for a picture. A listener that throws is not a
+    // reason to lose the match.
+    try {
+      options.onAutoMatch?.(item, found)
+    } catch {
+      // The next page, job or scan asks again.
+    }
+    return found
+  }
+
+  /** Fetch the synopsis and the artwork list a match will need, without failing the match. */
+  async function warmMatch(found: MetaMatch) {
+    await detailsOf(found).catch(() => null)
+    await artwork(found).catch(() => null)
+  }
+
+  /**
+   * A match the library already knows: Sonarr/Radarr write the provider id into the NFO or the
+   * folder name, so no title search is needed. A TMDb id is the provider's own key and is taken as
+   * given once its details answer; a TVDb or IMDb id is resolved through TMDb's find endpoint. The
+   * details and the artwork list are fetched once, so the page that opens next has its synopsis and
+   * its posters ready.
+   */
+  async function matchFromIds(item: MetaItem, kind: MetaKind): Promise<MetaMatch | null> {
+    const ids = item.ProviderIds || {}
+    const tmdbId = String(ids.tmdb || "").trim()
+    if (/^\d+$/.test(tmdbId)) {
+      const found: MetaMatch = {
+        kind,
+        tmdbId,
+        title: (item.Name || "").trim(),
+        year: queryOf(item).year,
+        source: "auto",
+        updatedAt: new Date().toISOString(),
+      }
+      if (options.apiKey().trim()) {
+        try {
+          await detailsOf(found)
+        } catch (error) {
+          // A 404 means the id is not this kind of title; a network failure is not evidence
+          // against it, so the match is still kept.
+          if (/404/.test(error instanceof Error ? error.message : "")) return null
+        }
+      }
+      await rememberMatch(item, found)
+      if (options.apiKey().trim()) await artwork(found).catch(() => null)
+      return found
+    }
+    if (!options.apiKey().trim()) return null
+    const external: [string, string][] = [
+      ["tvdb", String(ids.tvdb || "").trim()],
+      ["imdb", String(ids.imdb || "").trim()],
+    ]
+    for (const [source, value] of external) {
+      if (!value) continue
+      try {
+        const answer = await cached<FindAnswer>(`find:${source}:${value}`, DETAIL_TTL, () =>
+          api<FindAnswer>(`/find/${encodeURIComponent(value)}`, { external_source: `${source}_id` }),
+        )
+        const movie = kind === "movie" ? answer.movie_results?.[0] : undefined
+        const show = kind === "tv" ? answer.tv_results?.[0] : undefined
+        const hit = movie || show
+        if (!hit?.id) continue
+        const found: MetaMatch = {
+          kind,
+          tmdbId: String(hit.id),
+          title: (movie ? movie.title : show?.name) || (item.Name || "").trim(),
+          year: yearOfDate(movie ? movie.release_date : show?.first_air_date) || queryOf(item).year,
+          source: "auto",
+          updatedAt: new Date().toISOString(),
+        }
+        await rememberMatch(item, found)
+        await warmMatch(found)
+        return found
+      } catch {
+        // An unknown or malformed id is not a reason to stop: the next id, then the title search,
+        // may still identify the title.
+      }
+    }
+    return null
+  }
+
   /**
    * The match for an item: the viewer's own if they made one, the remembered automatic one if it is
    * still the best answer, and otherwise a fresh lookup that is only saved when it is confident.
@@ -850,20 +947,31 @@ export function createMetadata(options: Options) {
     // by choosing another one, never by looking again.
     const remembered = store[keyFor(item)]
     if (remembered) return remembered
+    const kind = kindOf(item)
+    // Sonarr/Radarr already identified the title: the NFO or the folder name carries the id, so
+    // the match is locked in before any title search is made.
+    const fromIds = await matchFromIds(item, kind)
+    if (fromIds) return fromIds
     if (!options.apiKey().trim()) return null
 
     const { title, year } = queryOf(item)
     if (!title) return null
-    const kind = kindOf(item)
     const candidates = await searchKind(kind, title, year)
     const scored = candidates
       .map((candidate) => ({ candidate, score: matchScore(candidate, { title, year }) }))
       .sort((a, b) => b.score - a.score)
     const best = scored[0]
+    const wanted = normalizeTitle(title)
+    const exactTitle = Boolean(best && normalizeTitle(best.candidate.title || "") === wanted)
+    const closeYear = Boolean(best?.candidate.year && year && Math.abs(best.candidate.year - year) <= 1)
     // A year the library gave is evidence and is never set aside; only a show with none may rest on
     // the provider's search holding one result of exactly this name.
     const withoutYear = kind === "tv" && !year ? soleExactTitle(candidates, title) : null
-    if (!withoutYear && (!best || best.score < CONFIDENT_SCORE)) return null
+    // A normalized title that matches exactly, with a release year within one year, is the same
+    // title to the provider: a colon or a hyphen is not a different work, and a one-year gap is how
+    // a festival premiere and a wide release are filed. The confident score still covers the exact
+    // year; this is the one extra case it accepts.
+    if (!withoutYear && (!best || (best.score < CONFIDENT_SCORE && !(exactTitle && closeYear)))) return null
     const accepted = withoutYear || best.candidate
 
     const found: MetaMatch = {
@@ -874,7 +982,7 @@ export function createMetadata(options: Options) {
       source: "auto",
       updatedAt: new Date().toISOString(),
     }
-    await saveMatches({ ...store, [keyFor(item)]: found })
+    await rememberMatch(item, found)
     return found
   }
 

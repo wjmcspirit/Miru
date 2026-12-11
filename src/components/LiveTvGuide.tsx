@@ -17,7 +17,8 @@ import { primarySrc } from "../lib/images"
 import { itemCardHref } from "../lib/seasons"
 import type { Item } from "../lib/types"
 import * as api from "../lib/api"
-import { usePinnedArt } from "./Stage"
+import { usePinnedArt, useShellAmbient } from "./Stage"
+import { HeartIcon, PlayIcon } from "./Icons"
 import { MediaImage, PosterCard } from "./Cards"
 import { Row } from "./Row"
 
@@ -65,7 +66,7 @@ export function LiveTvGuide({
   // The failure belongs to the channel the write was for, not to whichever channel the viewer has
   // moved on to: the hero under the pointer must not blame a channel they did not choose.
   const [error, setError] = useState<{ channelId: string; message: string } | null>(null)
-  const [heroArtwork, setHeroArtwork] = useState<Item | null>(null)
+  const [heroArtwork, setHeroArtwork] = useState<{ item: Item; src: string } | null>(null)
   const boxRef = useRef<HTMLDivElement>(null)
   const screenRef = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -110,7 +111,8 @@ export function LiveTvGuide({
 
   // The selected guide item is pinned to the shared Stage: focus moves change the image and the
   // Stage reads/crossfades its palette once, while a brief lookup keeps the outgoing art in place.
-  usePinnedArt(heroArtwork, false, true, Boolean(channel))
+  usePinnedArt(heroArtwork?.item || null, false, true, Boolean(channel))
+  useShellAmbient(heroArtwork?.src || null)
   useEffect(() => {
     let closed = false
     if (!channel) {
@@ -121,7 +123,7 @@ export function LiveTvGuide({
     }
     const timer = window.setTimeout(() => {
       void cachedLiveTvArtwork(userId, program, channel, "wide", "large").then((artwork) => {
-        if (!closed) setHeroArtwork(artwork?.item || null)
+        if (!closed) setHeroArtwork(artwork ? { item: artwork.item, src: artwork.src } : null)
       })
     }, 140)
     return () => {
@@ -146,6 +148,16 @@ export function LiveTvGuide({
   const windowLabel = `${clockLabel(span.start)} – ${clockLabel(span.end)}`
   const horizon = coverage ? ` · listings to ${listingsReach(coverage.end, span.start)}` : ""
   const dayLabel = span.start.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })
+  const heroArtSrc = heroArtwork?.src || ""
+  // The shelf under the hero: what each channel is showing now, with the official key art the
+  // programme's owner provides. A channel with no programme is left out rather than invented.
+  const nowOn = channels
+    .map((entry) => ({
+      channel: entry,
+      program: programAt(programs, entry.Id, now, entry.Name),
+    }))
+    .filter((row): row is { channel: Item; program: Item } => Boolean(row.program))
+    .slice(0, 8)
 
   async function toggleFavourite() {
     const selectedChannel = channel
@@ -194,10 +206,13 @@ export function LiveTvGuide({
       <header className="live-hero" aria-label={`${channel.Name || "Channel"}: ${labels.title}`}>
         <div className="live-hero-copy">
           <p className="live-hero-eyebrow">
-            <span className={`live-dot${isLive ? "" : " is-upcoming"}`} aria-hidden="true" />
             <span className={`live-hero-status${program ? (isLive ? "" : " is-upcoming") : " is-empty"}`}>{statusLabel}</span>
-            {number ? <span className="live-hero-channel-number">Channel {number}</span> : null}
-            <span className="live-hero-channel-name">{channel.Name || "Channel"}</span>
+            {number ? (
+              <>
+                <span className="live-hero-sep" aria-hidden="true">•</span>
+                <span className="live-hero-channel-number">CH {number}</span>
+              </>
+            ) : null}
           </p>
           <h1>{labels.title}</h1>
           {labels.sub ? <p className="live-hero-episode">{labels.sub}</p> : null}
@@ -208,19 +223,29 @@ export function LiveTvGuide({
           <p className="live-hero-overview">{program?.Overview || "No synopsis for this programme."}</p>
           <div className="live-hero-actions">
             <Link className="btn btn-primary live-guide-watch" to={channelPlayHref(channel.Id)}>
-              Watch live
+              <PlayIcon size={18} />
+              Watch Live
             </Link>
             <button
-              className="btn live-hero-favourite"
+              className={`btn action-circle live-hero-favourite${favourite ? " on" : ""}`}
               type="button"
               aria-pressed={favourite}
+              aria-label={favourite ? "Remove from Favorites" : "Add to Favorites"}
               disabled={saving}
               onClick={toggleFavourite}
             >
-              {favourite ? "Favorited" : "Favorite channel"}
+              <HeartIcon size={20} />
+              <span className="action-tooltip" aria-hidden="true">
+                {favourite ? "Remove from Favorites" : "Add to Favorites"}
+              </span>
             </button>
           </div>
           {error?.channelId === channel.Id ? <p className="live-hero-error" role="status">{error.message}</p> : null}
+        </div>
+        {/* The framed stage: the programme's own key art, never a broadcast still. */}
+        <div className={heroArtSrc ? "live-hero-art" : "live-hero-art is-empty"} aria-hidden="true">
+          <div className="live-hero-frame" style={heroArtSrc ? { backgroundImage: `url("${heroArtSrc}")` } : undefined} />
+          {!heroArtSrc && <span className="live-hero-frame-label">{channel.Name || "Live"}</span>}
         </div>
       </header>
       <div className="live-guide-body">
@@ -242,6 +267,7 @@ export function LiveTvGuide({
             </button>
           </div>
         </div>
+        <NowOnShelf rows={nowOn} now={now} userId={userId} onInspect={setInspection} />
         {programs.length === 0 && <p className="live-guide-empty">No listings for this time. Try NOW.</p>}
         <div className="live-guide-scroll" ref={boxRef}>
           <div className="live-guide-table" role="grid" aria-label="Channels and programmes">
@@ -296,6 +322,93 @@ export function LiveTvGuide({
         </div>
       </div>
     </section>
+  )
+}
+
+/**
+ * What each channel is showing now, as a shelf of official key art.
+ *
+ * The guide's cards are time-shaped and text-led; this row is the one place the programmes' own
+ * artwork is the subject. A programme whose owner cannot be found keeps a branded card with its
+ * channel, never a frame of the broadcast.
+ */
+function NowOnShelf({
+  rows,
+  now,
+  userId,
+  onInspect,
+}: {
+  rows: { channel: Item; program: Item }[]
+  now: Date
+  userId: string
+  onInspect: (row: { channel: Item; program: Item }) => void
+}) {
+  const [art, setArt] = useState<Record<string, string>>({})
+  const keys = rows.map((row) => `${row.channel.Id}|${row.program.Id}`).join("|")
+  useEffect(() => {
+    let live = true
+    for (const row of rows) {
+      const key = `${row.channel.Id}|${row.program.Id}`
+      if (art[key] !== undefined) continue
+      void cachedLiveTvArtwork(userId, row.program, row.channel, "wide", "medium").then((found) => {
+        if (!live) return
+        setArt((current) => ({ ...current, [key]: found?.src || "" }))
+      })
+    }
+    return () => {
+      live = false
+    }
+    // Read once per set of programmes; the art map is read inside, and adding to it must not
+    // start the lookups again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keys, userId])
+  if (!rows.length) return null
+  return (
+    <div className="live-shelf" aria-label="On now">
+      <div className="live-shelf-head">
+        <h3>On now</h3>
+        <span>{rows.length} channels</span>
+      </div>
+      <div className="live-shelf-row">
+        {rows.map((row) => {
+          const key = `${row.channel.Id}|${row.program.Id}`
+          const src = art[key]
+          const { title, sub } = programmeLabels(row.program)
+          const startMs = Date.parse(row.program.StartDate || "")
+          const endMs = Date.parse(row.program.EndDate || "")
+          const share =
+            Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs
+              ? Math.min(1, Math.max(0, (now.getTime() - startMs) / (endMs - startMs)))
+              : 0
+          return (
+            <Link
+              key={key}
+              className="live-shelf-card"
+              to={channelPlayHref(row.channel.Id)}
+              onMouseEnter={() => onInspect(row)}
+              onFocus={() => onInspect(row)}
+            >
+              <span
+                className={src ? "live-shelf-art" : "live-shelf-art is-empty"}
+                style={src ? { backgroundImage: `url("${src}")` } : undefined}
+              >
+                <span className="live-shelf-time">{programWhenLabel(row.program, now)}</span>
+                {share > 0 && share < 1 ? (
+                  <span className="live-shelf-progress" style={{ width: `${share * 100}%` }} aria-hidden="true" />
+                ) : null}
+              </span>
+              <span className="live-shelf-copy">
+                <strong>{title}</strong>
+                <span>
+                  {row.channel.Name || "Channel"}
+                  {sub ? ` · ${sub}` : ""}
+                </span>
+              </span>
+            </Link>
+          )
+        })}
+      </div>
+    </div>
   )
 }
 
@@ -357,6 +470,12 @@ function GuideChannelRow({
           // title. It is drawn as the bar it is, rather than as a card of clipped letters; its
           // aria-label still says what it is.
           const sliver = cell.width < 0.05
+          const startMs = Date.parse(entry.StartDate || "")
+          const endMs = Date.parse(entry.EndDate || "")
+          const liveShare =
+            Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs
+              ? Math.min(1, Math.max(0, (now.getTime() - startMs) / (endMs - startMs)))
+              : 0
           return (
             <Link
               key={`${at}-${entry.Id}`}
@@ -377,6 +496,9 @@ function GuideChannelRow({
                   {sub ? <span>{sub}</span> : null}
                 </div>
               )}
+              {liveShare > 0 && liveShare < 1 ? (
+                <span className="live-guide-progress" style={{ width: `${liveShare * 100}%` }} aria-hidden="true" />
+              ) : null}
             </Link>
           )
         })}

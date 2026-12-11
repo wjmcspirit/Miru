@@ -429,12 +429,16 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
   // The TMDb key never leaves this process: the browser only ever asks for the answer. It is read
   // from the environment of an installed server, or from the settings file a fresh install writes.
   const tmdbKeyFromEnvironment = () => (process.env.MIRU_TMDB_KEY || process.env.TMDB_API_KEY || "").trim()
+  // A newly matched title's missing artwork is downloaded once the match is saved. The artwork
+  // store is built below, so this stays empty until it exists on the next line after it.
+  let autoArtwork: ((id: string) => void) | null = null
   const metadata = createMetadataProvider({
     cacheDir,
     // Read on every lookup, so a key saved in the dashboard is used without a restart. An
     // environment key wins when it is set: that is how a development checkout supplies one.
     apiKey: () => tmdbKeyFromEnvironment() || (options.store?.config().tmdbApiKey || "").trim(),
     log,
+    onAutoMatch: (item) => autoArtwork?.(item.Id),
   })
 
   // The shadow providers are keyless and keep their own caches under `wikidata/` and `wikipedia/`.
@@ -455,6 +459,10 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     // is one the serving path hands over as it is.
     warmArt: (file) => void drawLogoCopy(file),
   })
+  // A new automatic match asks the store for the poster, backdrop and wordmark the title is
+  // missing. The download runs in the background, so the page that made the match is not waiting
+  // on a picture.
+  autoArtwork = (id) => void libraryMeta.fillArtwork(id)
 
   /**
    * The film collections the library already holds the makings of.

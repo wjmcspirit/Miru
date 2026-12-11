@@ -68,19 +68,99 @@ check(
    navigation and the shelves as one continuous layer. Every page whose copy sits over a page-wide
    backdrop names the title whose artwork it is painting. */
 check(
-  "and the pages that carry a page-wide backdrop are the pages that pin artwork to it",
-  ["Home.tsx", "Library.tsx", "Item.tsx"].every((page) =>
+  "the library and a title's page still pin their artwork to the page-wide backdrop",
+  ["Library.tsx", "Item.tsx"].every((page) =>
     /use(PinnedArt|HeroStage|FilmographyStage|CollectionStage)\(/.test(readFileSync(`src/pages/${page}`, "utf8")),
-  ) &&
-    /variant="cinema"/.test(readFileSync("src/pages/Home.tsx", "utf8")) &&
-    // The cinema feature paints no picture of its own, and the band keeps its window onto the stage.
-    /\{!cinema && \(\s*\n\s*<div className="carousel-art-window">/.test(readFileSync("src/components/HeroCarousel.tsx", "utf8")),
-  "Home.tsx, Library.tsx, Item.tsx and HeroCarousel.tsx",
+  ),
+  "Library.tsx and Item.tsx",
+)
+/* Home is not a page-wide backdrop any more: its feature is one feathered plate of the title's
+   artwork in the corner of a dark page, so the house stage is deliberately not used there. */
+check(
+  "Home's feature is a feathered frame of its own, not the page's stage",
+  /variant="plex"/.test(readFileSync("src/pages/Home.tsx", "utf8")) &&
+    !/usePinnedArt\(|useCinemaStage\(/.test(readFileSync("src/pages/Home.tsx", "utf8")) &&
+    /<div className="plex-art-window"/.test(readFileSync("src/components/HeroCarousel.tsx", "utf8")) &&
+    /\.plex-art-window[\s\S]{0,600}?mask-image/.test(css),
+  "Home.tsx, HeroCarousel.tsx and styles.css",
 )
 check(
   "the stage is painted before the page, so the page's own text is never behind its picture",
   /<StageArt[\s\S]{0,400}\{children\}/.test(stage),
   "Stage.tsx",
+)
+/* The rail is a drawer over a full-bleed picture. While it is open, every hero copy adds the
+   drawer's width to the boundary it already stands on, so the title, its facts and its buttons
+   are read beside the names rather than under them. A narrow feature gives the step back from
+   its own width, so the copy cannot be pushed past the band's right edge. */
+check(
+  "the open rail steps the feature's copy aside rather than covering it",
+  /\.shell:has\(> \.rail:hover\),[\s\S]{0,160}?--rail-w: var\(--rail-open\)/.test(css) &&
+    /\.shell \.hero\.plex \.carousel-slide \{[\s\S]{0,300}?padding: 24px 24px 24px 24px/.test(css) &&
+    /\.shell \.live-hero \{[\s\S]{0,900}?padding: 24px 24px 24px 24px/.test(css),
+  "styles.css",
+)
+check(
+  "the top is open: no utility bar, and the column begins 24 under it",
+  /\.shell > \.main,[\s\S]{0,200}?grid-row: 1;[\s\S]{0,120}?padding: 24px 24px 80px 0;/.test(css) &&
+    !/<header className="side"/.test(shell) &&
+    /<Link to="\/" className="rail-brand"[\s\S]{0,900}?<NavItem to="\/search" label="Search">/.test(shell) &&
+    /className="rail-utility"/.test(shell) &&
+    /<NavItem to="\/settings" label="Settings">/.test(shell) &&
+    /className="rail-profile"/.test(shell) &&
+    /className="rail-clock"/.test(shell),
+  "styles.css and Shell.tsx",
+)
+check(
+  "the feature's right column is 62% and its card is the same rectangle in both drawer states",
+  // The card is the 62 column less the stage's 24 on each side. The open rail is in the sum, so
+  // the drawer cannot resize the card; the height is read from the design canvas as well.
+  /--feature-card-w: min\(\s*calc\(\(var\(--app-width, 100vw\) - var\(--rail-open\) - 48px\) \* 0\.62 - 48px\),[\s\S]{0,200}?calc\(\(var\(--app-height, 100vh\) - 96px\) \* 16 \/ 9\)/.test(css) &&
+    /\.shell \.hero\.plex \{[\s\S]{0,900}?--hero-card-w: var\(--feature-card-w\)/.test(css) &&
+    /\.shell \.hero\.plex \.plex-art-stage \{[\s\S]{0,300}?padding: 24px/.test(css) &&
+    /\.shell \.hero\.plex \.plex-art-window \{[\s\S]{0,400}?aspect-ratio: 16 \/ 9/.test(css) &&
+    // The halo is centred on the card, so the padding around it is lit equally on all four sides.
+    /\.shell \.hero\.plex \.plex-art-window \{[\s\S]{0,900}?box-shadow:\s*\n\s*0 0 38px 0 rgba\(var\(--hero-glow/.test(css),
+  "styles.css",
+)
+check(
+  "the featured artwork lights the page through a 50-blur, 10% field that fades into the ink",
+  /\.shell::before \{[\s\S]{0,900}?background-image: var\(--ambient-art, none\)[\s\S]{0,400}?filter: blur\(50px\)[\s\S]{0,200}?opacity: 0\.1[\s\S]{0,700}?mask-image: linear-gradient\(to bottom, #000 0%, #000 30%,[\s\S]{0,200}?transparent 86%\)/.test(css) &&
+    /shell\.style\.setProperty\("--ambient-art"/.test(stage) &&
+    /useShellAmbient\(ambientSrc\)/.test(readFileSync("src/components/HeroCarousel.tsx", "utf8")) &&
+    /useShellAmbient\(heroArtwork\?\.src/.test(readFileSync("src/components/LiveTvGuide.tsx", "utf8")),
+  "styles.css, Stage.tsx and the two heroes",
+)
+check(
+  "the featured row is one 44 orange pill and 44 circles whose words are tooltips",
+  /\.shell \.hero\.plex \.actions \.btn \{[\s\S]{0,400}?height: 44px;[\s\S]{0,200}?padding: 0 22px;/.test(css) &&
+    /\.shell \.hero\.plex \.actions \.action-circle \{[\s\S]{0,300}?width: 44px;[\s\S]{0,100}?height: 44px;/.test(css) &&
+    /\.action-tooltip \{[\s\S]{0,500}?background: rgba\(18, 18, 18, 0\.94\)/.test(css) &&
+    // The primary stays solid brand orange; the secondary marks take brand blue on hover/focus.
+    /\.shell \.hero\.plex \.actions \.btn-primary,[\s\S]{0,400}?background: var\(--ds-orange\)/.test(css) &&
+    /\.shell \.hero\.plex \.actions \.action-circle:hover,[\s\S]{0,220}?border-color: var\(--ds-blue\)/.test(css),
+  "styles.css",
+)
+check(
+  "the featured marks include Mark as Watched",
+  /canMarkWatched/.test(readFileSync("src/components/HeroCopy.tsx", "utf8")) &&
+    /api\.setPlayed/.test(readFileSync("src/components/HeroCopy.tsx", "utf8")) &&
+    /Mark as Watched/.test(readFileSync("src/components/HeroCopy.tsx", "utf8")),
+  "HeroCopy.tsx",
+)
+check(
+  "the rail is solid ink with a 1dp edge and a tinted active pill",
+  /\.shell > \.rail,[\s\S]{0,1000}?background: #121212;[\s\S]{0,200}?border-right: 1px solid rgba\(255, 255, 255, 0\.10\)/.test(css) &&
+    /\.shell > \.rail:hover \.nav\.active,[\s\S]{0,140}?background: rgba\(0, 183, 255, 0\.16\)/.test(css),
+  "styles.css",
+)
+check(
+  "the phone shell keeps the rail and has no retired bottom bar",
+  !/--tabbar-h/.test(css) &&
+    !/html\.handheld \.side-nav/.test(css) &&
+    !/html\.handheld \.side \{/.test(css) &&
+    !/html\.handheld \.shell \{[^}]*padding-bottom/.test(css),
+  "styles.css",
 )
 
 // --------------------------------------------------------------------------- framing the artwork
@@ -133,7 +213,6 @@ check(
   /--art-safe-top:\s*0px/.test(rule(".stage.pace-cinema")) &&
     /inset:\s*0/.test(rule(".stage.pace-cinema .stage-art")) &&
     /-webkit-mask-image:\s*none/.test(rule(".stage.pace-cinema .stage-art")) &&
-    !/\.shell::before\s*\{/.test(css) &&
     /inset:\s*0 0 auto auto/.test(rule(".stage.art-dynamic .stage-art")) &&
     (/<div className="stage-art">/.test(stage) || /<div className=\{[^}]*"stage-art[^}]*\}>/.test(stage)),
   "styles.css and Stage.tsx",
@@ -301,68 +380,49 @@ check(
   "styles.css",
 )
 check(
-  "the navigation collapses to icon tabs with tooltips when space is tight",
-  /root\.contains\("handheld"\)/.test(shell) &&
-    /setIconOnly\(/.test(shell) &&
-    /onShowTip=\{iconOnly \? showTip : undefined\}/.test(shell) &&
-    /\.rail-tip/.test(css),
+  "the navigation is a left rail that opens to its names",
+  /<nav className="rail"/.test(shell) &&
+    /--rail-rest: 64px/.test(css) &&
+    /--rail-open: 220px/.test(css) &&
+    /\.shell > \.rail \{[\s\S]{0,500}?width:\s*var\(--rail-rest\)/.test(css) &&
+    /\.shell > \.rail:hover,\s*\n\.shell > \.rail:focus-within \{[\s\S]{0,200}?width:\s*var\(--rail-open\)/.test(css) &&
+    /\.shell > \.rail \.nav\.active svg \{[^}]*color: var\(--ds-blue\)/.test(css) &&
+    /\.nav\.active::before \{[\s\S]{0,220}?width:\s*3px[\s\S]{0,120}?#00b7ff/.test(css) &&
+    /\.shell \.hero\.plex \.carousel-slide \{[\s\S]{0,320}?grid-template-columns: minmax\(0, 1fr\) calc\(var\(--hero-card-w\) \+ 48px\)/.test(css),
   "Shell.tsx and styles.css",
 )
-const side = rule(".side")
-const sideNav = rule(".side-nav")
-const sideEnd = rule(".side-end")
-const sideScrim = rule(".side::before")
 const navLabel = rule(".nav-label")
 const navSvg = rule(".nav svg")
-check(
-  "the header is a top bar with one glass pill for destinations and one for utilities",
-  /grid-template-columns: minmax\(0, 1fr\) minmax\(0, auto\) minmax\(0, 1fr\)/.test(side) &&
-    /rgba\(18, 18, 18, 0\.74\)/.test(sideNav) &&
-    /rgba\(18, 18, 18, 0\.74\)/.test(sideEnd) &&
-    /border-radius:\s*999px/.test(sideNav) &&
-    /border-radius:\s*999px/.test(sideEnd) &&
-    /rgba\(255, 255, 255, 0\.14\)/.test(sideNav) &&
-    /rgba\(255, 255, 255, 0\.14\)/.test(sideEnd) &&
-    /backdrop-filter:\s*blur\(14px\)/.test(sideNav) &&
-    /backdrop-filter:\s*blur\(14px\)/.test(sideEnd),
-  "styles.css",
-)
-check(
-  "and the top scrim fades from 85% ink to clear by 120px",
-  /height:\s*120px/.test(sideScrim) &&
-    /rgba\(18, 18, 18, 0\.85\) 0%/.test(sideScrim) &&
-    /rgba\(18, 18, 18, 0\) 100%/.test(sideScrim),
-  "styles.css",
-)
 check(
   "the menu labels are semibold and the icon strokes are 1.75",
   /font-weight:\s*600/.test(navLabel) && /stroke-width:\s*1\.75px/.test(navSvg),
   "styles.css",
 )
 check(
-  "the active destination is marked with the artwork accent",
-  /\.nav\.active \{[\s\S]{0,400}?--hero-accent-r/.test(css) &&
-    /\.nav\.active \.nav-mark \{[\s\S]{0,200}?--hero-accent-r/.test(css),
+  "the rail is a solid #121212 surface with a 1dp right edge",
+  /\.shell > \.rail,[\s\S]{0,500}?background: #121212;[\s\S]{0,200}?border-right: 1px solid rgba\(255, 255, 255, 0\.10\)/.test(css),
   "styles.css",
 )
 check(
-  "the See all action keeps its own dark pill over the hero",
-  /\.row-head \.see-all \{[\s\S]{0,900}?background: rgba\(255, 255, 255, 0\.08\)/.test(css) &&
-    /border-color: rgba\(255, 255, 255, 0\.12\)/.test(css) &&
-    // No later correction may reset the row pill back to bare text.
-    !/\.row-head \.see-all[^{]*\{[^}]*background:\s*none/.test(css),
+  "the bottom group is the rail's own solid panel: Settings, the profile name and the clock",
+  /\.shell > \.rail \.rail-utility \{[\s\S]{0,300}?background: #121212/.test(css) &&
+    /\.shell > \.rail \.rail-profile-name \{ display: none;/.test(css) &&
+    /\.shell > \.rail:hover \.rail-profile-name,[\s\S]{0,100}?display: block/.test(css) &&
+    /\.shell > \.rail \.rail-clock \{ display: none;/.test(css) &&
+    /\.shell > \.rail:hover \.rail-clock,[\s\S]{0,100}?display: block/.test(css),
   "styles.css",
 )
 check(
-  "the phone tabs keep every full destination name",
-  /html\.handheld \.side-nav \.nav-label \{[\s\S]{0,400}?font-size: 9px[\s\S]{0,220}?white-space: normal/.test(css) &&
-    !/html\.handheld \.side-nav \.nav-label \{[\s\S]{0,400}?text-overflow: ellipsis/.test(css),
+  "the active destination is a 3dp blue edge, a blue mark and a 16% blue pill",
+  /\.shell > \.rail \.nav\.active::before \{[\s\S]{0,260}?width: 3px[\s\S]{0,160}?background: var\(--ds-blue\)/.test(css) &&
+    /\.shell > \.rail:hover \.nav\.active,[\s\S]{0,160}?background: rgba\(0, 183, 255, 0\.16\)/.test(css) &&
+    /\.shell > \.rail \.nav\.active \{ background: transparent; border: 0; box-shadow: none; color: var\(--ds-blue\)/.test(css),
   "styles.css",
 )
 check(
-  "the phone keeps the clock with the search and settings controls",
-  !/html\.handheld \.side-end \.nav-label,\s*html\.handheld \.clock/.test(css) &&
-    /html\.handheld \.clock \{\s*display:\s*inline-block/.test(css),
+  "the See all action is a plain line of text, not a pill",
+  /\.row-head \.see-all,\s*\n\.row-head \.see-all:hover,[\s\S]{0,400}?border: 0;[\s\S]{0,120}?background: none;/.test(css) &&
+    /\.row-head \.see-all:hover,\s*\n\.row-head \.see-all:focus-visible,[\s\S]{0,200}?color: #fff;/.test(css),
   "styles.css",
 )
 check(
@@ -406,9 +466,19 @@ check(
   "styles.css and Stage.tsx",
 )
 const copyText = rule(".hero.stage-copy .hero-copy,\n.detail-hero.stage-copy .hero-copy,\n.detail-hero.stage-copy .detail-copy")
+/* A hero's copy is read from the navigation's own dark glass, one pane around the title, its facts,
+   its description and its buttons - so a neon or nearly white frame can no longer wash any of it
+   out. The copy's column keeps no fill of its own; the pane inside it is what carries the ink. */
+const glass = rule(".hero-glass")
 check(
-  "the copy is kept readable by its own shadow, not by a panel over the artwork",
-  /text-shadow:/.test(copyText) && !/background:/.test(copyText),
+  "the hero's copy is read from the navigation's dark glass, not from the picture",
+  /background: rgba\(18, 18, 18, 0\.74\)/.test(glass) &&
+    /backdrop-filter: blur\(18px\)/.test(glass) &&
+    /border: 1px solid rgba\(255, 255, 255, 0\.14\)/.test(glass) &&
+    /border-radius: 22px/.test(glass) &&
+    /width: min\(460px, 100%\)/.test(glass) &&
+    /padding: 16px 20px/.test(glass) &&
+    !/background:/.test(copyText),
   "styles.css",
 )
 check(
@@ -427,13 +497,13 @@ check(
   "styles.css and Stage.tsx",
 )
 check(
-  "every cinematic page uses the fixed brand surface",
+  "every page that still uses the house stage keeps the fixed brand surface",
   /const CINEMA_LOOK: StageLook = \{[\s\S]{0,160}?dynamic:\s*false/.test(stage) &&
-    ["Home.tsx", "Library.tsx", "Favorites.tsx", "WorthWatching.tsx"].every((page) =>
+    ["Library.tsx", "Favorites.tsx", "WorthWatching.tsx"].every((page) =>
       /useCinemaStage\(/.test(readFileSync(`src/pages/${page}`, "utf8")),
     ) &&
     !/useDynamicCinemaStage/.test(stage),
-  "Stage.tsx and the cinematic pages",
+  "Stage.tsx and the pages that use it",
 )
 check(
   "the accent is clamped so it reads on the page and under either ink",
@@ -589,38 +659,7 @@ check("the shared clamp stays at three lines", /\.clamp\s*\{[^}]*-webkit-line-cl
    stacking it in a row above the page: the navigation's own row and the column's top padding were
    what left a strip of ink between the two. The picture therefore starts at the window's top edge,
    and the rail is the last thing drawn on it - out of the flow, glass rather than a bar. */
-check(
-  "the screen with the full-bleed feature puts its rail over the picture, not above it",
-  /\.shell\.full-bleed \{\s*\n\s*grid-template-rows: minmax\(0, 1fr\)/.test(css) &&
-    /\.shell\.full-bleed > \.main \{\s*\n\s*padding-top: 0/.test(css) &&
-    /const fullBleed =[\s\S]{0,80}?location\.pathname === "\/"/.test(readFileSync("src/components/Shell.tsx", "utf8")) &&
-      // A category of Favorites is that same screen, so the family is what the shell tests - stated
-      // once, for both the rail's placement and the boundary's key. An exact `/favorites` left the
-      // rail in its own row above the picture on `/favorites/movies`.
-      /const FAVORITES_SCREEN = \/\^\\\/favorites\(\\\/\|\$\)\//.test(readFileSync("src/components/Shell.tsx", "utf8")) &&
-      // The error boundary is keyed on that same screen, so opening a category does not rebuild
-      // the page and put the loading screen over a shelf that has not changed.
-      /const screenKey = favoritesScreen \? "\/favorites" : location\.pathname/.test(readFileSync("src/components/Shell.tsx", "utf8")),
-  "styles.css and Shell.tsx",
-)
-check(
-  "and that rail is out of the flow with no background, blur or border",
-  /\.shell\.full-bleed > \.side \{[\s\S]{0,500}?position: absolute/.test(css) &&
-    /\.shell\.full-bleed > \.side \{[\s\S]{0,500}?background: transparent/.test(css) &&
-    /\.shell\.full-bleed > \.side \{[\s\S]{0,500}?backdrop-filter: none/.test(css) &&
-    /\.shell\.full-bleed > \.side \{[\s\S]{0,500}?border: 0/.test(css) &&
-    !/\.shell\.full-bleed > \.side \{[\s\S]{0,700}?linear-gradient/.test(css) &&
-    !/\.shell::before\s*\{/.test(css),
-  "styles.css",
-)
-check(
-  "the navigation has no background on desktop, television or phone",
-  /background:\s*transparent/.test(rule(".side")) &&
-    /backdrop-filter:\s*none/.test(rule(".side")) &&
-    /\.nav \{[\s\S]{0,260}?background: transparent/.test(css) &&
-    !/\.live-hero::after\s*\{/.test(css),
-  "styles.css",
-)
+
 check(
   "and the picture reaches the top edge by the layout rather than by an offset or a pull",
   /\.hero\.hero-carousel\.cinema \{[\s\S]{0,600}?border-radius: 0/.test(css) &&

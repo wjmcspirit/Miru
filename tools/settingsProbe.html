@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Home Experience settings probe</title>
+<link rel="stylesheet" href="../src/styles.css">
+<style>
+  body { margin: 0; background: #0b0c10; }
+  .settings { max-width: 1500px; margin: 0 auto; padding: 32px 48px 80px; }
+</style>
+</head>
+<body>
+<div class="settings">
+  <header class="settings-head">
+    <button class="settings-back" type="button">‹ Settings</button>
+    <h1>Home &amp; layout</h1>
+    <p class="hint">Home's featured title and rows, the poster size every screen draws with, and the top bar.</p>
+  </header>
+  <div class="settings-tabs" role="tablist" aria-label="Layout sections">
+    <button class="settings-tab" type="button" role="tab" aria-selected="true">Home Experience</button>
+    <button class="settings-tab" type="button" role="tab" aria-selected="false">Appearance</button>
+    <button class="settings-tab" type="button" role="tab" aria-selected="false">Navigation</button>
+    <span class="settings-saved"></span>
+  </div>
+  <div class="settings-panel">
+    <header class="settings-section-head">
+      <p class="hint">The featured title and the rows under it. Everything on this tab is Home's own.</p>
+    </header>
+    <section class="settings-section">
+      <div class="settings-block">
+        <div class="settings-row">
+          <span class="settings-copy"><strong>Featured title</strong><span class="hint">Home opens on one large title above the rows, changing every few seconds.</span></span>
+          <div class="settings-control"><label class="switch"><input type="checkbox" checked><span class="switch-face">On</span></label></div>
+        </div>
+        <div class="settings-row">
+          <span class="settings-copy"><strong>Hero rotation</strong><span class="hint">How long the featured title holds before the next one turns in.</span></span>
+          <div class="settings-control"><div class="settings-choice" role="group" aria-label="Hero rotation">
+            <button class="btn tiny" type="button" aria-pressed="false">10 s</button>
+            <button class="btn tiny" type="button" aria-pressed="true">15 s</button>
+            <button class="btn tiny" type="button" aria-pressed="false">20 s</button>
+            <button class="btn tiny" type="button" aria-pressed="false">30 s</button>
+          </div></div>
+        </div>
+        <div class="settings-row">
+          <span class="settings-copy"><strong>Home opening</strong><span class="hint">Cinema opens on the featured title. Compact starts at the rows, so one more of them fits.</span></span>
+          <div class="settings-control"><div class="settings-choice" role="group" aria-label="Home opening">
+            <button class="btn tiny" type="button" aria-pressed="true">Cinema</button>
+            <button class="btn tiny" type="button" aria-pressed="false">Compact</button>
+          </div></div>
+        </div>
+      </div>
+      <div class="settings-block">
+        <h3>Home rows</h3>
+        <p class="hint">Choose Poster or Landscape artwork for each row independently, and use the arrows to reorder rows.</p>
+        <div class="row-list">
+          <div class="row-item">
+            <span class="row-item-name">Continue watching</span>
+            <div class="row-item-tools">
+              <div class="settings-choice" role="group" aria-label="Continue watching artwork">
+                <button class="btn tiny" type="button" aria-pressed="false">Poster</button>
+                <button class="btn tiny" type="button" aria-pressed="true">Landscape</button>
+              </div>
+              <div class="settings-choice settings-move" data-first="true">
+                <button class="btn tiny" type="button" aria-label="Move Continue watching up">↑</button>
+                <button class="btn tiny" type="button" aria-label="Move Continue watching down">↓</button>
+              </div>
+              <label class="switch"><input type="checkbox" checked><span class="switch-face">On</span></label>
+            </div>
+          </div>
+          <div class="row-item">
+            <span class="row-item-name">Recently Added Movies</span>
+            <div class="row-item-tools">
+              <div class="settings-choice" role="group" aria-label="Recently Added Movies artwork">
+                <button class="btn tiny" type="button" aria-pressed="true">Poster</button>
+                <button class="btn tiny" type="button" aria-pressed="false">Landscape</button>
+              </div>
+              <div class="settings-choice settings-move">
+                <button class="btn tiny" type="button" aria-label="Move Recently Added Movies up">↑</button>
+                <button class="btn tiny" type="button" aria-label="Move Recently Added Movies down">↓</button>
+              </div>
+              <label class="switch"><input type="checkbox" checked><span class="switch-face">On</span></label>
+            </div>
+          </div>
+          <div class="row-item">
+            <span class="row-item-name">Recently added episodes</span>
+            <div class="row-item-tools">
+              <div class="settings-choice" role="group" aria-label="Recently added episodes artwork">
+                <button class="btn tiny" type="button" aria-pressed="true">Poster</button>
+                <button class="btn tiny" type="button" aria-pressed="false">Landscape</button>
+              </div>
+              <div class="settings-choice settings-move">
+                <button class="btn tiny" type="button" aria-label="Move Recently added episodes up">↑</button>
+                <button class="btn tiny" type="button" aria-label="Move Recently added episodes down">↓</button>
+              </div>
+              <label class="switch"><input type="checkbox" checked><span class="switch-face">On</span></label>
+            </div>
+          </div>
+          <div class="row-item">
+            <span class="row-item-name">Collections</span>
+            <div class="row-item-tools">
+              <div class="settings-choice" role="group" aria-label="Collections artwork">
+                <button class="btn tiny" type="button" aria-pressed="true">Poster</button>
+                <button class="btn tiny" type="button" aria-pressed="false">Landscape</button>
+              </div>
+              <div class="settings-choice settings-move">
+                <button class="btn tiny" type="button" aria-label="Move Collections up">↑</button>
+                <button class="btn tiny" type="button" aria-label="Move Collections down">↓</button>
+              </div>
+              <label class="switch"><input type="checkbox" checked><span class="switch-face">On</span></label>
+            </div>
+          </div>
+          <div class="row-item">
+            <span class="row-item-name">Live TV</span>
+            <div class="row-item-tools">
+              <div class="settings-choice" role="group" aria-label="Live TV artwork">
+                <button class="btn tiny" type="button" aria-pressed="false">Poster</button>
+                <button class="btn tiny" type="button" aria-pressed="true">Landscape</button>
+              </div>
+              <div class="settings-choice settings-move">
+                <button class="btn tiny" type="button" aria-label="Move Live TV up">↑</button>
+                <button class="btn tiny" type="button" aria-label="Move Live TV down">↓</button>
+              </div>
+              <label class="switch"><input type="checkbox" checked><span class="switch-face">On</span></label>
+            </div>
+          </div>
+          <div class="row-item">
+            <span class="row-item-name">Worth watching</span>
+            <div class="row-item-tools">
+              <div class="settings-choice" role="group" aria-label="Worth watching artwork">
+                <button class="btn tiny" type="button" aria-pressed="true">Poster</button>
+                <button class="btn tiny" type="button" aria-pressed="false">Landscape</button>
+              </div>
+              <div class="settings-choice settings-move" data-last="true">
+                <button class="btn tiny" type="button" aria-label="Move Worth watching up">↑</button>
+                <button class="btn tiny" type="button" aria-label="Move Worth watching down">↓</button>
+              </div>
+              <label class="switch"><input type="checkbox" checked><span class="switch-face">On</span></label>
+            </div>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="btn tiny" type="button" aria-pressed="false">Size each row</button>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+</body>
+</html>

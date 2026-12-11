@@ -354,3 +354,69 @@ export function FilterIcon(props: IconProps) {
     </Base>
   )
 }
+
+/** A target, for identifying a title or changing its match. */
+export function TargetIcon(props: IconProps) {
+  return (
+    <Base {...props}>
+      <circle cx="12" cy="12" r="7" />
+      <circle cx="12" cy="12" r="2.5" />
+      <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+    </Base>
+  )
+}
+
+/** A picture, for the artwork picker. */
+export function ImageIcon(props: IconProps) {
+  return (
+    <Base {...props}>
+      <rect x="3" y="4" width="18" height="16" rx="2.5" />
+      <circle cx="8.5" cy="9.5" r="1.5" />
+      <path d="m4 17 5-5 4 4 3-3 4 4" />
+    </Base>
+  )
+}
+
+/** A pencil, for editing a title's metadata. */
+export function PencilIcon(props: IconProps) {
+  return (
+    <Base {...props}>
+      <path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3z" />
+      <path d="m13.5 6.5 3 3" />
+    </Base>
+  )
+}
+
+/** Two arrows in a circle, for refreshing a matched title. */
+export function RefreshIcon(props: IconProps) {
+  return (
+    <Base {...props}>
+      <path d="M20 11a8 8 0 0 0-14.5-4.5L4 8" />
+      <path d="M4 4v4h4" />
+      <path d="M4 13a8 8 0 0 0 14.5 4.5L20 16" />
+      <path d="M20 20v-4h-4" />
+    </Base>
+  )
+}
+
+/** A broken link, for clearing a match. */
+export function UnlinkIcon(props: IconProps) {
+  return (
+    <Base {...props}>
+      <path d="m9 15-2.5 2.5a3.5 3.5 0 0 1-5-5L4 10" />
+      <path d="m15 9 2.5-2.5a3.5 3.5 0 0 1 5 5L20 14" />
+      <path d="m3 3 18 18" />
+    </Base>
+  )
+}
+
+/** An arrow leaving a box, for opening the title's own page. */
+export function ExternalIcon(props: IconProps) {
+  return (
+    <Base {...props}>
+      <path d="M14 4h6v6" />
+      <path d="M20 4 11 13" />
+      <path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5" />
+    </Base>
+  )
+}

@@ -337,7 +337,7 @@ function normalizeHomeRows(value: unknown): HomeRowSetting[] {
     if (!entry || typeof entry !== "object") continue
     const row = entry as Partial<HomeRowSetting>
     if (!row.id || typeof row.id !== "string") continue
-    const builtIn = row.id === "continue" || row.id === "next"
+    const builtIn = row.id === "continue"
     rows.push({
       id: row.id,
       visible: row.visible !== false,

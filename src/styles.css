@@ -892,12 +892,16 @@ h1, h2, h3 {
 .side {
   position: relative;
   z-index: 4;
-  /* Three columns: the logo holds the left edge, the browsing destinations sit in the centre of
-     the window, and the utilities hold the right edge. */
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr);
+  /* One row: the logo holds the left edge, the browsing destinations take the room between it and
+     the utilities, and the utilities hold the right edge. The 12 between them is the floor the
+     three groups keep at every width, so the last destination can never be read under the utility
+     pill; the free space is shared between the two gaps. A centred grid used to place the middle
+     pill, but its side columns were narrower than the utility cluster, which was then free to run
+     back under the destinations. */
+  display: flex;
+  justify-content: space-between;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
   min-width: 0;
   height: var(--rail-h, 72px);
   padding: 0 var(--content-pad);
@@ -939,8 +943,6 @@ h1, h2, h3 {
   align-items: center;
   gap: 10px;
   flex: 0 0 auto;
-  grid-column: 1;
-  justify-self: start;
 }
 .brand-logo {
   display: block;
@@ -971,17 +973,16 @@ h1, h2, h3 {
   flex: 0 1 auto;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   min-width: 0;
+  max-width: 100%;
   /* The rail scrolls sideways in a narrow window, and an overflow container clips at its padding
      box: without this room the focus ring - 2 units out from the pill, at 3 units' offset - was cut
-     off at the top and bottom and the tab read as a bracket with its corners missing. The 6 on the
+     off at the top and bottom and the tab read as a bracket with its corners missing. The 8 on the
      left and right is the same room for the ring there, which the first tab - Home - was losing at
-     the rail's own edge; the negative margin keeps that tab where the logo and the others put it. */
-  padding: 6px 10px;
+     the rail's own edge. */
+  padding: 6px 8px;
   margin: 0;
-  grid-column: 2;
-  justify-self: center;
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 999px;
   background: rgba(18, 18, 18, 0.74);
@@ -1000,8 +1001,6 @@ h1, h2, h3 {
   align-items: center;
   gap: 4px;
   margin: 0;
-  grid-column: 3;
-  justify-self: end;
   padding: 5px 8px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 999px;
@@ -1018,7 +1017,7 @@ h1, h2, h3 {
   gap: 9px;
   flex: 0 0 auto;
   height: 40px;
-  padding: 0 13px;
+  padding: 0 11px;
   border: 0;
   border-radius: 10px;
   background: transparent;
@@ -2372,6 +2371,24 @@ html.handheld .nav-mark { display: none; }
 }
 .row-head .see-all span { transition: transform 0.18s ease; }
 .row-head .see-all:hover span { transform: translateX(2px); }
+/* Continue watching's own name stands over the feature's artwork, so it wears the same quiet pane
+   as the See all pill at the other end of the row: a dark glass, one hairline, and the blur that
+   keeps a white or neon frame from washing the label out. Its vertical margin is the pill's own
+   padding given back to the row, so the heading still occupies the line the composition measured
+   and the first shelf's caption does not move under the fold. */
+.row-head.title-pill h2 {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  margin: -5px 0;
+  padding: 4px 13px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  background: rgba(18, 18, 18, 0.66);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.26);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
 .scroller {
   position: relative;
   display: flex;
@@ -4722,48 +4739,28 @@ html.native-playing .player video { display: none; }
 }
 .trickplay-frame { background-repeat: no-repeat; background-color: #111; }
 .skip-prompt { position: absolute; right: 48px; bottom: 168px; z-index: 7; }
-/* The next-episode card sits in the same place a popup would open: above the bar, at its right
-   edge. It is below the popup in the stack, so a menu is never hidden behind it. */
-.next-up {
+/* The handoff says its piece in the corner and leaves. It is not a card and has nothing to
+   press: no countdown, no focus, and the pointer goes through it to the picture behind. */
+.episode-toast {
   position: absolute;
-  right: 0;
-  bottom: calc(100% + 16px);
-  z-index: 3;
-  width: min(430px, calc(100vw - 52px));
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 14px;
-  padding: 16px;
-  border-radius: 18px;
-  background: rgba(12, 12, 14, 0.94);
-  border: 1px solid var(--line);
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.48);
-  animation: next-up-in 0.22s ease-out;
-}
-.next-up-art {
-  width: 116px;
-  aspect-ratio: 16 / 9;
-  object-fit: cover;
-  border-radius: 9px;
-  background: #000;
-  flex: none;
-}
-.next-up-copy { flex: 1 1 170px; min-width: 0; display: grid; gap: 2px; }
-.next-up-kicker {
+  top: 32px;
+  right: 32px;
+  z-index: 9;
   margin: 0;
-  color: var(--accent);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(10, 11, 15, 0.72);
+  color: rgba(244, 247, 255, 0.9);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  backdrop-filter: blur(10px);
+  pointer-events: none;
+  animation: episode-toast-in 0.25s ease-out;
 }
-.next-up-code { margin: 0; color: rgba(236, 242, 255, 0.62); font-size: 12px; font-weight: 700; letter-spacing: 0.08em; }
-.next-up-title { margin: 0; color: #f4f7ff; font-size: 17px; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.next-up-actions { flex: 1 1 100%; display: flex; justify-content: flex-end; gap: 10px; }
-.next-up .btn { min-height: 40px; padding: 0 14px; font-size: 14px; }
-@keyframes next-up-in {
-  from { opacity: 0; transform: translateY(8px); }
+@keyframes episode-toast-in {
+  from { opacity: 0; transform: translateY(-6px); }
   to { opacity: 1; transform: translateY(0); }
 }
 .error-panel { max-width: 440px; gap: 14px; text-align: center; justify-items: center; }
@@ -4886,9 +4883,7 @@ input[type="range"]::-webkit-slider-thumb {
   .transport-chip { min-height: 42px; padding: 0 12px; font-size: 14px; }
   .seek-time { min-width: 60px; font-size: 16px; }
   .skip-prompt { right: 26px; bottom: 148px; }
-  .next-up { width: min(390px, calc(100vw - 40px)); padding: 13px; }
-  .next-up-art { width: 96px; }
-  .next-up-title { font-size: 15px; }
+  .episode-toast { top: 22px; right: 22px; font-size: 12px; }
 }
 /* A window from 600 to 860px wide scrolls the document. Below 600px the handheld block at the end
    of this file takes over: the column is the scroller and it ends at the bottom tab bar. */
@@ -5420,7 +5415,7 @@ button.text-link {
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(178px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
   gap: 14px;
 }
 .manage-card {
@@ -5453,33 +5448,51 @@ button.text-link {
 }
 .manage-card-copy { display: grid; gap: 2px; min-width: 0; }
 .manage-card-copy .card-title {
-  display: -webkit-box;
+  display: block;
   overflow: hidden;
   font-size: 14.5px;
   line-height: 1.25;
-  white-space: normal;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-.manage-card-copy .card-sub { font-size: 12.5px; }
-.manage-card > .manage-badges { min-width: 0; margin-top: 0; }
-.manage-card > .manage-actions.compact {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 5px;
-  max-width: none;
-  margin-top: auto;
-  padding-top: 2px;
-}
-.manage-card > .manage-actions.compact .btn {
-  min-width: 0;
-  padding: 6px 4px;
-  border-radius: 8px;
-  font-size: 12px;
   white-space: nowrap;
-  overflow: hidden;
   text-overflow: ellipsis;
 }
+.manage-card-copy .card-sub { font-size: 12.5px; }
+/* The one badge a grid card keeps, in the three colours the manager uses for a match's source. */
+.manage-status {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+.manage-status.auto { color: #00b7ff; border-color: rgba(0, 183, 255, 0.35); background: rgba(0, 183, 255, 0.1); }
+.manage-status.user { color: #10b981; border-color: rgba(16, 185, 129, 0.35); background: rgba(16, 185, 129, 0.1); }
+.manage-status.none { color: #ff8a00; border-color: rgba(255, 138, 0, 0.35); background: rgba(255, 138, 0, 0.1); }
+/* The card's six actions: one row of 28dp icon buttons, each with a tooltip and an accessible name. */
+.manage-icon-actions { display: flex; align-items: center; gap: 4px; margin-top: auto; padding-top: 2px; }
+.manage-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted-strong);
+  cursor: pointer;
+  transition: color 120ms ease, border-color 120ms ease, background 120ms ease;
+}
+.manage-icon-btn:hover { color: var(--text); border-color: rgba(244, 240, 230, 0.35); background: rgba(255, 255, 255, 0.06); }
+.manage-icon-btn:focus,
+.manage-icon-btn:focus-visible,
+.manage-icon-btn.dpad-focus { outline: 2px solid var(--focus); outline-offset: 2px; }
+.manage-icon-btn:disabled { opacity: 0.4; cursor: default; }
+.manage-icon-btn svg { flex: 0 0 auto; }
 /* The artwork picker: a wall of the provider's own posters, at the size a person needs to tell
    them apart. A chosen image is ringed, not hidden, so the current one stays in the set. */
 .art-dialog { width: min(920px, 100%); }
@@ -7216,6 +7229,94 @@ html.television .hero.hero-carousel.cinema .hero-copy {
   }
 }
 /* ---------------------------------------------------------------------------------------------
+   The hero's floating title and its glass card
+
+   The badge and the title are the hero's own name: they stand on the picture, with one crisp shadow
+   under them, and the card begins below them. The card holds only what is read and pressed - the
+   season or episode line, the facts, the description and the buttons - in the navigation's own
+   material: the same ink, one hairline of white, one blur and the app's soft radius. A neon or
+   nearly white frame can no longer wash out those words.
+
+   Both blocks share one 460-unit column, so the title, the facts and the buttons read as one
+   left-aligned composition, and the right of the frame keeps its subject. The gap between the
+   title and the card is the copy's own rhythm, stated once here.
+   --------------------------------------------------------------------------------------------- */
+.hero .hero-copy.hero-copy-glass,
+.hero.hero-carousel.cinema .hero-copy.hero-copy-glass { gap: 15px; }
+/* The legacy Home hero still sets its own tight line rhythm on the copy; the split hero keeps its
+   one 15-unit step between the floating name and the card even there. */
+.home > .hero.stage-copy .hero-copy.hero-copy-glass { gap: 15px; }
+.hero-float {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: min(460px, 100%);
+}
+/* The badge is a blue shape of its own, so its shadow is drawn from its outline rather than from
+   the type; the pale halo the copy used to carry is gone where the badge stands on the picture. */
+.hero-float .eyebrow {
+  text-shadow: none;
+  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.85));
+}
+.hero-float .hero-title h1 { text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85); }
+.hero-float .logo-title { filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.85)); }
+
+.hero-glass {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: min(460px, 100%);
+  padding: 16px 20px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 22px;
+  background: rgba(18, 18, 18, 0.74);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+.hero-glass > * { flex-shrink: 0; }
+/* The card now owns the rhythm the copy's own column kept, and it is the same rhythm on Home and
+   in a library. */
+.hero.hero-carousel.cinema .hero-glass { gap: 6px; }
+/* The pane is the contrast now, so the ink inside it is crisp rather than shadowed. */
+.hero-glass .hero-episode,
+.hero-glass .kicker,
+.hero-glass .overview { text-shadow: none; }
+/* The description is the last line of the copy and the buttons are what the viewer came for, so
+   the row stands a deliberate 15-unit step below it inside the card: the card's own 6-unit line
+   rhythm plus this 9. The cinema hero states its own 12 above the actions; the card's step wins
+   there too. */
+.hero .hero-glass .actions,
+.hero.hero-carousel.cinema .hero-glass .overview + .actions { margin-top: 9px; }
+/* The primary action keeps the brand's orange and white ink - the one filled control in the card -
+   and the secondary actions stand a step above the glass, a light fill within a hairline. */
+.hero .hero-glass .actions .btn-primary,
+.hero .hero-glass .actions .btn-primary:hover,
+.hero .hero-glass .actions .btn-primary:focus,
+.hero .hero-glass .actions .btn-primary:focus-visible,
+.hero .hero-glass .actions .btn-primary.dpad-focus {
+  background: var(--brand-orange);
+  background-image: none;
+  color: #fff;
+  border-color: transparent;
+  box-shadow: 0 12px 26px rgba(var(--brand-orange-rgb), 0.3);
+}
+.hero-glass .actions .btn:not(.btn-primary) {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #fff;
+}
+.hero-glass .actions .btn:not(.btn-primary):hover { background: rgba(255, 255, 255, 0.16); }
+/* Four actions stay on one row in a 460-unit card - even while the trailer button reads "Finding
+   trailer…" - so the row carries no icons and a 4-unit gap: the words are the labels, and the
+   10-unit padding still leaves each button a comfortable target. */
+.hero .hero-glass .actions,
+.hero.hero-carousel.cinema .hero-glass .actions { gap: 4px; }
+.hero .hero-glass .actions .btn,
+.hero.hero-carousel.cinema .hero-glass .actions .btn { padding: 10px; }
+.hero-glass .actions .btn svg { display: none; }
+
+/* ---------------------------------------------------------------------------------------------
    The rail over the picture
 
    Every other screen puts the rail in a row above the page, so a full-bleed picture cannot reach
@@ -7516,10 +7617,7 @@ html.television .side {
 /* Handheld layout: the same library and artwork, arranged for a touch screen. The width class is
    selected before the first paint for native phones and on resize for narrow browser windows. */
 html.handheld {
-  /* The rail is shorter on a touch screen, so the safe area under it is too. The bottom bar keeps
-     its own row: the bar is 62px of touch targets, and the shell below the nav ends above it. */
   --rail-h: 56px;
-  --tabbar-h: calc(68px + env(safe-area-inset-bottom));
   --page-pad: 16px;
   --strip-pad: 16px;
   --content-pad: 32px;
@@ -7529,9 +7627,8 @@ html.handheld {
 html.handheld,
 html.handheld body { min-height: 100%; height: 100%; overflow-x: hidden; }
 html.handheld #root { min-height: 100dvh; height: 100%; }
-/* The column is the scrolling box, and its bottom edge is the top of the tab bar. A shelf caption
-   or the next heading can therefore never be drawn behind the fixed tabs: the content is clipped
-   above them, and the bar stands over the stage rather than over shelf text. */
+/* The rail rides over the page on a phone; the column keeps the full height with no retired
+   bottom bar taking space. */
 html.handheld .shell {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
@@ -7539,97 +7636,8 @@ html.handheld .shell {
   max-height: 100dvh;
   min-height: 0;
   overflow: hidden;
-  padding-bottom: var(--tabbar-h);
 }
 
-html.handheld .side {
-  position: sticky;
-  top: 0;
-  z-index: 15;
-  display: flex;
-  height: var(--rail-h, 72px);
-  gap: 0;
-  padding: 0 16px;
-  background: transparent;
-  border: 0;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-html.handheld .shell.full-bleed > .side {
-  position: fixed;
-  top: 0;
-  height: 56px;
-  background: transparent;
-  border: 0;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-html.handheld .brand-logo { height: 24px; }
-html.handheld .side-end { gap: 2px; }
-html.handheld .side-end .nav {
-  width: 40px;
-  height: 44px;
-  padding: 0;
-}
-html.handheld .side-end .nav-label,
-html.handheld .account-name { display: none; }
-html.handheld .clock {
-  display: inline-block;
-  margin-left: 2px;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-html.handheld .account { margin-left: 4px; }
-html.handheld .side-nav {
-  position: fixed;
-  z-index: 20;
-  inset: auto 0 0;
-  display: flex;
-  flex: none;
-  align-items: stretch;
-  justify-content: space-evenly;
-  gap: 0;
-  width: 100%;
-  height: var(--tabbar-h);
-  min-height: 0;
-  margin: 0;
-  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  border: 0;
-  background: transparent;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.84);
-}
-html.handheld .side-nav .nav {
-  display: flex;
-  /* Seven destinations share the phone's width: equal columns keep every tab and its full name
-     on screen, and a long name takes a second line instead of pushing the last tab off. */
-  flex: 1 1 0;
-  flex-direction: column;
-  gap: 3px;
-  width: auto;
-  min-width: 0;
-  max-width: none;
-  height: 56px;
-  padding: 5px 2px 3px;
-  border-radius: 10px;
-}
-html.handheld .side-nav .nav svg { width: 20px; height: 20px; }
-html.handheld .side-nav .nav-label {
-  display: block;
-  width: 100%;
-  max-width: 100%;
-  overflow: hidden;
-  font-size: 9px;
-  line-height: 1.15;
-  letter-spacing: 0;
-  text-align: center;
-  text-overflow: clip;
-  white-space: normal;
-}
 html.handheld .main {
   height: 100%;
   min-width: 0;
@@ -7641,7 +7649,7 @@ html.handheld .main {
   padding: 16px var(--page-pad) 28px;
   scroll-padding-bottom: 20px;
 }
-html.handheld .shell.full-bleed > .main { padding-top: 0; }
+html.handheld .shell.full-bleed > .main { padding-top: calc(24px + env(safe-area-inset-top, 0px)); }
 html.handheld .scroller {
   gap: 12px;
   padding: 14px var(--strip-pad) 28px;
@@ -7718,7 +7726,7 @@ html.handheld .season-block,
 html.handheld .hero,
 html.handheld .detail-hero,
 html.handheld .grid,
-html.handheld .card-board { scroll-margin-top: 68px; }
+html.handheld .card-board { scroll-margin-top: 24px; }
 
 @media (min-width: 861px) and (max-width: 1180px) {
   html:not(.handheld) .side { gap: 12px; }
@@ -8571,6 +8579,28 @@ html:not(.remote) .nav:hover {
 }
 .card.resume .card-sub { color: #9ca3af; }
 
+/* An unwatched episode after a completed one: a dark-glass pill in the top-left corner, with the
+   brand's blue border and word. The card has no progress bar, so its bottom edge stays clean. */
+.card.resume .up-next-pill {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border: 1px solid #00b7ff;
+  border-radius: 999px;
+  background: rgba(18, 18, 18, 0.82);
+  color: #00b7ff;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  text-transform: uppercase;
+  backdrop-filter: blur(8px);
+}
+
 /* The bar is the card's bottom edge: 3dp of white track and brand-blue progress. The wordmark
    stands above it, so neither covers the other. */
 .card.resume .progress {
@@ -8652,4 +8682,1164 @@ html:not(.remote) .nav:hover {
 .card:focus-visible .card-art .resume-blur,
 .card.dpad-focus .card-art .resume-blur {
   filter: blur(20px) brightness(0.35) saturate(0.9);
+}
+
+/* =============================================================================================
+   The Plex / Wholphin television layout
+
+   One dark field, one rail at the left, and one plate of artwork in the corner. The navigation
+   is a column of icons that opens with its names when the remote reaches it; the top bar is the
+   logo and four controls with no pane behind either. Home's feature is the only picture: a
+   feathered frame in the top-right of the screen, and the copy is read on the ink to its left.
+   No box is drawn around the copy, the buttons or the navigation.
+   ============================================================================================= */
+
+.shell { grid-template-columns: 64px minmax(0, 1fr); grid-template-rows: var(--rail-h, 72px) minmax(0, 1fr); }
+.shell > .side { grid-column: 1 / -1; grid-row: 1; }
+.shell > .main { grid-column: 2; grid-row: 2; }
+.shell.full-bleed { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.shell.full-bleed > .main { grid-column: 1; grid-row: 1; }
+
+/* ---- The top bar: the mark above the rail, four controls at the right ---------------------- */
+.shell > .side {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  height: var(--rail-h, 72px);
+  padding: 0 32px 0 16px;
+  background: transparent;
+  border: 0;
+}
+.shell > .side::before { display: none; }
+.shell.full-bleed > .side { position: absolute; top: 0; left: 0; right: 0; z-index: 7; }
+.shell > .side .brand-logo { height: 28px; }
+.shell > .side .side-end {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.shell > .side .side-end .nav {
+  width: 42px;
+  height: 42px;
+  min-height: 42px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #f1f5f9;
+  gap: 0;
+}
+.shell > .side .side-end .nav:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+.shell > .side .side-end .nav.active { background: transparent; border: 0; box-shadow: none; color: #00b7ff; }
+.shell > .side .side-end .nav-label { display: none; }
+.shell > .side .side-end .nav svg { width: 22px; height: 22px; }
+.shell > .side .clock { margin: 0 8px 0 12px; font-size: 14px; color: #eef2f6; }
+.shell > .side .account { margin: 0 0 0 6px; }
+.shell > .side .account-name { display: none; }
+.shell > .side .account-mark {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-size: 14px;
+}
+
+/* ---- The rail: 64 at rest, 220 with names when reached ------------------------------------- */
+.shell {
+  /* The rail's two widths, stated once. The opened width is also what the page's open inset is
+     measured from, so a rail that grows cannot leave the feature's copy under it. */
+  --rail-rest: 64px;
+  --rail-open: 220px;
+}
+.shell > .rail {
+  position: relative;
+  z-index: 8;
+  grid-column: 1;
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  align-self: stretch;
+  gap: 2px;
+  width: var(--rail-rest);
+  padding: 10px 0;
+  background: transparent;
+  overflow: hidden;
+  transition: width 0.22s ease, background-color 0.22s ease;
+}
+.shell.full-bleed > .rail {
+  position: absolute;
+  top: var(--rail-h, 72px);
+  left: 0;
+  bottom: 0;
+  height: auto;
+  grid-column: auto;
+  grid-row: auto;
+}
+.shell > .rail:hover,
+.shell > .rail:focus-within {
+  width: var(--rail-open);
+  background: #121212;
+}
+/* The open rail is a drawer over the feature, not a second column: while it is out, the page
+   moves its copy 24 units clear of the drawer, whatever boundary the copy stands on at rest, so
+   the title, its facts and its buttons stay beside the names instead of being read under them.
+   Only a full-bleed page has a rail over its picture; every other page keeps the rail in a column
+   of its own. Every copy uses the rail's own 0.22s timing, so the drawer and the page move as
+   one. */
+.shell.full-bleed > .rail:hover ~ .main,
+.shell.full-bleed > .rail:focus-within ~ .main {
+  --rail-inset: calc(var(--rail-open) + 24px);
+}
+.hero.hero-carousel.cinema .hero-copy {
+  padding-left: var(--rail-inset, var(--content-pad));
+  transition: padding-left 0.22s ease;
+}
+.live-hero {
+  padding-left: var(--rail-inset, var(--content-pad));
+  transition: padding-left 0.22s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero.hero-carousel.cinema .hero-copy,
+  .live-hero,
+  .home > .hero.plex .hero-copy,
+  .home > .hero.plex .carousel-dots { transition: none; }
+}
+.shell > .rail .nav {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 14px;
+  width: 100%;
+  height: 48px;
+  min-height: 48px;
+  padding: 0 19px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #aab4c0;
+  text-shadow: none;
+}
+.shell > .rail .nav:hover { background: rgba(255, 255, 255, 0.06); color: #fff; }
+.shell > .rail .nav.active { background: transparent; border: 0; box-shadow: none; color: #00b7ff; }
+.shell > .rail .nav.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: #00b7ff;
+}
+.shell > .rail .nav svg { width: 22px; height: 22px; flex: 0 0 22px; }
+.shell > .rail .nav-label {
+  position: static;
+  width: auto;
+  max-width: none;
+  opacity: 0;
+  visibility: visible;
+  overflow: visible;
+  font-size: 14px;
+  font-weight: 600;
+  color: inherit;
+  white-space: nowrap;
+  transition: opacity 0.14s ease;
+}
+.shell > .rail:hover .nav-label,
+.shell > .rail:focus-within .nav-label { opacity: 1; }
+.shell > .rail .nav-mark { display: none; }
+
+/* Home's ink: one field, no shade under the bar, no stage behind the page. */
+body.plex-home { background: #121212; }
+body.plex-home .stage { display: none; }
+body.plex-home .shell { background: #121212; }
+/* Every full-bleed page shares the rail's clear column: its first heading, its copy and its first
+   card begin at 88, so none of them is read under the 64-unit rail. Home states it again on its
+   own ink; the library, Favorites and Worth watching inherit it here. */
+/* The page begins one `--strip-pad` after the rail: 24, so a heading and the first card sit on 88
+   at rest and on 244 with the drawer out. The old 88-unit boundary was written for a rail drawn
+   over the picture; in the shell's own column the rail already supplies the rest of it. */
+.shell.full-bleed > .main:not(.live-main) { --strip-pad: 24px; }
+.home { background: #121212; }
+
+/* ---- The Home feature: the feathered frame at the top right and the open copy at the left -- */
+.home > .hero.plex {
+  height: calc(var(--app-height, 100dvh) * 0.62);
+  min-height: 0;
+  margin-bottom: 0;
+  background: #121212;
+  overflow: hidden;
+}
+.home > .hero.plex .carousel-track,
+.home > .hero.plex .carousel-slide { background: transparent; }
+.plex-art-window {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 72%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+  /* One edge per element: the frame dissolves at its left edge here, at its bottom edge on the
+     picture itself, and at its top edge with the 25% shade below. A single-layer mask on each
+     element is supported everywhere, where three composited layers are not. */
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 35%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 35%);
+}
+/* The top edge is 75% of the picture, so the top-right controls always have the darker ground
+   their shadow was drawn for; it reaches the full picture within 10%. It is a mask on the frame
+   between the left-masked window and the bottom-masked picture, so all three edges are alpha
+   masks on the image itself. */
+.plex-art-frame {
+  position: absolute;
+  inset: 0;
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.75) 0%, #000 10%);
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.75) 0%, #000 10%);
+}
+.plex-art {
+  position: absolute;
+  inset: 0;
+  background-repeat: no-repeat;
+  background-size: cover;
+  background-position: center 32%;
+  -webkit-mask-image: linear-gradient(to top, transparent 0%, #000 35%);
+  mask-image: linear-gradient(to top, transparent 0%, #000 35%);
+}
+.plex-art.poster-art { background-size: contain; background-position: center; }
+
+.home > .hero.plex .hero-copy {
+  position: relative;
+  z-index: 2;
+  height: 100%;
+  max-width: 480px;
+  margin: 0 0 0 var(--rail-inset, 88px);
+  padding: 0;
+  transition: margin-left 0.22s ease;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  text-shadow: none;
+}
+.home > .hero.plex .hero-copy::before { display: none; }
+.home > .hero.plex .eyebrow {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: #00b7ff;
+  -webkit-text-fill-color: #00b7ff;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  text-shadow: none;
+}
+.home > .hero.plex .hero-title {
+  height: auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+}
+.home > .hero.plex .hero-title .logo-title {
+  max-height: 72px;
+  width: auto;
+  max-width: 100%;
+  filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.55));
+}
+.home > .hero.plex .hero-title h1 {
+  font-size: clamp(30px, 3.4vw, 48px);
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -0.02em;
+  color: #fff;
+  margin: 0;
+  -webkit-line-clamp: 2;
+}
+.home > .hero.plex .kicker {
+  margin: 0;
+  min-height: 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: #b0b8c4;
+  -webkit-line-clamp: 1;
+  text-shadow: none;
+}
+.home > .hero.plex .overview {
+  margin: 0;
+  min-height: 60px;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+  color: #e5e7eb;
+  -webkit-line-clamp: 3;
+  text-shadow: none;
+}
+.home > .hero.plex .overview + .actions { margin-top: 4px; }
+.home > .hero.plex .actions { gap: 8px; }
+.home > .hero.plex .actions .btn {
+  min-height: 44px;
+  padding: 10px 15px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 500;
+  text-shadow: none;
+  box-shadow: none;
+}
+.home > .hero.plex .actions .btn svg { display: none; }
+.home > .hero.plex .actions .btn:not(.btn-primary):hover { background: rgba(255, 255, 255, 0.18); }
+.home > .hero.plex .actions .btn-primary,
+.home > .hero.plex .actions .btn-primary:hover,
+.home > .hero.plex .actions .btn-primary:focus,
+.home > .hero.plex .actions .btn-primary:focus-visible,
+.home > .hero.plex .actions .btn-primary.dpad-focus {
+  background: #ff8a00;
+  background-image: none;
+  color: #fff;
+  font-weight: 700;
+}
+.home > .hero.plex .carousel-dots {
+  left: var(--rail-inset, 88px);
+  right: auto;
+  bottom: 20px;
+  transform: none;
+  transition: left 0.22s ease;
+}
+/* The rail clips its own overflow, so the remote's ring is drawn inside the tab rather than
+   outside it: the cue is never cut off at the rail's edge. */
+.shell > .rail .nav:focus,
+.shell > .rail .nav:focus-visible,
+.shell > .rail .nav.dpad-focus {
+  outline: 2px solid var(--focus);
+  outline-offset: -3px;
+}
+/* The Home rows are headings and pictures, not panes: See all is a plain line of text with its
+   arrow, and the Continue watching heading is a heading. */
+.row-head .see-all,
+.row-head .see-all:hover,
+.row-head .see-all:focus-visible,
+.row-head .see-all.dpad-focus {
+  border: 0;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  padding: 0;
+}
+.row-head .see-all:hover,
+.row-head .see-all:focus-visible,
+.row-head .see-all.dpad-focus { color: #fff; }
+
+/* ============================================================================================
+   MIRU — ONE DESIGN SYSTEM
+
+   One ink, one rail, one utility pill and one framed feature on every screen. The canvas is a
+   solid #121212: no page stretches its artwork behind the words. The rail is the mark and the
+   seven destinations at 64, and a solid drawer at 220 with names, a tinted active pill and the
+   brand's 3dp edge. The utility pill floats at the top right on every route. The feature is two
+   columns — the copy on the ink at 38, the title's 16:9 art in a 20dp frame at 62 — with a glow
+   read from the picture it frames.
+   ============================================================================================ */
+
+:root {
+  --ds-canvas: #121212;
+  --ds-surface: #1b1b1f;
+  --ds-surface-2: #17171b;
+  --ds-line: rgba(255, 255, 255, 0.10);
+  --ds-line-strong: rgba(255, 255, 255, 0.16);
+  --ds-body: #d1d5db;
+  --ds-muted: #9ca3af;
+  --ds-blue: #00b7ff;
+  --ds-blue-rgb: 0, 183, 255;
+  --ds-orange: #ff8a00;
+}
+
+/* Playback progress is the one warm line on the page: the same orange as the primary action. */
+.card .progress span,
+.season-bar span,
+.progress span { background: var(--ds-orange); }
+
+/* ---- One canvas: the ink is never replaced by a page or by the stage ----------------------- */
+html,
+body,
+#root { background-color: #121212; }
+body { background: #121212; color: #fff; }
+/* One canvas everywhere: no page stretches its artwork behind the words. The framed feature is
+   the only picture on a screen, and it is inside its own 20dp frame. */
+body .stage { display: none !important; }
+/* The shell is the ink. The column and the pages are clear, so the ambient field below is seen
+   under the feature and the shelves; the field fades out before the lower rows. */
+.shell { background-color: #121212; }
+.shell > .main,
+.main,
+.home,
+.library-page,
+.favorites-page,
+.worth-page,
+.live-page,
+.live-main { background-color: transparent; background-image: none; }
+.library-page::before,
+.favorites-page::before,
+.worth-page::before { background: none; }
+
+/* ---- The ambient field: the featured artwork, blurred and quiet under the page ------------
+
+   One full-bleed layer sits under the feature, the copy and the shelves. It is the artwork of the
+   title on screen, blurred by 50 and held at 13% over the #121212 shell, then masked so the lower
+   half of the screen is the solid ink again. Nothing on it is sharp enough to lower the contrast
+   of text, the rail or a shelf. `--ambient-art` is set by the featured hero and cleared when the
+   screen leaves. */
+.shell::before {
+  content: "";
+  position: absolute;
+  inset: -70px;
+  z-index: 0;
+  background-image: var(--ambient-art, none);
+  background-size: cover;
+  background-position: center 20%;
+  filter: blur(50px) saturate(1.18);
+  /* 10%: the wash is felt rather than seen, and the canvas under it stays the solid ink. */
+  opacity: 0.1;
+  transform: scale(1.03);
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 30%, rgba(0, 0, 0, 0.7) 52%, rgba(0, 0, 0, 0.25) 70%, transparent 86%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 30%, rgba(0, 0, 0, 0.7) 52%, rgba(0, 0, 0, 0.25) 70%, transparent 86%);
+}
+
+/* ---- The shell: one open column, the rail from the top, the page beside it -----------------
+
+   There is no top bar. The rail is the screen's one navigation surface, and it begins at the top
+   edge: the mark, then Search and the browsing destinations, then Settings, the profile and the
+   clock at the bottom. The feature starts 24 below the open top edge; the rail never stands over
+   the page.
+
+   The rail is 64 at rest and 220 when it opens. Opening it moves the page's start edge from 64 to
+   220 with the same 0.22s timing, so the drawer never covers the page's heading or its first
+   card. The page's width changes with it; the hero card keeps its own fixed size, so the picture
+   is never stretched or squashed by the drawer. */
+.shell {
+  --rail-rest: 64px;
+  --rail-open: 220px;
+  --header-h: 64px;
+  --rail-w: var(--rail-rest);
+  /* The right column of the framed feature is 62% of the stage with the drawer out, and its card
+     is that column less the 24 of stage padding on each side. Reading the open rail here is what
+     keeps the card the same rectangle when the drawer opens; the left copy takes the other 38%.
+     The card is held to 16:9 and never taller than the open screen allows. */
+  --feature-card-w: min(
+    calc((var(--app-width, 100vw) - var(--rail-open) - 48px) * 0.62 - 48px),
+    calc((var(--app-height, 100vh) - 96px) * 16 / 9)
+  );
+  grid-template-columns: var(--rail-w) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  background: #121212;
+  transition: grid-template-columns 0.22s ease;
+}
+.shell.full-bleed { grid-template-columns: var(--rail-w) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.shell > .main,
+.shell.full-bleed > .main {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  padding: 24px 24px 80px 0;
+  background: transparent;
+}
+.shell.full-bleed > .main { padding-top: 24px; }
+.shell > .main.live-main { padding: 24px 24px 24px 0; }
+/* The page's content starts 24 after the rail's edge: 88 at rest, 244 with the drawer out. */
+.shell > .main:not(.live-main) { --strip-pad: 24px; }
+.shell > .main.live-main { --strip-pad: 24px; }
+.shell:has(> .rail:hover),
+.shell:has(> .rail:focus-within) { --rail-w: var(--rail-open); }
+
+/* ---- The header row: the utility pill at its right end, on the page's own ink ------------- */
+.shell > .side,
+.shell.full-bleed > .side,
+html.television .shell > .side,
+html.television .shell.full-bleed > .side {
+  position: relative;
+  grid-column: 1 / -1;
+  grid-row: 1;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: auto;
+  height: var(--header-h);
+  padding: 0 20px 0 0;
+  background: #121212;
+  border: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.shell > .side .side-end {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 48px;
+  padding: 5px 6px 5px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  background: rgba(28, 28, 32, 0.85);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5);
+  -webkit-backdrop-filter: blur(18px) saturate(1.15);
+  backdrop-filter: blur(18px) saturate(1.15);
+}
+.shell > .side .side-end .nav {
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #fff;
+}
+.shell > .side .side-end .nav svg { width: 20px; height: 20px; }
+.shell > .side .side-end .nav:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+.shell > .side .side-end .nav.active { background: transparent; color: var(--ds-blue); border: 0; box-shadow: none; }
+.shell > .side .side-end .nav-label { display: none; }
+.shell > .side .clock { margin: 0 10px; font-size: 13px; color: #fff; font-variant-numeric: tabular-nums; }
+.shell > .side .account { margin: 0; padding: 0 0 0 6px; border: 0; }
+.shell > .side .account-mark {
+  width: 34px;
+  height: 34px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.10);
+  color: #fff;
+  font-size: 13px;
+}
+
+/* ---- The rail: 64 of marks, 220 of names over a solid drawer ------------------------------ */
+.shell > .rail,
+.shell.full-bleed > .rail,
+html.television .shell > .rail,
+html.television .shell.full-bleed > .rail {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  width: var(--rail-rest);
+  height: 100%;
+  padding: 0 0 12px;
+  background: #121212;
+  border-right: 1px solid rgba(255, 255, 255, 0.10);
+  box-shadow: none;
+  overflow: hidden;
+  transition: width 0.22s ease, box-shadow 0.22s ease;
+}
+.shell > .rail:hover,
+.shell > .rail:focus-within,
+html.television .shell > .rail:hover,
+html.television .shell > .rail:focus-within {
+  width: var(--rail-open);
+  background: #121212;
+  border-right-color: rgba(255, 255, 255, 0.10);
+  box-shadow: 18px 0 50px rgba(0, 0, 0, 0.45);
+}
+.shell > .rail .rail-brand {
+  flex: 0 0 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 64px;
+  padding: 0;
+  border: 0;
+  text-decoration: none;
+}
+.shell > .rail .rail-mark { height: 26px; width: auto; }
+.shell > .rail .rail-lockup { display: none; height: 34px; width: auto; }
+.shell > .rail:hover .rail-brand,
+.shell > .rail:focus-within .rail-brand { justify-content: flex-start; padding: 0 16px; }
+.shell > .rail:hover .rail-mark,
+.shell > .rail:focus-within .rail-mark { display: none; }
+.shell > .rail:hover .rail-lockup,
+.shell > .rail:focus-within .rail-lockup { display: block; }
+/* The destinations scroll on their own when a server reports many libraries, so the bottom group
+   never leaves the screen and the mark stays pinned at the top. */
+.shell > .rail .rail-links {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  padding: 4px 0 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.shell > .rail .rail-links::-webkit-scrollbar { display: none; width: 0; height: 0; }
+/* The bottom group: Settings, the profile and the clock, on the same solid ink as the rail. At 64
+   it is the gear over the avatar; the clock is not drawn at all until the drawer is out. */
+.shell > .rail .rail-utility {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 0 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: #121212;
+}
+.shell > .rail .rail-profile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  height: 48px;
+  margin: 0 6px;
+  padding: 0;
+  border-radius: 10px;
+  color: #fff;
+}
+.shell > .rail .rail-avatar {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.10);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+}
+.shell > .rail .rail-profile-name { display: none; color: #fff; font-size: 15px; font-weight: 500; white-space: nowrap; }
+.shell > .rail .rail-clock { display: none; margin: 8px 0 0; padding: 0 16px 2px; color: var(--ds-muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.shell > .rail:hover .rail-profile,
+.shell > .rail:focus-within .rail-profile { justify-content: flex-start; gap: 12px; padding: 0 14px; }
+.shell > .rail:hover .rail-profile-name,
+.shell > .rail:focus-within .rail-profile-name { display: block; }
+.shell > .rail:hover .rail-clock,
+.shell > .rail:focus-within .rail-clock { display: block; }
+.shell > .rail .nav {
+  position: relative;
+  flex: 0 0 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  width: auto;
+  height: 48px;
+  min-height: 48px;
+  margin: 0 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #fff;
+  text-shadow: none;
+}
+.shell > .rail .nav svg { width: 22px; height: 22px; flex: 0 0 22px; color: #fff; }
+.shell > .rail .nav.active svg { color: var(--ds-blue); }
+.shell > .rail .nav-label {
+  display: none;
+  position: static;
+  width: auto;
+  max-width: none;
+  opacity: 1;
+  visibility: visible;
+  overflow: visible;
+  color: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.shell > .rail:hover .nav,
+.shell > .rail:focus-within .nav { justify-content: flex-start; gap: 14px; padding: 0 14px; }
+.shell > .rail:hover .nav-label,
+.shell > .rail:focus-within .nav-label { display: block; }
+.shell > .rail .nav:hover { background: rgba(255, 255, 255, 0.06); color: #fff; }
+.shell > .rail .nav.active { background: transparent; border: 0; box-shadow: none; color: var(--ds-blue); }
+.shell > .rail:hover .nav.active,
+.shell > .rail:focus-within .nav.active { background: rgba(0, 183, 255, 0.16); color: var(--ds-blue); }
+.shell > .rail .nav.active .nav-label { color: inherit; }
+.shell > .rail .nav.active::before {
+  content: "";
+  position: absolute;
+  left: -6px;
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--ds-blue);
+  box-shadow: none;
+}
+.shell > .rail .nav-mark { display: none; }
+.shell > .rail .nav:focus,
+.shell > .rail .nav:focus-visible,
+.shell > .rail .nav.dpad-focus { outline: 2px solid var(--ds-blue); outline-offset: -3px; }
+
+/* ---- The framed feature: copy at the left, a fixed 16:9 card at the right ------------------
+
+   The stage is the feature's own split: the picture's column is 62% and the copy's is 38%. The
+   card is that 62 column less its 24 of stage padding on each side, held to 16:9, and never taller
+   than the open screen allows. It is the same rectangle in both drawer states because the open
+   rail's width is in the sum, so the picture is never stretched or squashed by the menu. The card
+   stands 24 inside its stage on all four sides, and its glow is centred on it, so the sampled
+   light is seen equally on all four sides and never reaches a screen edge. */
+.shell .hero.plex {
+  /* Read from the design canvas, published as `--app-width` beside `--app-height` by index.html
+     (see the television fitting in the document head). Root zoom does not scale viewport units,
+     so a card measured from `100vw` grew on a larger panel until it took the copy's column with
+     it; the canvas width is the same 1500-unit grid on every screen. The card keeps 24 of its own
+     padding plus the slide's 24 above and below, which is why 96 is given back here. A plain
+     browser has neither property, and the viewport is the canvas. */
+  --hero-card-w: var(--feature-card-w);
+  position: relative;
+  height: calc(var(--hero-card-w) * 9 / 16 + 96px);
+  min-height: 0;
+  margin: 0;
+  background: transparent;
+  overflow: visible;
+}
+.shell .hero.plex .carousel-viewport,
+.shell .hero.plex .carousel-track { height: 100%; background: transparent; }
+.shell .hero.plex .carousel-slide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(var(--hero-card-w) + 48px);
+  grid-template-rows: minmax(0, 1fr);
+  align-items: center;
+  gap: 32px;
+  height: 100%;
+  padding: 24px 24px 24px 24px;
+  background: transparent;
+}
+/* The stage is the card's 24 padding on every side. The card's own halo is drawn into it. */
+.shell .hero.plex .plex-art-stage {
+  position: relative;
+  grid-column: 2;
+  grid-row: 1;
+  width: calc(var(--hero-card-w) + 48px);
+  height: calc(var(--hero-card-w) * 9 / 16 + 48px);
+  padding: 24px;
+  pointer-events: none;
+}
+
+.shell .hero.plex .plex-art-window {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 20px;
+  overflow: hidden;
+  background: #0c0c0e;
+  /* The halo follows the card's own rounded rectangle with no offset, so it is the same on the
+     top, the bottom, the left and the right. It reaches 38, which the stage's 24 and the slide's
+     24 can hold without touching a screen edge. The last, dark layer only grounds the card. */
+  box-shadow:
+    0 0 38px 0 rgba(var(--hero-glow, 0, 183, 255), 0.46),
+    0 0 14px 0 rgba(var(--hero-glow, 0, 183, 255), 0.3),
+    0 0 22px rgba(0, 0, 0, 0.4);
+  -webkit-mask-image: none;
+  mask-image: none;
+  pointer-events: none;
+}
+.shell .hero.plex .plex-art-frame { position: absolute; inset: 0; -webkit-mask-image: none; mask-image: none; }
+.shell .hero.plex .plex-art {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-size: cover;
+  background-position: center;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.shell .hero.plex .plex-art.poster-art { background-size: contain; background-color: #0c0c0e; }
+.shell .hero.plex .hero-copy {
+  position: relative;
+  z-index: 2;
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 560px;
+  /* The copy is a size container of its own: the drawer changes its width, and the title reads
+     that width so a narrow column gets a smaller name instead of a third line that is clipped. */
+  container-type: inline-size;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  text-shadow: none;
+}
+.shell .hero.plex .hero-copy::before { display: none; }
+.shell .hero.plex .eyebrow {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--ds-blue);
+  -webkit-text-fill-color: var(--ds-blue);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  text-shadow: none;
+}
+.shell .hero.plex .hero-title { display: flex; align-items: center; height: auto; min-height: 78px; }
+.shell .hero.plex .hero-title .logo-title {
+  width: auto;
+  max-width: 100%;
+  max-height: 84px;
+  filter: drop-shadow(0 4px 18px rgba(0, 0, 0, 0.5));
+}
+.shell .hero.plex .hero-title h1 {
+  margin: 0;
+  color: #fff;
+  /* 14% of the copy's own column: 59 at the resting 423 and 37 in the 267 the open drawer leaves,
+     so the name never needs the third line the two-line clamp would cut off. */
+  font-size: clamp(32px, 14cqw, 62px);
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -0.025em;
+  -webkit-line-clamp: 2;
+}
+.shell .hero.plex .hero-split-meta {
+  display: block;
+  width: 100%;
+  margin: 0;
+  min-height: 0;
+  overflow: hidden;
+  color: var(--ds-muted);
+  font-size: 14px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-shadow: none;
+}
+.shell .hero.plex .overview {
+  max-width: 46ch;
+  margin: 0;
+  min-height: 0;
+  color: var(--ds-body);
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.55;
+  -webkit-line-clamp: 3;
+  text-shadow: none;
+}
+.shell .hero.plex .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+}
+/* The one filled action: a 44 pill with 22 of side padding, brand orange and white bold ink. */
+.shell .hero.plex .actions .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 22px;
+  border: 1px solid var(--ds-line-strong);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  text-shadow: none;
+  box-shadow: none;
+}
+.shell .hero.plex .actions .btn svg { display: inline-block; width: 18px; height: 18px; }
+.shell .hero.plex .actions .btn-primary,
+.shell .hero.plex .actions .btn-primary:hover,
+.shell .hero.plex .actions .btn-primary:focus,
+.shell .hero.plex .actions .btn-primary:focus-visible,
+.shell .hero.plex .actions .btn-primary.dpad-focus {
+  border-color: var(--ds-orange);
+  background: var(--ds-orange);
+  background-image: none;
+  color: #fff;
+  font-weight: 700;
+}
+/* Every secondary action is a 44 circle: a 20 mark on the glass fill, its words in the tooltip.
+   Hover and the remote's ring lift it a little and turn the border brand blue. */
+.shell .hero.plex .actions .action-circle {
+  position: relative;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  transform-origin: center;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.16s ease, color 0.16s ease;
+}
+.shell .hero.plex .actions .action-circle svg { width: 20px; height: 20px; }
+.shell .hero.plex .actions .action-circle:hover,
+.shell .hero.plex .actions .action-circle:focus-visible,
+.shell .hero.plex .actions .action-circle.dpad-focus {
+  border-color: var(--ds-blue);
+  background: rgba(0, 183, 255, 0.10);
+  transform: scale(1.06);
+}
+.shell .hero.plex .actions .action-circle.on { border-color: rgba(255, 138, 0, 0.55); background: rgba(255, 138, 0, 0.10); color: var(--ds-orange); }
+.shell .hero.plex .actions .action-circle.on svg path { fill: currentColor; }
+/* The check is a stroke, not the filled heart: keep its inside open when it is on. */
+.shell .hero.plex .actions .action-circle.watched-action.on svg path { fill: none; }
+.shell .hero.plex .actions .action-circle:disabled { opacity: 0.55; }
+.shell .hero.plex .actions .action-tooltip,
+.action-tooltip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 10px);
+  z-index: 6;
+  padding: 6px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 8px;
+  background: rgba(18, 18, 18, 0.94);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 4px);
+  transition: opacity 0.14s ease, transform 0.14s ease;
+}
+.shell .hero.plex .actions .action-circle:hover .action-tooltip,
+.shell .hero.plex .actions .action-circle:focus-visible .action-tooltip,
+.shell .hero.plex .actions .action-circle.dpad-focus .action-tooltip { opacity: 1; transform: translate(-50%, 0); }
+.shell .hero.plex .hero-copy .plex-pager {
+  position: static;
+  inset: auto;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  z-index: 3;
+  display: flex;
+  gap: 8px;
+  margin: 12px 0 0;
+  transform: none;
+}
+.shell .hero.plex .carousel-dot { width: 7px; height: 7px; border-radius: 50%; background: rgba(255, 255, 255, 0.28); }
+.shell .hero.plex .carousel-dot.on { width: 22px; border-radius: 999px; background: var(--ds-blue); }
+.shell .library-hero { margin: 0; }
+.shell .library-hero > .hero { overflow: visible; }
+
+/* ---- Live TV: the same stage and the same drawer ------------------------------------------ */
+.shell .live-hero {
+  --live-card-w: var(--feature-card-w);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(var(--live-card-w) + 48px);
+  grid-template-rows: minmax(0, 1fr);
+  align-items: center;
+  gap: 32px;
+  height: calc(var(--live-card-w) * 9 / 16 + 96px);
+  padding: 24px 24px 24px 24px;
+  background: transparent;
+  overflow: visible;
+}
+.shell .live-hero-copy {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  max-width: 560px;
+  min-width: 0;
+  text-shadow: none;
+}
+.shell .live-hero-eyebrow { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--ds-blue); font-size: 12px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; }
+.shell .live-hero-status,
+.shell .live-hero-sep,
+.shell .live-hero-channel-number { color: inherit; }
+.shell .live-hero-channel-number { font-variant-numeric: tabular-nums; }
+.shell .live-hero h1 { margin: 0; color: #fff; font-size: clamp(32px, 3.4vw, 56px); line-height: 1.04; letter-spacing: -0.012em; }
+.shell .live-hero-episode { margin: 0; color: var(--ds-body); font-size: clamp(15px, 1.2vw, 19px); }
+.shell .live-hero-meta { margin: 0; overflow: hidden; color: var(--ds-muted); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.shell .live-hero-overview { max-width: 52ch; margin: 0; color: var(--ds-body); font-size: 15px; line-height: 1.55; -webkit-line-clamp: 3; }
+.shell .live-hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 6px; }
+.shell .live-hero-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 22px;
+  border-radius: 999px;
+}
+.shell .live-hero-actions .btn svg { width: 18px; height: 18px; }
+.shell .live-hero-actions .btn-primary { border-color: var(--ds-orange); background: var(--ds-orange); background-image: none; color: #fff; font-weight: 700; }
+.shell .live-hero-actions .action-circle {
+  position: relative;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  transform-origin: center;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.16s ease, color 0.16s ease;
+}
+.shell .live-hero-actions .action-circle svg { width: 20px; height: 20px; }
+.shell .live-hero-actions .action-circle:hover,
+.shell .live-hero-actions .action-circle:focus-visible,
+.shell .live-hero-actions .action-circle.dpad-focus { border-color: var(--ds-blue); background: rgba(0, 183, 255, 0.10); transform: scale(1.06); }
+.shell .live-hero-actions .action-circle.on { border-color: rgba(255, 138, 0, 0.55); background: rgba(255, 138, 0, 0.10); color: var(--ds-orange); }
+.shell .live-hero-actions .action-circle.on svg path { fill: currentColor; }
+.shell .live-hero-actions .action-circle:disabled { opacity: 0.55; }
+.shell .live-hero-actions .action-circle:hover .action-tooltip,
+.shell .live-hero-actions .action-circle:focus-visible .action-tooltip,
+.shell .live-hero-actions .action-circle.dpad-focus .action-tooltip { opacity: 1; transform: translate(-50%, 0); }
+.shell .live-hero-art {
+  position: relative;
+  grid-column: 2;
+  grid-row: 1;
+  width: var(--live-card-w);
+  height: auto;
+  justify-self: center;
+  aspect-ratio: 16 / 9;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 20px;
+  overflow: hidden;
+  background: #0c0c0e;
+  box-shadow:
+    0 0 38px 0 rgba(var(--hero-glow, 0, 183, 255), 0.46),
+    0 0 14px 0 rgba(var(--hero-glow, 0, 183, 255), 0.3),
+    0 0 22px rgba(0, 0, 0, 0.4);
+}
+.shell .live-hero-frame { position: absolute; inset: 0; background-size: cover; background-position: center; }
+.shell .live-hero-frame-label { position: absolute; inset: 0; display: grid; place-items: center; color: rgba(255, 255, 255, 0.45); font-size: 22px; font-weight: 700; letter-spacing: 0.08em; }
+.shell .live-guide-body { padding: 10px 24px 14px 24px; background: #121212; border-top-color: rgba(255, 255, 255, 0.06); }
+.shell .live-guide { --guide-line: rgba(255, 255, 255, 0.08); --guide-surface: rgba(255, 255, 255, 0.055); background: #121212; }
+.shell .live-guide-times,
+.shell .live-guide-corner { background: #121212; }
+.shell .live-guide-channel { border-color: rgba(255, 255, 255, 0.08); background: var(--ds-surface-2); border-radius: 12px; }
+.shell .live-guide-cell { border-color: rgba(255, 255, 255, 0.08); background: var(--ds-surface); border-radius: 12px; }
+.shell .live-guide-cell.is-empty { background: rgba(255, 255, 255, 0.02); }
+.shell .live-guide-cell:focus-visible,
+.shell .live-guide-channel:focus-visible,
+.shell .live-guide-cell.dpad-focus,
+.shell .live-guide-channel.dpad-focus { outline: 2px solid var(--ds-blue); outline-offset: 1px; box-shadow: 0 0 0 1px rgba(var(--ds-blue-rgb), 0.35), 0 0 22px rgba(var(--ds-blue-rgb), 0.22); }
+.shell .live-guide-progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--ds-orange);
+  box-shadow: 0 0 10px rgba(var(--brand-orange-rgb), 0.5);
+  pointer-events: none;
+}
+.shell .live-guide-now-line { background: var(--ds-orange); }
+.shell .live-guide-now-label { background: var(--ds-orange); }
+.shell .live-shelf { flex: 0 0 auto; margin: 0 0 6px; }
+.shell .live-shelf-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 6px; }
+.shell .live-shelf-head h3 { margin: 0; color: var(--ds-blue); font-size: 13px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; }
+.shell .live-shelf-head span { color: var(--ds-muted); font-size: 12px; }
+.shell .live-shelf-row { display: flex; gap: 8px; padding: 0 0 4px; overflow-x: auto; scrollbar-width: none; }
+.shell .live-shelf-row::-webkit-scrollbar { display: none; height: 0; }
+.shell .live-shelf-card { flex: 0 0 232px; display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 8px; min-width: 0; border-radius: 12px; color: inherit; text-decoration: none; }
+.shell .live-shelf-art { position: relative; display: block; width: 92px; height: 52px; border: 1px solid rgba(255, 255, 255, 0.10); border-radius: 8px; overflow: hidden; background: #1a1a1e center / cover no-repeat; }
+.shell .live-shelf-art.is-empty { background: linear-gradient(135deg, #17303a, #1a1a1e); }
+.shell .live-shelf-time { position: absolute; left: 4px; top: 4px; padding: 2px 4px; border-radius: 999px; background: rgba(0, 0, 0, 0.72); color: #fff; font-size: 9px; font-weight: 600; }
+.shell .live-shelf-progress { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--ds-orange); }
+.shell .live-shelf-copy { display: grid; gap: 3px; min-width: 0; }
+.shell .live-shelf-copy strong { overflow: hidden; color: #fff; font-size: 13px; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+.shell .live-shelf-copy span { overflow: hidden; color: var(--ds-muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.shell .live-shelf-card:focus-visible,
+.shell .live-shelf-card.dpad-focus { outline: 2px solid var(--ds-blue); outline-offset: 2px; }
+
+/* ---- Small panels: the same two columns become one, copy under its picture -----------------
+
+   The breakpoint is the handheld width, not the viewport of a television: a 1080p panel reports
+   960 CSS pixels here, and the old 1180 rule stacked the two columns on the television itself.
+   The feature is side by side on every television and only a handheld stacks it. */
+@media (max-width: 899px) {
+  /* One card above the copy: there is no second column to give way, so the card is measured
+     against the widest state the drawer can take. It is the same rectangle whether the rail is
+     out or not, and the open drawer cannot cut its right edge off. A touch screen has no drawer,
+     so it keeps the width the column gives it. */
+  .shell .hero.plex { --hero-card-w: calc(var(--app-width, 100vw) - var(--rail-rest) - 48px); height: auto; }
+  html:not(.handheld) .shell .hero.plex { --hero-card-w: calc(var(--app-width, 100vw) - var(--rail-open) - 112px); }
+  /* The stacked feature is in the page's flow rather than under an absolutely placed window:
+     the hero's height is its card and its copy, so the viewport must take up that height instead
+     of inset 0 of a zero-height box. Without this the whole feature is clipped at no height. */
+  .shell .hero.plex .carousel-viewport {
+    position: static;
+    height: auto;
+    overflow: hidden;
+  }
+  .shell .hero.plex .carousel-track { height: auto; }
+  .shell .hero.plex .carousel-slide {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    gap: 20px;
+    height: auto;
+    padding: 24px 16px 24px 24px;
+  }
+  .shell .hero.plex .plex-art-stage { grid-column: 1; grid-row: 1; width: calc(var(--hero-card-w) + 48px); }
+  .shell .hero.plex .hero-copy { grid-column: 1; grid-row: 2; max-width: 100%; }
+  .shell .live-hero { --live-card-w: calc(var(--app-width, 100vw) - var(--rail-open) - 112px); grid-template-columns: minmax(0, 1fr); height: auto; padding: 24px 16px 24px 24px; }
+  .shell .live-hero-art { justify-self: start; }
+  .shell .live-hero-copy { max-width: 560px; }
+  .shell .live-hero-art { grid-column: 1; grid-row: 1; }
+  .shell .live-hero-copy { grid-row: 2; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell,
+  .shell > .rail,
+  .shell > .rail .nav-label { transition: none; }
+}
+
+/* A phone's own insets: the rail and the page keep clear of the camera and the gesture bar. */
+html.handheld .shell > .rail,
+html.handheld .shell.full-bleed > .rail {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+}
+html.handheld .shell > .main,
+html.handheld .shell.full-bleed > .main {
+  padding-top: calc(24px + env(safe-area-inset-top, 0px));
+  padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
 }

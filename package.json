@@ -41,7 +41,8 @@
     "skipcheck": "esbuild tools/skipCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.miru/skipCheck.mjs && node node_modules/.miru/skipCheck.mjs",
     "introdbcheck": "esbuild tools/introDbCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.miru/introDbCheck.mjs && node node_modules/.miru/introDbCheck.mjs",
     "preview": "vite preview",
-    "collectionmetacheck": "esbuild tools/collectionMetaCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.miru/collectionMetaCheck.mjs && node node_modules/.miru/collectionMetaCheck.mjs"
+    "collectionmetacheck": "esbuild tools/collectionMetaCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.miru/collectionMetaCheck.mjs && node node_modules/.miru/collectionMetaCheck.mjs",
+    "matchcheck": "esbuild tools/matchCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.miru/matchCheck.mjs && node node_modules/.miru/matchCheck.mjs"
   },
   "dependencies": {
     "@capacitor/app": "^8.1.2",

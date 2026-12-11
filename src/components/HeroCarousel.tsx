@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react"
+import { paletteFromImage, rememberedPalette, rememberPalette } from "../lib/artPalette"
 import { CAROUSEL_DWELL_MS } from "../lib/heroDeck"
 import { heroArt, loadImage, primarySrc } from "../lib/images"
 import { ownArrows } from "../lib/remote"
 import type { Item } from "../lib/types"
 import { HeroCopy } from "./HeroCopy"
-import { usePageVisible } from "./Stage"
+import { usePageVisible, useShellAmbient } from "./Stage"
 
 /** How far a finger or a pointer must travel before it is read as a swipe rather than a press. */
 const SWIPE_MIN = 48
@@ -47,9 +48,12 @@ export function HeroCarousel({
    * controls standing on it - rather than a band that is a window onto the page's stage. Every
    * cinematic page (Home, TV Shows, Movies, Collections, Favorites) uses it.
    */
-  variant?: "band" | "cinema"
+  variant?: "band" | "cinema" | "plex"
 }) {
   const cinema = variant === "cinema"
+  // The Plex feature: the artwork is one feathered frame in the top-right of the screen rather
+  // than the page itself, and the copy is the open column on the page's ink at the left.
+  const plex = variant === "plex"
   const slides = useMemo(() => items.filter((item) => item && item.Id), [items])
   const [index, setIndex] = useState(0)
   const [leaving, setLeaving] = useState<number | null>(null)
@@ -74,6 +78,44 @@ export function HeroCarousel({
   }, [])
   const last = Math.max(slides.length - 1, 0)
   const current = slides[Math.min(index, last)] || null
+
+  /**
+   * The colour behind the framed picture: the dominant colour of the artwork itself.
+   *
+   * The stage reads a palette for the page it paints; the framed feature needs the same reading
+   * for one picture, because the glow belongs to the title on screen and must turn with it. A
+   * palette already read for that url is reused, and a picture that cannot be read leaves the
+   * frame with the brand's blue rather than guessing a colour.
+   */
+  const ambientSrc = plex && current ? heroArt(current) || primarySrc(current, 1600) : null
+  useShellAmbient(ambientSrc)
+  const [glow, setGlow] = useState("")
+  useEffect(() => {
+    if (!plex || !current) return
+    const src = heroArt(current) || primarySrc(current, 1600)
+    if (!src) {
+      setGlow("")
+      return
+    }
+    const known = rememberedPalette(src)
+    if (known) {
+      setGlow(known.dominant.join(", "))
+      return
+    }
+    let live = true
+    const image = new Image()
+    image.onload = () => {
+      if (!live) return
+      const palette = paletteFromImage(image)
+      if (!palette) return
+      rememberPalette(src, palette)
+      setGlow(palette.dominant.join(", "))
+    }
+    image.src = src
+    return () => {
+      live = false
+    }
+  }, [plex, current])
 
   useEffect(() => {
     if (index > last) setIndex(last)
@@ -247,11 +289,28 @@ export function HeroCarousel({
   const offset = Math.min(index, last) * -100
   const transform = drag ? `translate3d(calc(${offset}% + ${drag}px), 0, 0)` : `translate3d(${offset}%, 0, 0)`
   const position = Math.min(index, last) + 1
+  // The framed feature draws its own dots under the buttons it belongs to, rather than at the
+  // bottom edge of the screen where they read as part of the row below.
+  const pager =
+    slides.length > 1 ? (
+      <div className="carousel-dots plex-pager" aria-hidden="true">
+        {slides.map((item, slot) => (
+          <span key={item.Id} className={slot === Math.min(index, last) ? "carousel-dot on" : "carousel-dot"} />
+        ))}
+      </div>
+    ) : null
 
   return (
     <section
       ref={root}
-      className={cinema ? "hero hero-carousel stage-copy cinema" : "hero hero-carousel stage-copy"}
+      className={
+        cinema
+          ? "hero hero-carousel stage-copy cinema"
+          : plex
+            ? "hero hero-carousel stage-copy plex"
+            : "hero hero-carousel stage-copy"
+      }
+      style={plex && glow ? ({ "--hero-glow": glow } as CSSProperties) : undefined}
       role="region"
       aria-roledescription="carousel"
       aria-label={label}
@@ -304,7 +363,19 @@ export function HeroCarousel({
                     same picture. The cinema feature is the stage itself: the picture already runs
                     behind this box, the navigation and the shelves, and a second copy inside the
                     box would be a different crop of the same image with an edge of its own. */}
-                {!cinema && (
+                {plex && (
+                  <div className="plex-art-stage" aria-hidden="true">
+                    <div className="plex-art-window">
+                      <div className="plex-art-frame">
+                        <div
+                          className={poster ? "plex-art poster-art" : "plex-art"}
+                          style={near && src ? { backgroundImage: `url("${src}")` } : undefined}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+                {!cinema && !plex && (
                   <div className="carousel-art-window">
                     <div
                       className={poster ? "carousel-art poster-art" : "carousel-art"}
@@ -312,14 +383,16 @@ export function HeroCarousel({
                     />
                   </div>
                 )}
-                {!cinema && <div className="carousel-scrim" />}
+                {!cinema && !plex && <div className="carousel-scrim" />}
                 {copy && (
                   <HeroCopy
                     key={item.Id}
                     // A film's own copy has no eyebrow of its own; the feature says what it is,
                     // because the viewer is choosing between a film and a show.
-                    face={{ item, eyebrow: cinema && item.Type === "Movie" ? "Movie" : undefined }}
+                    face={{ item, eyebrow: (cinema || plex) && item.Type === "Movie" ? "Movie" : undefined }}
                     onTrailer={handleTrailer}
+                    plain={plex}
+                    pager={plex ? pager : undefined}
                   />
                 )}
               </article>
@@ -327,11 +400,13 @@ export function HeroCarousel({
           })}
         </div>
       </div>
-      <div className="carousel-dots" aria-hidden="true" hidden={slides.length < 2}>
-        {slides.map((item, slot) => (
-          <span key={item.Id} className={slot === Math.min(index, last) ? "carousel-dot on" : "carousel-dot"} />
-        ))}
-      </div>
+      {!plex && (
+        <div className="carousel-dots" aria-hidden="true" hidden={slides.length < 2}>
+          {slides.map((item, slot) => (
+            <span key={item.Id} className={slot === Math.min(index, last) ? "carousel-dot on" : "carousel-dot"} />
+          ))}
+        </div>
+      )}
       <p className="carousel-status" aria-live="polite">
         {current.Name ? `${current.Name}, ${position} of ${slides.length}` : ""}
       </p>

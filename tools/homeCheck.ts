@@ -12,7 +12,8 @@
  * suite: delete it when the project grows a real test runner.
  */
 import { readFileSync } from "node:fs"
-import { continueWatching, resumeCardDetail, resumeCardTitle } from "../src/lib/format"
+import { continueWatching } from "../src/lib/continueShelf"
+import { resumeCardDetail, resumeCardTitle } from "../src/lib/format"
 import { FAVORITES_NAV_ID, HOME_NAV_ID, heroDeck, mergeHomeRows, railEntries, sectionTitle, sortLibraries, viewsForNavigation, oneEpisodePerSeries, type RailEntry } from "../src/lib/homeLayout"
 import type { Item } from "../src/lib/types"
 
@@ -275,13 +276,17 @@ same("and the id that is played is the chosen episode's", chosen.Id, "z2")
    that the card the row draws is still a resume of the item it names. */
 const home = readFileSync("src/pages/Home.tsx", "utf8")
 check(
-  "Home draws Continue watching from the grouped list, not from the raw response",
-  /const inProgress = useMemo\(\(\) => continueWatching\(resumeItems\)/.test(home),
+  "Home draws Continue watching from the one shelf, not from the raw response",
+  /const shelf = continueShelf\(resumeList\.Items \|\| \[\], nextList\.Items \|\| \[\], playedList\.Items \|\| \[\], specialEpisodes\)/.test(home),
   "Home.tsx",
 )
-check("and the row renders that list directly, with no filtering of its own", /inProgress\.map\(\(item\) => \(/.test(home), "Home.tsx")
-check("and each card still resumes the item it names", /href=\{`\/play\/\$\{item\.Id\}\?resume=1`\}/.test(home), "Home.tsx")
-check("Next up plays the episode rather than opening its portrait page", /itemCardHref\(item, "play"\)/.test(home), "Home.tsx")
+check("and the row renders that shelf directly, with no filtering of its own", /continueEntries\.map\(\(\{ item, upNext \}\) => \(/.test(home), "Home.tsx")
+check(
+  "and an in-progress card resumes while an up-next card starts the episode it names",
+  home.includes("href={upNext ? `/play/${item.Id}` : `/play/${item.Id}?resume=1`}"),
+  "Home.tsx",
+)
+check("and the card is told which of the two it is", /upNext=\{upNext\}/.test(home), "Home.tsx")
 check(
   "library rows never open a standalone episode page",
   /itemCardHref\(item\)/.test(home) && !/seriesArt && href=\{`\/item\/\$\{item\.Id\}`\}/.test(home),
@@ -545,7 +550,7 @@ const shell = readFileSync("src/components/Shell.tsx", "utf8")
 check(
   "a tab is one labelled pill: an icon and a name in one box",
   pill.includes("height: 40px") &&
-    pill.includes("padding: 0 13px") &&
+    pill.includes("padding: 0 11px") &&
     pill.includes("gap: 9px") &&
     pill.includes("border-radius: 10px"),
   pill.trim(),
@@ -561,9 +566,10 @@ check(
   pillGroup.trim(),
 )
 check(
-  "the page the viewer is on is a filled pill whose icon takes the accent",
-  activePill.includes("background: rgba(246, 242, 233, 0.09)") && activeIcon.includes("color: var(--accent)"),
-  `${activePill.trim()} / ${activeIcon.trim()}`,
+  "the page the viewer is on is a blue edge and a blue icon, never a filled pill",
+  /\.shell > \.rail \.nav\.active \{[\s\S]{0,200}?color: #00b7ff/.test(css) &&
+    /\.shell > \.rail \.nav\.active::before \{[\s\S]{0,200}?width: 3px[\s\S]{0,120}?#00b7ff/.test(css),
+  "styles.css",
 )
 check(
   "and the remote's place is the app's ring outside the pill, never a second fill",
@@ -636,8 +642,8 @@ check(
   rule(".stage.pace-cinema .stage-art").trim(),
 )
 check(
-  "the TV navigation labels remain visible at compact desktop widths",
-  /html\.television \.side-nav \.nav-label,\s*html\.television \.side-end \.nav-label \{ display: block; \}/.test(css),
+  "the rail keeps its names for the remote on a television",
+  /\.shell > \.rail:focus-within \.nav-label \{ opacity: 1; \}/.test(css),
   "styles.css",
 )
 const libraryPage = readFileSync("src/pages/Library.tsx", "utf8")
@@ -785,10 +791,10 @@ const itemPage = readFileSync("src/pages/Item.tsx", "utf8")
 const editor = readFileSync("src/components/HomeEditor.tsx", "utf8")
 const settings = readFileSync("src/pages/Settings.tsx", "utf8")
 check(
-  "Live TV's existing row-shape control is named and offers 16:9 or 2:3 artwork without a duplicate",
-  editor.includes('label={liveTvRow ? "Live TV Artwork Layout"') &&
-    editor.includes('{ value: "landscape", label: "Landscape (16:9)" }') &&
-    editor.includes('{ value: "poster", label: "Portrait (2:3)" }'),
+  "every Home row, Live TV included, offers the same Poster and Landscape control",
+  /label=\{`\$\{row\.title\} artwork`\}/.test(editor) &&
+    /options=\{SHAPES\}/.test(editor) &&
+    !/LIVE_TV_LAYOUTS|Live TV Artwork Layout/.test(editor),
   "HomeEditor.tsx",
 )
 check(
@@ -950,7 +956,7 @@ check(
 )
 
 function mainNavBlock(source: string) {
-  const match = source.match(/className="side-nav"[\s\S]*?<\/nav>/)
+  const match = source.match(/className="rail"[^>]*>[\s\S]*?<\/nav>/)
   return match ? match[0] : ""
 }
 
@@ -966,7 +972,6 @@ function mainNavLabels(source: string) {
 const mainNav = mainNavBlock(shell)
 const labels = mainNavLabels(shell)
 check("Home is the first main-rail destination", labels[0] === "Home", labels.join(" → "))
-check("Favorites is the last main-rail destination", labels[labels.length - 1] === "Favorites", labels.join(" → "))
 check(
   "the rail draws Home, the libraries and Favorites from that one saved list, in its order",
   /railEntries\(libraries, prefs\.navItems\)/.test(shell) &&

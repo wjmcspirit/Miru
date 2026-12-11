@@ -4,17 +4,13 @@ import { HeroCarousel } from "../components/HeroCarousel"
 import { LiveTvRow } from "../components/LiveTvRow"
 import { Row } from "../components/Row"
 import { Loading, Problem } from "../components/Status"
-import { useCinemaStage, usePinnedArt, useStage } from "../components/Stage"
+
 import { useThemeSong } from "../components/Theme"
 import * as api from "../lib/api"
-import {
-  continueWatching,
-  resumeCardDetail,
-  resumeCardTitle,
-  worthDetail,
-} from "../lib/format"
+import { continueShelf, type ContinueEntry } from "../lib/continueShelf"
 import { isCollectionsLibrary } from "../lib/collections"
-import { backdropSrc } from "../lib/images"
+import { resumeCardDetail, resumeCardTitle, upNextCardDetail, worthDetail } from "../lib/format"
+
 import { itemCardHref } from "../lib/seasons"
 import { FEATURED_LIMIT, featuredTitles } from "../lib/heroDeck"
 import {
@@ -68,10 +64,9 @@ function newWorthSeed() {
 export function HomePage() {
   const { userId, userName, refreshLibraries } = useSession()
   const { prefs } = usePrefs()
-  const [resumeItems, setResumeItems] = useState<Item[]>([])
-  /** The series records behind the Continue watching episodes, so no card has to paint a still. */
+  const [continueEntries, setContinueEntries] = useState<ContinueEntry[]>([])
+  /** The series records behind the Continue watching cards, in progress or up next. */
   const [resumeParents, setResumeParents] = useState<Record<string, Item>>({})
-  const [nextUpItems, setNextUpItems] = useState<Item[]>([])
   const [allViews, setAllViews] = useState<Item[]>([])
   const [liveCount, setLiveCount] = useState<number | null>(null)
   const [rows, setRows] = useState<LatestRow[]>([])
@@ -98,23 +93,43 @@ export function HomePage() {
       // recovers with Home, including when the viewer presses Retry here.
       void refreshLibraries(library.Items || [])
       const recentEpisodeCutoff = new Date(Date.now() - HOME_EPISODE_WINDOW_DAYS * 24 * 60 * 60 * 1000)
-      const resumeList = await settle(api.resume(userId), { Items: [] })
-      const progress = continueWatching(resumeList.Items || [])
-      const resumeSeriesIds = [
+      const [resumeList, nextList] = await Promise.all([
+        settle(api.resume(userId), { Items: [] }),
+        settle(api.nextUp(userId, undefined, HOME_ROW_LIMIT), { Items: [] }),
+      ])
+      // Every series either list names, so its title card and wordmark are in hand before the
+      // unified shelf is drawn. A failed read is null, not an empty list.
+      const seriesIds = [
         ...new Set(
-          progress
+          [...(resumeList.Items || []), ...(nextList.Items || [])]
             .filter((item) => item.Type === "Episode" && item.SeriesId)
             .map((item) => item.SeriesId as string),
         ),
       ]
-      // Started with the other first shelves, so the series' title cards and wordmarks are in
-      // hand before Continue watching is drawn. A failed read is null, not an empty list.
+      // A Season 0 special is only Up Next when the series has no regular episode left. The
+      // episode list is read only for a series NextUp actually names a special for.
+      const specialSeriesIds = [
+        ...new Set(
+          (nextList.Items || [])
+            .filter((item) => item.Type === "Episode" && item.SeriesId && item.ParentIndexNumber === 0)
+            .map((item) => item.SeriesId as string),
+        ),
+      ]
+      const specialEpisodesTask =
+        specialSeriesIds.length > 0
+          ? Promise.all(
+              specialSeriesIds.map(async (id) => {
+                const result = await settle(api.episodes(userId, id), { Items: [] })
+                return [id, result.Items || []] as const
+              }),
+            ).then((entries) => new Map(entries))
+          : Promise.resolve(new Map<string, Item[]>())
       const resumeSeriesTask =
-        resumeSeriesIds.length > 0
-          ? api.itemsByIds(userId, resumeSeriesIds).catch(() => null)
+        seriesIds.length > 0
+          ? api.itemsByIds(userId, seriesIds).catch(() => null)
           : Promise.resolve({ Items: [] as Item[] })
-      const [nextList, latestRows, resumeSeries] = await Promise.all([
-        settle(api.nextUp(userId, undefined, HOME_ROW_LIMIT), { Items: [] }),
+      const [playedList, latestRows, resumeSeries, specialEpisodes] = await Promise.all([
+        settle(api.playedEpisodeActivity(userId), { Items: [] }),
         Promise.all(
           homeViews.map(async (view) => {
             const items = isShowLibrary(view)
@@ -145,14 +160,16 @@ export function HomePage() {
           }),
         ),
         resumeSeriesTask,
+        specialEpisodesTask,
       ])
+      const shelf = continueShelf(resumeList.Items || [], nextList.Items || [], playedList.Items || [], specialEpisodes)
       // A failed refresh keeps the parents already known rather than clearing every wordmark;
       // a shelf with no episodes clears the map because there is nothing left to paint.
       if (resumeSeries) {
         setResumeParents(
           Object.fromEntries((resumeSeries.Items || []).filter((item) => item.Id).map((item) => [item.Id as string, item])),
         )
-      } else if (resumeSeriesIds.length === 0) {
+      } else if (seriesIds.length === 0) {
         setResumeParents({})
       }
       const moviesView = homeViews.find(isMovieLibrary)
@@ -160,8 +177,7 @@ export function HomePage() {
       // Get the usable Home on screen as soon as its shelves are ready. Featured titles,
       // series artwork lookup, and the optional recommendation shelf are follow-up work;
       // waiting for them made a local server feel like a remote service on every cold launch.
-      setResumeItems(resumeList.Items || [])
-      setNextUpItems(nextList.Items || [])
+      setContinueEntries(shelf)
       setRows(latestRows)
       setStatus("ready")
 
@@ -189,8 +205,7 @@ export function HomePage() {
       // and every title in the rows above the shelf. The ids are the server's own.
       const shown = [
         ...featuredNow,
-        ...progress,
-        ...(nextList.Items || []),
+        ...shelf.map((entry) => entry.item),
         ...displayRows.flatMap((row) => row.items),
       ]
         .map((item) => item.Id)
@@ -237,7 +252,6 @@ export function HomePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId])
 
-  const inProgress = useMemo(() => continueWatching(resumeItems), [resumeItems])
   // Live TV has no "latest" request: its row is the channels that exist now. It is still included
   // in the row key, because the existing Home rows setting saves a place and a switch for it.
   const liveView = allViews.find(isLiveTvLibrary) || null
@@ -255,7 +269,7 @@ export function HomePage() {
   )
   const pool =
     status === "ready"
-      ? [...resumeItems, ...nextUpItems, ...rows.flatMap((row) => row.items), ...(worthRow?.items || [])]
+      ? [...continueEntries.map((entry) => entry.item), ...rows.flatMap((row) => row.items), ...(worthRow?.items || [])]
       : []
   // The carousel's slide is the title on screen. Every part of the page that follows it - the theme
   // music - reads this one item, so nothing on Home can speak about a title that is not the slide.
@@ -265,22 +279,14 @@ export function HomePage() {
   // The featured title is drawn in the cinema layout only: the compact layout starts at the rows,
   // and a feature turned off stays off without changing the layout the viewer chose.
   const cinema = prefs.showHero && prefs.homeStyle !== "compact"
-  // Home's feature is lit by its own artwork: the name, the synopsis and the actions stand on the
-  // colours read out of the picture beside them, not on a wash of a fixed hue.
-  useCinemaStage(cinema)
-  // The picture is the page's rather than the band's: the stage paints the featured title's own
-  // backdrop from the top edge of the window down behind the shelves - one continuous layer under
-  // the rail, the copy and the rows - and Home's fade turns the bottom of it into the colour read
-  // from that picture. It is pinned to the slide, so a poster the pointer crosses on its way to the
-  // rows cannot change the picture behind the copy, and a title with no backdrop at all falls back
-  // to its poster drawn whole. The carousel itself paints no picture: a second copy inside a box of
-  // its own would be a different crop of the same image, with an edge where the box ends.
-  usePinnedArt(cinema ? spot : null, Boolean(cinema && spot && !backdropSrc(spot)))
-  const { holdPin } = useStage()
+  // The feature is one feathered plate of the title's artwork in the corner of a dark page, not the
+  // page itself. The house stage is not used here: it would paint the same frame across the whole
+  // screen behind the shelves. The body class keeps it out of the way while Home is on screen - and
+  // gives the page the one #121212 ink the design is drawn on.
   useEffect(() => {
-    holdPin(cinema)
-    return () => holdPin(false)
-  }, [cinema, holdPin])
+    document.body.classList.add("plex-home")
+    return () => document.body.classList.remove("plex-home")
+  }, [])
   // Theme music follows only the featured title, not every hovered card, so
   // browsing rows no longer fires a themeSongs request per dwell.
   useThemeSong(cinema ? spot?.Id : undefined)
@@ -295,7 +301,7 @@ export function HomePage() {
   return (
     <div className={prefs.density === "compact" ? "home dense" : "home"}>
       {cinema && featured.length > 0 ? (
-        <HeroCarousel items={featured} variant="cinema" onActive={setSlide} onTrailer={() => undefined} label="Featured on Home" />
+        <HeroCarousel items={featured} variant="plex" onActive={setSlide} onTrailer={() => undefined} label="Featured on Home" />
       ) : null}
       {empty && (
         <div className="problem">
@@ -304,51 +310,38 @@ export function HomePage() {
       )}
       {sections.map((section) => {
         if (!section.visible) return null
-        const layout = section.style === "landscape" ? "wide" : "poster"
         // The row's own size, or the one shared poster size when the viewer has never sized this
         // row for itself: every screen draws with that one value.
         const size = rowSize(section, prefs.posterSize)
-        if (section.id === "continue" && inProgress.length > 0) {
-          // The resume shelf owns its shape: a film or an episode is painted from the title that
+        if (section.id === "continue" && continueEntries.length > 0) {
+          // The unified shelf owns its shape: a film or an episode is painted from the title that
           // owns it, never from an episode still, and the viewer chooses wide key art or a poster.
           const resumeLayout = prefs.continueStyle === "poster" ? "poster" : "wide"
           return (
             <Row key={section.id} className={`size-${size}`} title="Continue watching">
-              {/* Continue watching is a resume, not a browse: the card plays the title again from
-                  where it stopped, the way Plex and Wholphin do. The same title's page is still a
-                  press away from its library row, its series, or Search. */}
-              {inProgress.map((item) => (
+              {/* One card per series. An in-progress episode plays from where it stopped; an
+                  unwatched next episode plays from the start and carries the Up Next pill. The
+                  key is the series, so a finished episode advances the same card in place. */}
+              {continueEntries.map(({ item, upNext }) => (
                 <ResumeCard
-                  key={item.Id}
+                  key={item.SeriesId || item.Id}
                   item={item}
                   parent={item.SeriesId ? resumeParents[item.SeriesId] || null : null}
                   layout={resumeLayout}
                   size={size}
-                  href={`/play/${item.Id}?resume=1`}
+                  href={upNext ? `/play/${item.Id}` : `/play/${item.Id}?resume=1`}
                   heading={resumeCardTitle(item)}
-                  detail={resumeCardDetail(item, prefs.ratings)}
+                  detail={upNext ? upNextCardDetail(item) : resumeCardDetail(item, prefs.ratings)}
+                  upNext={upNext}
                 />
               ))}
             </Row>
           )
         }
-        if (section.id === "next" && nextUpItems.length > 0) {
-          return (
-            <Row key={section.id} className={`size-${size}`} title="Next up">
-              {/* Next up is a play shelf: every card starts the episode the server says is
-                  next, not its season or its portrait page. */}
-              {nextUpItems.map((item) => (
-                <PosterCard
-                  key={item.Id}
-                  item={item}
-                  layout={layout}
-                  size={size}
-                  href={itemCardHref(item, "play")}
-                />
-              ))}
-            </Row>
-          )
-        }
+        // Every other row draws the shape saved on the row itself. Continue watching is the
+        // exception: its shape is `prefs.continueStyle`, read above, so its row entry's `style`
+        // is never consulted.
+        const layout = section.style === "landscape" ? "wide" : "poster"
         if (section.id === "worth") {
           // Fewer than five titles is not a shelf: an almost-empty strip is worse than no row, and
           // the server already answered with nothing when the library had no such shelf to offer.

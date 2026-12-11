@@ -167,6 +167,7 @@ export const ResumeCard = memo(function ResumeCard({
   size = "medium",
   heading,
   detail,
+  upNext = false,
 }: {
   item: Item
   parent: Item | null
@@ -175,6 +176,8 @@ export const ResumeCard = memo(function ResumeCard({
   size?: HomeCardSize
   heading: string
   detail: string
+  /** An unwatched episode after a completed one: no bar, a blue Up Next pill. */
+  upNext?: boolean
 }) {
   const width = artWidth(layout, size)
   const { sources, logo } = resumeArtwork(item, parent, layout, width)
@@ -184,7 +187,7 @@ export const ResumeCard = memo(function ResumeCard({
   useEffect(() => setStep(0), [item.Id, layout, parent?.Id])
   const chosen = sources[Math.min(step, sources.length - 1)] || null
   const progress = progressPct(item)
-  const showProgress = isInProgress(item)
+  const showProgress = !upNext && isInProgress(item)
   return (
     <Link className={`card ${layout} labeled resume`} data-stage="" to={href}>
       <span className={chosen ? `card-art resume-art kind-${chosen.kind}` : "card-art resume-art"}>
@@ -208,6 +211,7 @@ export const ResumeCard = memo(function ResumeCard({
           <span className="resume-none" aria-hidden="true">M</span>
         )}
         {chosen?.kind === "backdrop" && logo ? <img className="resume-logo" src={logo} alt="" draggable={false} /> : null}
+        {upNext ? <span className="up-next-pill">UP NEXT</span> : null}
         {showProgress && (
           <span className="progress" aria-hidden="true">
             <span style={{ width: `${progress}%` }} />

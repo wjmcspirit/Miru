@@ -1456,7 +1456,7 @@ function metadataChrome(main: El) {
 
 /**
  * The Metadata screen's grid: Down from the View toggle reaches the filter bank and then the
- * first card, cards walk sideways, and Down from a card reaches the six actions under it.
+ * first card, cards walk sideways, and Down from a card reaches its icon strip.
  */
 function testManageGrid() {
   clearSeats()
@@ -1474,13 +1474,13 @@ function testManageGrid() {
     const link = new El("a", "manage-card-link").attr("href", `/item/M${index + 1}`)
     link.text = `Title ${index + 1}`
     link.place(410, left + 10, 530, 320)
-    const actions = new El("span", "manage-actions compact")
-    actions.place(740, left + 10, 530, 120)
-    const buttons = ["Change", "Artwork", "Edit", "Refresh", "Clear", "Open"].map((text, step) => {
-      const button = new El(step === 5 ? "a" : "button", "btn")
+    const actions = new El("span", "manage-icon-actions")
+    actions.place(740, left + 10, 188, 28)
+    const buttons = ["Identify", "Artwork", "Edit", "Refresh", "Clear", "Open"].map((text, step) => {
+      const button = new El(step === 5 ? "a" : "button", "manage-icon-btn")
       button.text = text
       if (step === 5) button.attr("href", `/item/M${index + 1}`)
-      button.place(740 + Math.floor(step / 2) * 36, left + 10 + (step % 2) * 260, 250, 30)
+      button.place(740, left + 10 + step * 32, 28, 28)
       actions.add(button)
       return button
     })
@@ -1504,22 +1504,15 @@ function testManageGrid() {
   check("and Left walks them back", active === cards[0].link, label(active))
 
   moveFocus("ArrowDown")
-  check("Down from a card enters its own actions", active !== null && cards[0].buttons.includes(active), label(active))
+  check("Down from a card enters its icon strip", active !== null && cards[0].buttons.includes(active), label(active))
 
   placeFocus(cards[0].buttons[0])
-  moveFocus("ArrowDown")
-  check("Down walks to the action in the same column", active === cards[0].buttons[2], label(active))
-  moveFocus("ArrowUp")
-  check("Up returns to the action above it", active === cards[0].buttons[0], label(active))
-
   moveFocus("ArrowRight")
-  check("Right walks the card's actions", active === cards[0].buttons[1], label(active))
-  moveFocus("ArrowDown")
-  check("and Down keeps that column", active === cards[0].buttons[3], label(active))
+  check("Right walks the card's icon actions", active === cards[0].buttons[1], label(active))
+  moveFocus("ArrowRight")
+  check("and Right again", active === cards[0].buttons[2], label(active))
   moveFocus("ArrowUp")
-  check("and Up returns to the action above", active === cards[0].buttons[1], label(active))
-  moveFocus("ArrowUp")
-  check("and Up again returns to the card", active === cards[0].link, label(active))
+  check("Up from the icon strip returns to the card", active === cards[0].link, label(active))
 }
 
 /**

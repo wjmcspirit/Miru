@@ -437,6 +437,7 @@ export function createLibraryMeta(options: Options) {
       Type: item.Type,
       ProductionYear: item.ProductionYear,
       PremiereDate: item.PremiereDate,
+      ProviderIds: item.ProviderIds,
     }
   }
 
@@ -1099,26 +1100,27 @@ export function createLibraryMeta(options: Options) {
   }
 
   /**
-   * Poster, backdrop and logo for one identified title, each only where the title has none of its
-   * own and nobody has chosen one. Nothing is replaced: a sidecar image, a poster picked in the
-   * manager, a backdrop chosen by hand and a logo already downloaded all stay exactly as they are.
+   * The poster, backdrop and wordmark one matched title is missing, downloaded once each.
+   *
+   * Only what the title does not already have: a sidecar image, a poster picked in the manager, a
+   * backdrop chosen by hand and a logo already downloaded all stay exactly as they are. The counts
+   * are the caller's, so the manager's job can report them.
    */
-  async function collectArtwork(entry: LibraryEntry, match: MetaMatch, job: JobRecord) {
+  async function downloadArtwork(entry: LibraryEntry, match: MetaMatch) {
     const chosen = artwork[entry.item.Id]
     const wantsPoster = !entry.art.primary && !chosen?.poster
     const wantsBackdrop = !entry.art.backdrop && !chosen?.backdrop
     const wantsLogo = !entry.item.ImageTags?.Logo && !chosen?.logo
+    const counts = { posters: 0, backdrops: 0, logos: 0 }
     if (wantsPoster || wantsBackdrop || wantsLogo) {
       const images = await options.metadata.images(match)
       if (wantsPoster && images.posters[0]) {
         await chooseArtwork(entry, "poster", images.posters[0].path)
-        job.posters += 1
-        job.downloaded += 1
+        counts.posters += 1
       }
       if (wantsBackdrop && images.backdrops[0]) {
         await chooseArtwork(entry, "backdrop", images.backdrops[0].path)
-        job.backdrops += 1
-        job.downloaded += 1
+        counts.backdrops += 1
       }
       if (wantsLogo) {
         // A wordmark is drawn by an `<img>` in the app, so only a format a browser paints is taken:
@@ -1126,11 +1128,25 @@ export function createLibraryMeta(options: Options) {
         const logo = images.logos.find((image) => /\.(png|jpe?g|webp)$/i.test(image.path))
         if (logo) {
           await chooseArtwork(entry, "logo", logo.path)
-          job.logos += 1
-          job.downloaded += 1
+          counts.logos += 1
         }
       }
     }
+    return counts
+  }
+
+  /**
+   * Poster, backdrop and logo for one identified title, and its seasons' posters too.
+   *
+   * The job is the bulk pass: it fills a whole library, and a show's seasons are part of that. A
+   * newly matched title on its own uses `fillArtwork` instead, which leaves seasons to this job.
+   */
+  async function collectArtwork(entry: LibraryEntry, match: MetaMatch, job: JobRecord) {
+    const counts = await downloadArtwork(entry, match)
+    job.posters += counts.posters
+    job.backdrops += counts.backdrops
+    job.logos += counts.logos
+    job.downloaded += counts.posters + counts.backdrops + counts.logos
     // A show is not finished when its own poster is: the row under it is one picture per season,
     // and those pictures are the show's artwork too.
     if (entry.item.Type === "Series") {
@@ -1138,6 +1154,44 @@ export function createLibraryMeta(options: Options) {
       job.posters += seasons
       job.downloaded += seasons
     }
+  }
+
+  /** Downloads already running for one title, so two asks cannot download the same picture twice. */
+  const artworkRuns = new Map<string, Promise<void>>()
+
+  /**
+   * Download what a newly matched title is missing, in the background.
+   *
+   * A match is made on a Details page or by a job, and the title it identifies should have its
+   * poster and backdrop the next time a screen draws it. This is the title's own artwork only -
+   * poster, backdrop and wordmark - and never a season's: a show with twenty seasons would turn one
+   * match into twenty downloads. *Fill missing artwork* still owns seasons, bulk repair and the
+   * titles that were matched before this pass existed.
+   *
+   * Nothing is overwritten and nothing is awaited by the caller: the promise is returned so a
+   * caller that wants to know when the pictures are on disk can wait for it, and a second ask for
+   * the same title joins the first. A job that is running owns artwork for its own titles, so this
+   * stands back while it works.
+   */
+  function fillArtwork(itemId: string): Promise<void> | null {
+    if (job && (job.status === "running" || job.status === "paused")) return null
+    const entry = options.entries().get(itemId)
+    if (!entry || !candidate(entry)) return null
+    const running = artworkRuns.get(itemId)
+    if (running) return running
+    const run = (async () => {
+      await load()
+      // Another client may have matched this title since the server started.
+      const match = await options.metadata.knownMatch(metaItemOf(entry))
+      if (!match) return
+      await downloadArtwork(entry, match)
+    })()
+      .catch(() => {
+        // A picture the provider could not give is not a failed match; the job asks again.
+      })
+      .finally(() => artworkRuns.delete(itemId))
+    artworkRuns.set(itemId, run)
+    return run
   }
 
   async function runJob() {
@@ -1188,6 +1242,16 @@ export function createLibraryMeta(options: Options) {
               // The answer just fetched is the one every page should read from now on, so the
               // overlay is updated here rather than waiting for the next server start.
               await rememberFacts(entry)
+              // A title this job has just identified is the same moment a page's automatic match
+              // is: its missing poster and backdrop are downloaded now. The job does the work
+              // rather than leaving it to `fillArtwork`, which stands back while a job runs.
+              if (!known) {
+                const counts = await downloadArtwork(entry, match)
+                job.posters += counts.posters
+                job.backdrops += counts.backdrops
+                job.logos += counts.logos
+                job.downloaded += counts.posters + counts.backdrops + counts.logos
+              }
               if (job.mode === "repair" && !entry.art.primary && !artwork[entry.item.Id]?.poster) {
                 const images = await options.metadata.images(match)
                 const poster = images.posters[0]
@@ -1339,6 +1403,7 @@ export function createLibraryMeta(options: Options) {
     resetEdit,
     imagesFor,
     chooseArtwork,
+    fillArtwork,
     startJob,
     job: publicJob,
     control,

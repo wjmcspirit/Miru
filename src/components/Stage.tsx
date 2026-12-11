@@ -727,6 +727,26 @@ export function useCinemaStage(enabled = true, wide = false) {
   }, [enabled, look, setLook])
 }
 
+/**
+ * Paint the shell's ambient field with one picture.
+ *
+ * The framed heroes publish the artwork of the title they are showing; the shell draws it once, as
+ * a heavily blurred and very quiet wash under the page, and fades it into the solid ink before the
+ * lower rows. A page without a featured picture clears it, so no title's colour is left behind on
+ * the next screen.
+ */
+export function useShellAmbient(src: string | null | undefined) {
+  useEffect(() => {
+    const shell = document.querySelector<HTMLElement>(".shell")
+    if (!shell) return
+    if (src) shell.style.setProperty("--ambient-art", `url("${src}")`)
+    else shell.style.removeProperty("--ambient-art")
+    return () => {
+      shell.style.removeProperty("--ambient-art")
+    }
+  }, [src])
+}
+
 /** Whether this page is on screen: watched live, so backgrounding the app stops a rotating hero. */
 export function usePageVisible() {
   const [visible, setVisible] = useState(() => document.visibilityState !== "hidden")

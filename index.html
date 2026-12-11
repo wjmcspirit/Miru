@@ -69,6 +69,7 @@
           root.style.removeProperty("zoom")
           root.style.removeProperty("--app-scale")
           root.style.removeProperty("--app-height")
+          root.style.removeProperty("--app-width")
           root.style.removeProperty("--boot-logo-width")
           return
         }
@@ -79,6 +80,10 @@
         root.style.zoom = String(scale)
         root.style.setProperty("--app-scale", String(scale))
         root.style.setProperty("--app-height", Math.round(height / scale) + "px")
+        // The width of the design canvas, not the panel: viewport units ignore the root zoom, so a
+        // layout measured from `100vw` (the hero card) grew with the television and squeezed the
+        // column beside it. The card is one 16:9 rectangle on every panel.
+        root.style.setProperty("--app-width", Math.round(width / scale) + "px")
         // 764 design units of the effective 1364-wide canvas is 56% of screen: the width the native splash draws the
         // logo at, so the native splash and the boot splash are the same size.
         root.style.setProperty("--boot-logo-width", "764px")

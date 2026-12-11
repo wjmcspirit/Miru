@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Miru · Plex home probe</title>
+    <!--
+      A still of the Plex / Wholphin Home: the left rail, the open top bar and the feathered
+      top-right feature. It is a fixture for looking at the layout, not a route of the app. The
+      layout is drawn on the same 1500-unit canvas the television build uses, then zoomed to the
+      window, so the values measured here are the design values.
+    -->
+    <link rel="stylesheet" href="../src/styles.css" />
+  </head>
+  <body class="plex-home">
+    <div class="shell full-bleed">
+      <header class="side">
+        <div class="brand">
+          <img class="brand-logo" src="../public/miru-logo.png" alt="Miru" />
+        </div>
+        <div class="side-end">
+          <button class="nav" aria-label="Search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4 4" /></svg>
+          </button>
+          <button class="nav" aria-label="Settings">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4" /></svg>
+          </button>
+          <time class="clock">1:12 PM</time>
+          <p class="account" aria-label="Profile: Miru">
+            <span class="account-mark" aria-hidden="true">M</span>
+          </p>
+        </div>
+      </header>
+      <nav class="rail" aria-label="Main">
+        <a class="nav active" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 10.5 12 4l8 6.5V20h-5v-6H9v6H4z" /></svg><span class="nav-label">Home</span></a>
+        <a class="nav" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="12" rx="2" /><path d="M8 21h8" /></svg><span class="nav-label">TV Shows</span></a>
+        <a class="nav" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M7 9h4v6H7zM14 9h3M14 12h3M14 15h3" /></svg><span class="nav-label">Movies</span></a>
+        <a class="nav" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16v13H4zM8 7V4h8v3M4 12h16" /></svg><span class="nav-label">Collections</span></a>
+        <a class="nav" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="6" width="18" height="12" rx="2" /><path d="M8 18v2M16 18v2M8 10l4 2-4 2z" /></svg><span class="nav-label">Live TV</span></a>
+        <a class="nav" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 4l2.4 5 5.6.8-4 3.9.9 5.5-4.9-2.6L7.1 19l.9-5.5-4-3.9L9.6 9z" /></svg><span class="nav-label">Worth watching</span></a>
+        <a class="nav" href="#"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20s-7-4.4-7-9.2A4 4 0 0 1 12 8a4 4 0 0 1 7 2.8C19 15.6 12 20 12 20z" /></svg><span class="nav-label">Favorites</span></a>
+      </nav>
+      <div class="main">
+        <div class="home">
+          <section class="hero hero-carousel stage-copy plex" aria-label="Featured on Home">
+            <div class="carousel-viewport">
+              <div class="carousel-track">
+                <article class="carousel-slide">
+                  <div class="plex-art-stage" aria-hidden="true">
+                    <div class="plex-art-window">
+                      <div class="plex-art-frame">
+                        <div class="plex-art" style="background-image: linear-gradient(105deg, #0b1b2b 0%, #1c7ea8 38%, #ffb45a 72%, #ff5a8a 100%)"></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="hero-copy hero-copy-plain">
+                    <p class="eyebrow">Series</p>
+                    <div class="hero-title"><h1>The Last of Us</h1></div>
+                    <p class="kicker">2 seasons  ·  2025  ·  MGM+ Studios  ·  TV-MA  ·  7.5 <span class="star" aria-hidden="true">★</span></p>
+                    <p class="overview clamp">
+                      A synopsis of the sort the server actually sends: three lines of it at this
+                      width, held to the space reserved for it, read on the dark field to the left
+                      of the picture rather than inside a pane.
+                    </p>
+                    <div class="actions">
+                      <a class="btn btn-primary" href="#">View series</a>
+                      <button class="btn icon-btn" type="button">Favorite</button>
+                      <button class="btn" type="button">Trailer</button>
+                    </div>
+                  </div>
+                </article>
+              </div>
+            </div>
+            <div class="carousel-dots" aria-hidden="true"><span class="carousel-dot on"></span><span class="carousel-dot"></span><span class="carousel-dot"></span></div>
+          </section>
+          <section class="row size-medium">
+            <div class="row-head"><h2>Continue watching</h2></div>
+            <div class="scroller">
+              <a class="card poster labeled" href="#">
+                <span class="card-art"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='168' height='252'%3E%3Crect width='168' height='252' fill='%2320232b'/%3E%3C/svg%3E" alt="" /></span>
+                <span class="card-copy"><span class="card-title">The Last of Us</span><span class="card-sub">S2 E4  ·  34m left</span></span>
+              </a>
+              <a class="card poster labeled" href="#">
+                <span class="card-art"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='168' height='252'%3E%3Crect width='168' height='252' fill='%2323262e'/%3E%3C/svg%3E" alt="" /></span>
+                <span class="card-copy"><span class="card-title">Severance</span><span class="card-sub">S1 E7  ·  12m left</span></span>
+              </a>
+              <a class="card poster labeled" href="#">
+                <span class="card-art"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='168' height='252'%3E%3Crect width='168' height='252' fill='%232a2420'/%3E%3C/svg%3E" alt="" /></span>
+                <span class="card-copy"><span class="card-title">Andor</span><span class="card-sub">S2 E1  ·  8m left</span></span>
+              </a>
+              <a class="card poster labeled" href="#">
+                <span class="card-art"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='168' height='252'%3E%3Crect width='168' height='252' fill='%231f2a28'/%3E%3C/svg%3E" alt="" /></span>
+                <span class="card-copy"><span class="card-title">Shogun</span><span class="card-sub">S1 E3  ·  21m left</span></span>
+              </a>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+    <script>
+      const root = document.documentElement
+      function fit() {
+        const scale = window.innerWidth / 1500
+        root.style.zoom = String(scale)
+        root.style.setProperty("--app-height", Math.round(window.innerHeight / scale) + "px")
+        root.style.setProperty("--app-width", "1500px")
+      }
+      fit()
+      window.addEventListener("resize", fit)
+      // The rail open, for looking at the page while the rail has focus: `?rail=open` puts the
+      // remote on the first destination, which is the state the drawer opens in.
+      if (location.search.includes("rail=open")) {
+        document.querySelector(".rail .nav")?.focus({ preventScroll: true })
+      }
+    </script>
+  </body>
+</html>

@@ -6,13 +6,14 @@ import { Loading } from "../components/Status"
 import { AudioIcon, CaptionsIcon, ChaptersIcon, ChevronIcon, ForwardIcon, FullscreenIcon, NextEpisodeIcon, PauseIcon, PlayIcon, PreviousEpisodeIcon, RewindIcon, SettingsIcon, VolumeIcon } from "../components/Icons"
 import * as api from "../lib/api"
 import type { PlaybackPlan } from "../lib/api"
-import { endChoice, nextEpisode, previousEpisode } from "../lib/autoplay"
+import { creditsHandoff, endChoice, episodeTransitionLabel, leavesSeries, nextEpisode, previousEpisode } from "../lib/autoplay"
 import { episodeCode, formatClock, secondsToTicks, ticksToSeconds } from "../lib/format"
 import { isBackKey, noteBackKeydown, ownBack, remoteKey } from "../lib/remote"
 import { audioOptions, focusedMenuOption, menuOptions, menuReturnTarget, menuStart, menuStep, revealMenuOption, subtitleOptions } from "../lib/playerMenu"
 import { AUTO_BITRATE, QUALITY_CHOICES, qualityName } from "../lib/quality"
 import { backdropSrc, primarySrc, trickplayUrl } from "../lib/images"
 import { nativeEngine, nativePlayer } from "../lib/nativePlayer"
+import { warmMedia } from "../lib/preload"
 import { isTrailerItem } from "../lib/trailer"
 import { pickTrickplay, segmentAt, segmentEnd, segmentKey, segmentLabel } from "../lib/segments"
 import { isLiveTvChannel } from "../lib/liveTv"
@@ -52,7 +53,6 @@ let nativeSessions = 0
 
 type MenuName = "audio" | "subs" | "chapters" | "playback" | "aspect" | "speed" | "quality" | "repeat" | "info"
 const SUBMENUS = new Set<MenuName>(["aspect", "speed", "quality", "repeat", "info"])
-const NEXT_SECONDS = 10
 const REPEAT_CHOICES: { value: RepeatMode; label: string }[] = [
   { value: "none", label: "None" },
   { value: "one", label: "Repeat one" },
@@ -101,6 +101,10 @@ export function PlayerPage() {
   // A control asked for while its bar was still inert, waiting for the commit that can focus it.
   const pendingFocus = useRef<HTMLElement | null>(null)
   const [item, setItem] = useState<Item | null>(null)
+  // The item the current player was built for. A native chain moves the picture on to another
+  // episode inside that same player, so this stays on the episode that was opened while `item`
+  // follows what is on screen now.
+  const [startedItem, setStartedItem] = useState<Item | null>(null)
   const [request, setRequest] = useState<PlayRequest | null>(null)
   const [plan, setPlan] = useState<PlaybackPlan | null>(null)
   const [error, setError] = useState("")
@@ -118,8 +122,9 @@ export function PlayerPage() {
   const menu = menuStack.length ? menuStack[menuStack.length - 1] : null
   const [ended, setEnded] = useState(false)
   const [run, setRun] = useState<Item[]>([])
-  const [countdown, setCountdown] = useState<number | null>(null)
-  const [nextCancelled, setNextCancelled] = useState(false)
+  // The one-line corner note that says which episode a handoff has started. It is not a card:
+  // nothing waits on it, and it clears itself after three seconds.
+  const [episodeToast, setEpisodeToast] = useState("")
   const [fullscreen, setFullscreen] = useState(false)
   const [scrub, setScrub] = useState<number | null>(null)
   const [seekPreview, setSeekPreview] = useState<{ seconds: number; ratio: number; remote: boolean } | null>(null)
@@ -158,17 +163,41 @@ export function PlayerPage() {
   // completion/handoff per title route so a late report cannot start another episode after the
   // viewer has already left or advanced.
   const handoffStarted = useRef(false)
+  // Read by the return-to-season timer: a restart or Back between the end and the timer must win.
+  const endedRef = useRef(ended)
+  endedRef.current = ended
+  // The item on screen, read by the player effect's reports before its next render reaches it.
+  const itemRef = useRef<Item | null>(null)
+  itemRef.current = item
+  // The episode whose address is sitting in the native player's playlist, with the plan it was
+  // queued with. Both clear when the queue does.
+  const queuedEpisode = useRef<Item | null>(null)
+  const queuedPlan = useRef<PlaybackPlan | null>(null)
+  // Where the queued episode starts when it becomes the picture: its own resume point, or zero.
+  const queuedStart = useRef(0)
+  // The seconds between the current item's own timeline and the title's. A queued episode starts
+  // at its own zero; a transcoded title starts where its encode started.
+  const baseRef = useRef(0)
+  // The mode of the item a chain has adopted, once it is not the plan the screen opened with.
+  const chainMode = useRef<PlaybackPlan["mode"] | null>(null)
+  // A handoff asked of the native player that has not reported the new item yet.
+  const chainTimer = useRef(0)
 
   useEffect(() => {
     let cancel = false
     handoffStarted.current = false
+    window.clearTimeout(chainTimer.current)
+    queuedEpisode.current = null
+    queuedPlan.current = null
+    queuedStart.current = 0
+    chainMode.current = null
+    baseRef.current = 0
+    setStartedItem(null)
     setItem(null)
     setRequest(null)
     setPlan(null)
     setError("")
     setEnded(false)
-    setCountdown(null)
-    setNextCancelled(false)
     setSelectedAudio(null)
     setSubtitleIndex(null)
     setPrelude(null)
@@ -191,6 +220,7 @@ export function PlayerPage() {
         const found = await api.mediaSegments(loaded.Id)
         if (cancel) return
         setItem(loaded)
+        setStartedItem(loaded)
         setPrelude(intro)
         setSegments(found.Items || [])
         setDuration(ticksToSeconds(loaded.RunTimeTicks || 0))
@@ -266,8 +296,125 @@ export function PlayerPage() {
     ignoreNativeFailure(nativePlayer.subtitleStyle({ size: prefs.subtitleSize, raise: prefs.subtitleRaise }))
   }, [prefs.subtitleRaise, prefs.subtitleSize])
 
-  const source = prelude ?? item
+  // The engine was built for `startedItem`; the picture can move past it without a new engine.
+  const source = prelude ?? startedItem ?? item
   const trailerPlayback = Boolean(prelude) || isTrailerItem(source)
+  const liveTv = liveRoute || isLiveTvChannel(item)
+
+  /*
+   * What the run says comes next. The values are read here, above the effects, because the
+   * handoff at the credits and the warm-up of the next file both need them before the transport
+   * is drawn. Repeat One is a request to repeat this episode, not to move on, and `endChoice`
+   * already answers that.
+   */
+  const previous = previousEpisode(run, item)
+  const following = nextEpisode(run, item)
+  const choice = endChoice(run, item, ended && !prelude, prefs.autoplayNext, prefs.repeat)
+  const repeating = choice.kind === "repeat"
+
+  useEffect(() => {
+    if (!episodeToast) return
+    const timer = window.setTimeout(() => setEpisodeToast(""), 3000)
+    return () => window.clearTimeout(timer)
+  }, [episodeToast])
+
+  /*
+   * Warm the episode that follows as soon as this one is really playing.
+   *
+   * The next episode goes into the native player's own playlist, ready to become the picture the
+   * moment this one ends: one player and one surface, so no black frame and no spinner stand
+   * between them. Its segment markers are read ahead too, so the intro skip of the new episode has
+   * its markers at once. Only a direct or remuxed file is queued: see `api.nextPlaybackPlan`. A
+   * transcode is a server job that is not started for an episode nobody has reached yet. Nothing
+   * here is required for playback, so every failure is ignored.
+   */
+  useEffect(() => {
+    const wantsNext =
+      Boolean(following) &&
+      prefs.autoplayNext &&
+      prefs.repeat !== "one" &&
+      // A saved quality cap opens the next episode as a transcode, which cannot be queued.
+      prefs.maxBitrate === AUTO_BITRATE &&
+      ready &&
+      item?.Type === "Episode" &&
+      !liveTv &&
+      !prelude
+    // Autoplay was switched off after an episode was queued: the queue must not carry the credits
+    // into an episode the viewer has refused.
+    if (!wantsNext) {
+      if (queuedEpisode.current) {
+        queuedEpisode.current = null
+        queuedPlan.current = null
+        queuedStart.current = 0
+        if (nativeEngine()) ignoreNativeFailure(nativePlayer.clearQueue())
+      }
+      return
+    }
+    if (!following) return
+    let cancelled = false
+    let warm: { stop: () => void } | null = null
+    // A partly watched episode carries on where it stopped, exactly as opening it on its own
+    // would; an unseen one starts at its head.
+    const startAt = ticksToSeconds(startTicks(following, true, prefsRef.current.resumeRewind))
+    // A short pause keeps the warm-up from competing with the first seconds of the picture.
+    const timer = window.setTimeout(() => {
+      void api
+        .nextPlaybackPlan({
+          itemId: following.Id,
+          userId,
+          native: nativeEngine(),
+          maxBitrate: prefs.maxBitrate,
+        })
+        .then((plan) => {
+          if (cancelled || !plan) return
+          // The new episode's markers are read while this one plays, so an intro at its head is
+          // skipped the moment the picture moves.
+          void api.mediaSegments(following.Id).catch(() => undefined)
+          // The fetch fills the WebView's cache, which is the engine the browser path uses. The
+          // native player has its own data source and its own next-item preload, so it is not
+          // helped by a second read of the same bytes.
+          if (!nativeEngine()) warm = warmMedia(plan.url, plan.mode)
+          if (!nativeEngine()) return
+          const authorization = api.authHeader()
+          void nativePlayer
+            .queueNext({
+              url: plan.url,
+              itemId: following.Id,
+              startSeconds: startAt,
+              mimeType: plan.mimeType,
+              headers: { Authorization: authorization, "X-Emby-Authorization": authorization },
+            })
+            .then((result) => {
+              if (!result.queued) return
+              // Autoplay was switched off while the address was being queued: the item must not
+              // stay behind in the playlist where the credits could still reach it.
+              if (cancelled) {
+                ignoreNativeFailure(nativePlayer.clearQueue())
+                return
+              }
+              queuedEpisode.current = following
+              queuedPlan.current = plan
+              queuedStart.current = startAt
+            })
+            .catch(() => undefined)
+        })
+        .catch(() => undefined)
+    }, 1200)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+      warm?.stop()
+      // A queued episode the screen no longer wants must not stay in the player. Removing only the
+      // items after the current one leaves a handoff that already happened untouched.
+      if (nativeEngine() && queuedEpisode.current?.Id === following.Id) {
+        queuedEpisode.current = null
+        queuedPlan.current = null
+        queuedStart.current = 0
+        ignoreNativeFailure(nativePlayer.clearQueue())
+      }
+    }
+  }, [following, item, liveTv, prefs.autoplayNext, prefs.maxBitrate, prefs.repeat, prelude, ready, userId])
+
 
   useEffect(() => {
     if (!trailerPlayback) return
@@ -291,6 +438,16 @@ export function PlayerPage() {
     let cancel = false
     const session = `attempt-${++nativeSessions}`
     let hls: Hls | null = null
+    // The seconds the element's own clock is behind the title's. A transcode starts where its
+    // encode started; a queued episode starts at its own zero.
+    let timelineBase = 0
+    // A queued episode that resumes part-way is held at its resume point until the player's own
+    // clock reaches it; a seek that never lands is given up on after three seconds.
+    let adoptedFrom = 0
+    let adoptedFromUntil = 0
+    // Which item of the player's playlist the reports are about. A queued episode moving to the
+    // front is the seamless handoff, and its first report is where the screen follows it.
+    let playlistIndex = 0
     const fromTicks = prelude ? 0 : request.startTicks
     const playback = {
       playSessionId: undefined as string | undefined,
@@ -322,8 +479,7 @@ export function PlayerPage() {
 
     const currentSeconds = () => {
       if (nativeEngine()) return positionRef.current
-      const offset = playback.mode === "hls" ? ticksToSeconds(playback.offsetTicks) : 0
-      return offset + (video.currentTime || 0)
+      return timelineBase + (video.currentTime || 0)
     }
     /**
      * Clear the failure overlay once frames are really rolling again.
@@ -348,8 +504,10 @@ export function PlayerPage() {
       // that saves the position on the way out both key off it, so it is set here rather than at
       // each of the places that can report a start.
       if (kind === "start") playback.started = true
+      // A chained episode is reported under its own id, not the one this player was built for.
+      const playing = itemRef.current ?? source
       void api.reportPlayback(kind, {
-        itemId: source.Id,
+        itemId: playing.Id,
         playSessionId: playback.playSessionId,
         mediaSourceId: playback.mediaSourceId,
         positionTicks: secondsToTicks(positionRef.current),
@@ -418,6 +576,9 @@ export function PlayerPage() {
       }
       if (playback.mode !== "hls" && !fallback.current) {
         fallback.current = true
+        // A failure on a chained episode must retry the episode on screen, not the one this
+        // player was opened with.
+        requestTarget()
         setRequest((current) =>
           current ? { ...current, forceTranscode: true, startTicks: secondsToTicks(currentSeconds()), nonce: current.nonce + 1 } : current,
         )
@@ -502,6 +663,9 @@ export function PlayerPage() {
       setPlan(nextPlan)
       if (nextPlan.runTimeTicks) setDuration(ticksToSeconds(nextPlan.runTimeTicks))
       const offset = ticksToSeconds(nextPlan.offsetTicks)
+      timelineBase = nextPlan.mode === "hls" ? offset : 0
+      baseRef.current = timelineBase
+      chainMode.current = null
       plannedOffset = offset
       setPosition(offset)
       positionRef.current = offset
@@ -533,14 +697,108 @@ export function PlayerPage() {
             onError(event.error)
             return
           }
-          const base = playback.mode === "hls" ? ticksToSeconds(playback.offsetTicks) : 0
-          const seconds = base + event.seconds
+          // The player moved into the episode that was queued while the last one played. This is
+          // the seamless handoff: one player, one surface and an item that was prepared before the
+          // credits ended. The screen follows it rather than opening a second player.
+          const index = event.index ?? 0
+          if (index !== playlistIndex) {
+            const previousItem = itemRef.current
+            const adopted = index > 0 ? queuedEpisode.current : null
+            const adoptedPlan = queuedPlan.current
+            playlistIndex = index
+            if (adopted) {
+              window.clearTimeout(chainTimer.current)
+              queuedEpisode.current = null
+              queuedPlan.current = null
+              // The stop belongs to the episode that has just finished, at its final position.
+              if (playback.started) report("stop", true)
+              playback.started = false
+              // A transcode the chain leaves behind is a server job that must be closed, not
+              // merely replaced by the new episode's session.
+              if (playback.mode === "hls" && playback.playSessionId) {
+                void api.stopEncoding(playback.playSessionId)
+              }
+              itemRef.current = adopted
+              setItem(adopted)
+              if (adoptedPlan) {
+                playback.playSessionId = adoptedPlan.playSessionId
+                playback.mediaSourceId = adoptedPlan.mediaSourceId
+                playback.mode = adoptedPlan.mode
+                playback.offsetTicks = 0
+                setPlan(adoptedPlan)
+              }
+              timelineBase = 0
+              baseRef.current = 0
+              chainMode.current = adoptedPlan?.mode ?? "direct"
+              const startAt = queuedStart.current
+              queuedStart.current = 0
+              positionRef.current = startAt > 1 ? startAt : 0
+              setPosition(positionRef.current)
+              // A resumed episode is placed where it stopped. The player reports its own zero
+              // before that seek lands, so the position is held at the resume point until the
+              // player's own report reaches it (or the seek is given up on).
+              adoptedFrom = startAt > 1 ? startAt : 0
+              adoptedFromUntil = Date.now() + 3000
+              // A resumed episode is placed where it stopped; the queue itself cannot carry a
+              // start position, so the move is made on the first report of the new item.
+              if (startAt > 1) ignoreNativeFailure(nativePlayer.seek({ seconds: startAt }))
+              setDuration(event.duration > 0 ? event.duration : ticksToSeconds(adopted.RunTimeTicks || 0))
+              setEnded(false)
+              setLoading(false)
+              setReady(true)
+              setPaused(event.paused)
+              setBuffering(event.buffering)
+              setError("")
+              // An automatic handoff never brings the controls back, not even for a moment.
+              setChrome(false)
+              setPromptId(null)
+              dismissed.current = new Set()
+              autoSkipped.current = new Set()
+              setSegments([])
+              // The tracks were the last episode's choice; the queued item starts with its own
+              // defaults, so the menus must not name a track this picture does not have.
+              setSelectedAudio(null)
+              setSubtitleIndex(null)
+              setEpisodeToast(episodeTransitionLabel(adopted))
+              if (previousItem && previousItem.Id !== adopted.Id) {
+                void api.setPlayed(userId, previousItem.Id, true).catch(() => undefined)
+              }
+              // The address follows the picture without telling the router to open the title
+              // again: a route change would unmount this player and defeat the handoff.
+              if (adopted.Id !== id) {
+                window.history.replaceState(window.history.state, "", `/play/${adopted.Id}`)
+              }
+              void api
+                .mediaSegments(adopted.Id)
+                .then((found) => {
+                  if (!cancel && itemRef.current?.Id === adopted.Id) setSegments(found.Items || [])
+                })
+                .catch(() => undefined)
+              // The run's entry carries fewer fields than the title's own, so the rest is read once
+              // the new episode is already playing.
+              void api
+                .item(userId, adopted.Id)
+                .then((fresh) => {
+                  if (cancel || itemRef.current?.Id !== fresh.Id) return
+                  itemRef.current = fresh
+                  setItem(fresh)
+                  if (fresh.RunTimeTicks) setDuration(ticksToSeconds(fresh.RunTimeTicks))
+                })
+                .catch(() => undefined)
+              report("start", false)
+              mark = { started: true, paused: false }
+            }
+          }
+          if (adoptedFrom > 0 && (Date.now() > adoptedFromUntil || event.seconds >= adoptedFrom - 0.5)) {
+            adoptedFrom = 0
+          }
+          const seconds = Math.max(timelineBase + event.seconds, adoptedFrom)
           setPlayerLive(true)
           if (planApplied && (event.rendered || !event.buffering)) receivedPicture = true
           positionRef.current = seconds
           setPosition(seconds)
           clearWhenRolling(seconds)
-          if (event.duration > 0) setDuration(base + event.duration)
+          if (event.duration > 0) setDuration(timelineBase + event.duration)
           if (liveChannel) {
             setBuffering(!event.rendered && event.buffering && !event.ended)
           } else {
@@ -707,6 +965,10 @@ export function PlayerPage() {
       window.clearInterval(progressTimer)
       if (liveStall != null) window.clearTimeout(liveStall)
       if (startStall != null) window.clearTimeout(startStall)
+      window.clearTimeout(chainTimer.current)
+      queuedEpisode.current = null
+      queuedPlan.current = null
+      queuedStart.current = 0
       document.documentElement.classList.remove("native-playing")
       if (nativeListening) ignoreNativeFailure(nativeListening.remove())
       if (nativeEngine()) ignoreNativeFailure(nativePlayer.stop())
@@ -911,18 +1173,41 @@ export function PlayerPage() {
       return
     }
     const key = segmentKey(activeSegment)
+    // Autoplay with automatic credits turns the credit segment into the next episode's opening.
+    // This is the moment the specification calls the handoff: the credits are not seeked past on
+    // this title, because there is no reason to stay on it. With Ask to skip or Play through the
+    // credits stay, and the end-of-stream effect above moves on when the file really ends.
+    if (
+      activeSegment.Type === "Outro" &&
+      following &&
+      !ended &&
+      creditsHandoff(prefs.autoplayNext, activeMode, true, prefs.repeat)
+    ) {
+      autoSkipped.current.add(key)
+      setPromptId(null)
+      // The credits were not watched, so the stop the old player sends is at the credit marker.
+      // The episode is nonetheless finished: settle its watched flag now, or the season would
+      // offer a partly watched episode behind the one already playing.
+      if (item) void api.setPlayed(userId, item.Id, true).catch(() => undefined)
+      // The episode was queued in the player while this one played, so the handoff can be a move
+      // inside the player that is already running. A transcode, a slow probe or another engine has
+      // no queue behind it and opens the episode the ordinary way.
+      if (chainTo(following)) return
+      goToEpisode(following, true)
+      return
+    }
     const action = skipAction(activeMode, key, autoSkipped.current, dismissed.current, canSeek())
     if (action === "skip") {
       // A skip that never reached a player is not a skip: the segment stays unseen, so the next
       // position the player reports asks the question again rather than the intro playing on.
-      if (seekTo(segmentEnd(activeSegment) + 0.2)) autoSkipped.current.add(key)
+      if (seekTo(segmentEnd(activeSegment) + 0.2, true)) autoSkipped.current.add(key)
       setPromptId(null)
       return
     }
     setPromptId(action === "prompt" ? key : null)
     // seekTo and canSeek are recreated each render; the skipped-id set keeps this from looping.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeMode, activeSegment, ended, playerLive, prelude])
+  }, [activeMode, activeSegment, ended, following, playerLive, prefs.autoplayNext, prefs.repeat, prelude])
 
   useEffect(() => {
     if (!promptId) return
@@ -933,43 +1218,6 @@ export function PlayerPage() {
     return () => window.clearTimeout(timer)
   }, [promptId])
 
-  /*
-   * What the end of this title asks for, with autoplay and repeat read together.
-   *
-   * Repeat One repeats the title. Repeat All carries on through the run and loops to its first
-   * episode after the last one; a film repeats itself. Repeat None uses the viewer's Auto play
-   * switch. A next episode gets a countdown so the viewer can cancel it or start it at once; an
-   * open popup owns the remote, so the move waits until the popup closes. The new address replaces
-   * this one rather than stacking it, so a binge does not leave one history entry per episode and
-   * Back returns to the title the viewer started from.
-   */
-  const previous = previousEpisode(run, item)
-  const following = nextEpisode(run, item)
-  const choice = endChoice(run, item, ended && !prelude, prefs.autoplayNext, prefs.repeat)
-  const nextTarget = choice.kind === "next" ? choice.episode : null
-  const nextTargetId = nextTarget?.Id
-  const repeating = choice.kind === "repeat"
-
-  useEffect(() => {
-    if (!ended || !nextTargetId || nextCancelled) {
-      setCountdown(null)
-      return
-    }
-    setCountdown(NEXT_SECONDS)
-    const timer = window.setInterval(() => {
-      setCountdown((value) => (value == null ? null : Math.max(0, value - 1)))
-    }, 1000)
-    return () => window.clearInterval(timer)
-  }, [ended, nextCancelled, nextTargetId])
-
-  useEffect(() => {
-    if (!nextTargetId || !ended || nextCancelled || menu) return
-    if (handoffStarted.current) return
-    if (countdown == null || countdown > 0) return
-    handoffStarted.current = true
-    navigate(`/play/${nextTargetId}`, { replace: true })
-  }, [countdown, ended, menu, navigate, nextCancelled, nextTargetId])
-
   useEffect(() => {
     if (!repeating || !ended || menu) return
     const timer = window.setTimeout(() => restart(), 600)
@@ -979,19 +1227,32 @@ export function PlayerPage() {
   }, [ended, menu, repeating])
 
   /*
-   * The countdown owns the remote while it is up: the first press should start the next episode,
-   * not land on a control behind the card. A menu that is already open keeps the remote; when it
-   * closes, the card takes it back.
+   * The end of an episode is a handoff, not a choice.
+   *
+   * When autoplay or Repeat All asks for the next entry, it starts at once: there is no countdown
+   * card to read, cancel or press. A viewer who turned autoplay off is taken back to the episode's
+   * season page instead, which is where they would have gone with Back. A film with autoplay off
+   * keeps its ended panel. The `handoffStarted` guard is what makes one completion one move, and
+   * what lets Back pressed at the same moment win.
    */
   useEffect(() => {
-    if (!ended || !nextTargetId || nextCancelled || menu) return
-    const frame = window.requestAnimationFrame(() => {
-      focusControl(rootRef.current?.querySelector<HTMLElement>(".next-up button") || null)
-    })
-    return () => cancelAnimationFrame(frame)
-    // focusControl is this render's declaration; the card's first appearance asks for the remote.
+    if (!ended || prelude) return
+    if (choice.kind === "next") {
+      goToEpisode(choice.episode, true)
+      return
+    }
+    if (leavesSeries(ended, item?.Type === "Episode", prefs.autoplayNext, prefs.repeat)) {
+      const timer = window.setTimeout(() => {
+        if (handoffStarted.current || !endedRef.current) return
+        handoffStarted.current = true
+        navigate(item ? itemCardHref(item) : "/", { replace: true })
+      }, 600)
+      return () => window.clearTimeout(timer)
+    }
+    // goToEpisode, itemCardHref and navigate are this render's declarations; the episode's end and
+    // the run's next entry are what change the answer. `choice` itself is rebuilt each render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ended, menu, nextCancelled, nextTargetId])
+  }, [ended, choice.kind === "next" ? choice.episode.Id : "", item, navigate, prefs.autoplayNext, prefs.repeat, prelude])
 
   function wake() {
     setPointer((value) => value + 1)
@@ -1014,11 +1275,10 @@ export function PlayerPage() {
    */
   function restart() {
     if (!request) return
+    requestTarget()
     closeMenus()
     setError("")
     setEnded(false)
-    setNextCancelled(false)
-    setCountdown(null)
     setLoading(true)
     setBuffering(true)
     setPosition(0)
@@ -1029,6 +1289,7 @@ export function PlayerPage() {
   /** Ask for the same title again from where it stopped, after a failure. */
   function retryPlayback() {
     if (!request) return
+    requestTarget()
     setError("")
     setLoading(true)
     setRequest({
@@ -1038,21 +1299,70 @@ export function PlayerPage() {
     })
   }
 
-  /** Move to an episode the run lists, with the title's own resume point. */
-  function goToEpisode(episode: Item | null) {
-    if (!episode || handoffStarted.current) return
-    handoffStarted.current = true
-    closeMenus()
-    setNextCancelled(false)
-    setCountdown(null)
-    navigate(`/play/${episode.Id}`, { replace: true })
+  /**
+   * Make the episode on screen the one the next request opens.
+   *
+   * A native chain moves the picture into another episode without a route change, so the request
+   * still names the episode the player was built for. Anything that has to build a new stream -
+   * Try again, a restart, a quality or burned-subtitle choice - must open the episode that is on
+   * screen now, not the one the run started with.
+   */
+  function requestTarget() {
+    const now = itemRef.current
+    if (!now || !startedItem || now.Id === startedItem.Id) return
+    chainMode.current = null
+    baseRef.current = 0
+    setStartedItem(now)
   }
 
-  /** Stay on the finished episode; the viewer can still press Play to start it again. */
-  function cancelNext() {
-    setNextCancelled(true)
-    setCountdown(null)
-    focusControl(rootRef.current?.querySelector<HTMLElement>(".transport-play") || null)
+  /**
+   * Hand the picture to the queued episode inside the player that is already running.
+   *
+   * The episode was put in the player's playlist while this one played, so the move is inside one
+   * player: no route change, no new stream request and no black frame between the two. False means
+   * nothing is queued - a transcode, a slow probe, another engine - and the caller opens the
+   * episode the ordinary way.
+   */
+  function chainTo(episode: Item): boolean {
+    if (!nativeEngine() || queuedEpisode.current?.Id !== episode.Id) return false
+    // The queue identity stays until the player reports the new item: that report is what the
+    // listener adopts, and clearing it here made every credit handoff fall back to a new player.
+    closeMenus()
+    setChrome(false)
+    setEnded(false)
+    window.clearTimeout(chainTimer.current)
+    // A player that does not report the new item must not leave the credits on screen with no way
+    // forward: the ordinary handoff takes over if the queue did not move.
+    chainTimer.current = window.setTimeout(() => {
+      if (itemRef.current?.Id === episode.Id) return
+      // The queue did not move: forget it, and open the episode the ordinary way.
+      queuedEpisode.current = null
+      queuedPlan.current = null
+      queuedStart.current = 0
+      goToEpisode(episode, true)
+    }, 3000)
+    ignoreNativeFailure(nativePlayer.next())
+    return true
+  }
+
+  /**
+   * Move to an episode the run lists, with the title's own resume point.
+   *
+   * `automatic` is a handoff the viewer did not press: the corner toast names the episode, and the
+   * player stays idle through the open. Both paths keep the HUD hidden and reset the ended state,
+   * so the next picture opens without a card or a transport bar over it. The address replaces this
+   * one rather than stacking it, so Back returns to the title the viewer started from.
+   */
+  function goToEpisode(episode: Item | null, automatic = false) {
+    if (!episode || handoffStarted.current) return
+    handoffStarted.current = true
+    window.clearTimeout(chainTimer.current)
+    closeMenus()
+    setEnded(false)
+    setPaused(false)
+    setChrome(false)
+    if (automatic) setEpisodeToast(episodeTransitionLabel(episode))
+    navigate(`/play/${episode.Id}`, { replace: true })
   }
 
   /**
@@ -1067,6 +1377,7 @@ export function PlayerPage() {
     closeMenus()
     setPrefs({ maxBitrate: bits })
     if (bits === current) return
+    requestTarget()
     setRequest({
       ...request,
       maxBitrate: bits,
@@ -1105,6 +1416,7 @@ export function PlayerPage() {
   function leave() {
     // A queued native completion must not turn a manual exit into an automatic episode change.
     handoffStarted.current = true
+    window.clearTimeout(chainTimer.current)
     // Pop back to the page the user came from so returning cannot re-enter
     // playback. When the player was deep-linked (no in-app history), swap it
     // for the details page instead of stacking another entry.
@@ -1138,10 +1450,12 @@ export function PlayerPage() {
    * the native plugin drops because no player exists yet is not a seek: the caller leaves its
    * record of the segment alone and asks again.
    */
-  function seekTo(seconds: number): boolean {
+  function seekTo(seconds: number, quiet = false): boolean {
     const video = videoRef.current
     if (!request) return false
-    wake()
+    // A viewer's seek brings the bar up to show where it landed. A skip the player makes by
+    // itself does not: the picture is meant to keep the whole screen after a handoff.
+    if (!quiet) wake()
     setEnded(false)
     const next = Math.max(0, seconds)
     // A transcoded stream is opened at the point playback resumes from, so the element's own
@@ -1149,8 +1463,10 @@ export function PlayerPage() {
     // against that offset before it is handed to the player. Without it, a seek in a resumed
     // stream landed the offset too far along, and the position reported afterwards was wrong for
     // the same reason - a title picked up at 40:00 moved almost 40 minutes further per press of
-    // Forward. The native plugin's seek is told the same thing, which it was already.
-    const base = plan?.mode === "hls" ? ticksToSeconds(plan.offsetTicks) : 0
+    // Forward. The native plugin's seek is told the same thing, which it was already. A chained
+    // episode has its own zero instead of the stream's offset.
+    const base = baseRef.current
+    const mode = chainMode.current ?? plan?.mode
     if (nativeEngine()) {
       if (!canSeek()) return false
       positionRef.current = next
@@ -1165,7 +1481,7 @@ export function PlayerPage() {
     // current end and the picture would sit there. Asking the server for the title from the target
     // is the reliable answer, and it is the same request the restart uses. It costs a short
     // re-buffer; the alternative is a seek that silently lands somewhere else.
-    if (plan?.mode === "hls" && !liveTv) {
+    if (mode === "hls" && !liveTv) {
       const reachable = Number.isFinite(video.duration) && video.duration > 0 ? base + video.duration : Number.POSITIVE_INFINITY
       const beforeStart = next < base - 2
       const pastEncoded = next > reachable - 2
@@ -1174,6 +1490,7 @@ export function PlayerPage() {
         setBuffering(true)
         positionRef.current = next
         setPosition(next)
+        requestTarget()
         setRequest({ ...request, startTicks: secondsToTicks(next), forceTranscode: true, nonce: request.nonce + 1 })
         return true
       }
@@ -1185,7 +1502,8 @@ export function PlayerPage() {
       return true
     }
     const ticks = secondsToTicks(next)
-    if (plan?.mode === "hls") {
+    if (mode === "hls") {
+      requestTarget()
       setRequest({ ...request, startTicks: ticks, forceTranscode: true, nonce: request.nonce + 1 })
       return true
     }
@@ -1204,6 +1522,7 @@ export function PlayerPage() {
         // to be asked for again without it, the way the browser path does; a track that is merely
         // selected is deselected, which needs no new media item and so no stutter in the picture.
         if (request?.burnSubtitle) {
+          requestTarget()
           setRequest({
             ...request,
             subtitleStreamIndex: null,
@@ -1220,6 +1539,10 @@ export function PlayerPage() {
       const choice = plan?.subtitles.find((subtitle) => subtitle.index === index)
       const ordinal = plan?.subtitles.findIndex((subtitle) => subtitle.index === index) ?? -1
       if (!burn && choice?.src) {
+        // A subtitle rebuild replaces the media item, and the queued episode with it.
+        queuedEpisode.current = null
+        queuedPlan.current = null
+        queuedStart.current = 0
         ignoreNativeFailure(nativePlayer.subtitle({ url: choice.src }))
         return
       }
@@ -1253,6 +1576,7 @@ export function PlayerPage() {
       return
     }
     if (!request) return
+    requestTarget()
     setRequest({
       ...request,
       subtitleStreamIndex: index,
@@ -1268,6 +1592,7 @@ export function PlayerPage() {
     setSelectedAudio(index)
     closeMenus()
     if (nativeEngine()) return
+    requestTarget()
     setRequest({
       ...request,
       audioStreamIndex: index,
@@ -1305,17 +1630,15 @@ export function PlayerPage() {
         (el) => el.getClientRects().length > 0 && !(el instanceof HTMLButtonElement && el.disabled),
       )
     // The bottom bar is one line, but it is walked as rows: the error retry, the timeline, the
-    // transport buttons, the audio/subtitle/auto play/chapter/playback chips, the skip offer and
-    // the next-episode card. Down reaches the chips from any transport button, and moveAcross
-    // carries on from the end of one row into the next, so the whole bar is one walk whichever
-    // way the viewer goes.
+    // transport buttons, the audio/subtitle/autoplay/chapter/playback chips and the skip offer.
+    // Down reaches the chips from any transport button, and moveAcross carries on from the end of
+    // one row into the next, so the whole bar is one walk whichever way the viewer goes.
     return [
       pick(".error-panel button"),
       pick(".seek-row input"),
       pick(".transport-primary button"),
       pick(".transport-secondary button"),
       pick(".skip-prompt"),
-      pick(".next-up button"),
     ].filter((row) => row.length > 0)
   }
 
@@ -1453,7 +1776,7 @@ export function PlayerPage() {
       wake()
       return
     }
-    const overlay = target.closest(".skip-prompt, .next-up, .error-panel")
+    const overlay = target.closest(".skip-prompt, .error-panel")
     if ((key === "ArrowLeft" || key === "ArrowRight") && overlay) {
       event.preventDefault()
       const current = target.closest("button")
@@ -1601,7 +1924,6 @@ export function PlayerPage() {
   const modeLabel = plan?.mode === "hls" ? "Transcoding" : plan?.mode === "remux" ? "Direct stream" : plan ? "Direct play" : ""
   const showFullscreen = !Capacitor.isNativePlatform() && document.fullscreenEnabled
   const audioIndex = selectedAudio ?? request?.audioStreamIndex ?? plan?.defaultAudioIndex ?? plan?.audio[0]?.index
-  const liveTv = liveRoute || isLiveTvChannel(item)
   const showBufferSpinner = loading || (!liveTv && buffering && !paused && !error)
   const volumeLevel = muted ? 0 : volume
   // What the chrome names while it is up: the kind of thing playing in small caps, then its name,
@@ -1642,7 +1964,6 @@ export function PlayerPage() {
   const aspectLabel = ASPECT_CHOICES.find((choice) => choice.value === aspect)?.label || "Auto"
   const aspectClass = aspect === "16:9" ? "aspect-wide" : `aspect-${aspect}`
   const aspectChoices = nativeEngine() ? ASPECT_CHOICES.filter((choice) => choice.value !== "original") : ASPECT_CHOICES
-  const nextArt = nextTarget ? primarySrc(nextTarget, 480) || backdropSrc(nextTarget) : null
   const sourceInfo = plan?.media
   const sourceResolution = sourceInfo?.width && sourceInfo.height ? `${sourceInfo.width} × ${sourceInfo.height}` : "Unknown"
   const sourceVideoCodec = sourceInfo?.videoCodec
@@ -1707,6 +2028,9 @@ export function PlayerPage() {
       )}
       {playerNotice && (
         <p className="player-notice" role="status">{playerNotice}</p>
+      )}
+      {episodeToast && (
+        <p className="episode-toast" role="status">{episodeToast}</p>
       )}
       {error && (
         <div className="player-center">
@@ -1901,7 +2225,7 @@ export function PlayerPage() {
                   onFocus={(event) => event.currentTarget.classList.add("dpad-focus")}
                   onBlur={(event) => event.currentTarget.classList.remove("dpad-focus")}
                 >
-                  Auto play
+                  Autoplay
                 </button>
               )}
               <button className="transport-chip" type="button" onClick={(event) => openMenu("playback", event.currentTarget)} onFocus={(event) => event.currentTarget.classList.add("dpad-focus")} onBlur={(event) => event.currentTarget.classList.remove("dpad-focus")}>
@@ -1921,26 +2245,6 @@ export function PlayerPage() {
               )}
             </div>
           </div>
-          {ended && nextTarget && !nextCancelled && !error && (
-            <div className="next-up" role="region" aria-label="Next episode">
-              {nextArt && <img className="next-up-art" src={nextArt} alt="" />}
-              <div className="next-up-copy">
-                <p className="next-up-kicker">
-                  Next episode in {countdown ?? NEXT_SECONDS} seconds
-                </p>
-                <p className="next-up-code">{episodeCode(nextTarget) || "Next episode"}</p>
-                <p className="next-up-title">{nextTarget.Name || nextTarget.SeriesName || ""}</p>
-              </div>
-              <div className="next-up-actions">
-                <button className="btn btn-primary" type="button" onClick={() => goToEpisode(nextTarget)}>
-                  Play now
-                </button>
-                <button className="btn" type="button" onClick={cancelNext}>
-                  Cancel
-                </button>
-              </div>
-            </div>
-          )}
           {menu === "playback" && (
             <Menu title="Playback settings">
               <button className="menu-row" type="button" onClick={(event) => openMenu("aspect", event.currentTarget)}>

@@ -656,12 +656,13 @@ for (const { panel, report } of await measureAll(browser, probe, PANELS)) {
     report.rowTop >= report.hero.bottom,
     `row starts at ${report.rowTop}, hero ends at ${report.hero.bottom}`,
   )
-  /* The home screen's one left edge. The hero's copy, the heading over the row and the first card
+  /* The home screen's one left edge. The hero's card, the heading over the row and the first card
      in it are three different boxes, and the viewer reads down the left of the screen: a heading
      that begins somewhere else is the complaint this answers. Measured rather than asserted of
-     the stylesheet, because it is the rendered edge that has to agree. */
+     the stylesheet, because it is the rendered edge that has to agree; the copy inside the card
+     is inset by the card's own padding, as text inside a card is. */
   check(
-    `${panel.name} (${report.row}): the hero's copy, the heading and the first card share a left edge`,
+    `${panel.name} (${report.row}): the hero's card, the heading and the first card share a left edge`,
     Math.abs(report.lefts.hero - report.lefts.heading) <= 1 && Math.abs(report.lefts.heading - report.lefts.card) <= 1,
     `hero ${report.lefts.hero}, heading ${report.lefts.heading}, card ${report.lefts.card}`,
   )
@@ -670,7 +671,7 @@ for (const { panel, report } of await measureAll(browser, probe, PANELS)) {
      so a header inset that does not match the content's is a logo floating to the left of the
      title and controls hanging past the last poster. Measured, at every panel size. */
   check(
-    `${panel.name} (${report.row}): the logo begins where the copy and the first card begin`,
+    `${panel.name} (${report.row}): the logo begins where the hero's card and the first card begin`,
     Math.abs(report.edges.logo - report.lefts.hero) <= 1 && Math.abs(report.edges.logo - report.lefts.card) <= 1,
     `logo ${report.edges.logo}, hero ${report.lefts.hero}, card ${report.lefts.card}`,
   )

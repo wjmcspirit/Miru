@@ -47,25 +47,29 @@
       <div class="main">
         <div class="home">
           <section class="hero stage-copy">
-            <div class="hero-copy">
-              <p class="eyebrow">Series · S2 E4</p>
-              <div class="hero-title"><h1>The Long Way Round And Back Again</h1></div>
-              <p class="hero-episode">S2 E4 · A Rather Long Episode Name</p>
-              <p class="kicker">2015 · 1h 25m · Not Rated · 6.2 <span class="star" aria-hidden="true">★</span> · Ends at 10:12 AM</p>
-              <p class="overview clamp">
-                A synopsis of the sort a server actually sends: two lines of it at this width, no
-                more, held to the space reserved for it whatever it says.
-              </p>
-              <div class="actions">
-                <a class="btn btn-primary" href="#">Play</a>
-                <a class="btn" href="#">Details</a>
-                <button class="btn icon-btn" type="button">Favorite</button>
-                <button class="btn" type="button">Trailer</button>
+            <div class="hero-copy hero-copy-glass">
+              <div class="hero-float">
+                <p class="eyebrow">Series · S2 E4</p>
+                <div class="hero-title"><h1>The Long Way Round And Back Again</h1></div>
+              </div>
+              <div class="hero-glass">
+                <p class="hero-episode">S2 E4 · A Rather Long Episode Name</p>
+                <p class="kicker">2015 · 1h 25m · Not Rated · 6.2 <span class="star" aria-hidden="true">★</span> · Ends at 10:12 AM</p>
+                <p class="overview clamp">
+                  A synopsis of the sort a server actually sends: two lines of it at this width, no
+                  more, held to the space reserved for it whatever it says.
+                </p>
+                <div class="actions">
+                  <a class="btn btn-primary" href="#">Play</a>
+                  <a class="btn" href="#">Details</a>
+                  <button class="btn icon-btn" type="button">Favorite</button>
+                  <button class="btn" type="button">Trailer</button>
+                </div>
               </div>
             </div>
           </section>
           <section class="row size-medium" id="poster-row">
-            <div class="row-head"><h2>Continue watching</h2></div>
+            <div class="row-head title-pill"><h2>Continue watching</h2></div>
             <div class="scroller">
               <a class="card poster labeled" href="#">
                 <span class="card-art"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='168' height='252'%3E%3C/svg%3E" alt="" /></span>
@@ -140,27 +144,31 @@
         <div class="library-page">
           <div class="library-body">
             <div class="library-hero" style="--content-pad: var(--strip-pad)">
-              <section class="hero hero-carousel cinema">
+              <section class="hero hero-carousel stage-copy cinema">
                 <div class="carousel-viewport">
                   <div class="carousel-track">
                     <div class="carousel-slide">
-                <div class="hero-copy">
-                  <p class="eyebrow">Film</p>
-                  <div class="hero-title"><h1>Underworld Awakening</h1></div>
-                  <p class="hero-episode"></p>
-                  <p class="kicker">2012 · 1h 28m · R · 6.3 <span class="star" aria-hidden="true">★</span> · Action, Fantasy, Horror</p>
-                  <p class="overview clamp" id="library-overview">
-                    When human forces discover the existence of the Vampire and Lycan clans, a war
-                    erupts between the two species, and Selene must escape both the pack that has
-                    turned on her and the humans who would put an end to every one of them.
-                  </p>
-                  <div class="actions">
-                    <a class="btn btn-primary" href="#">Play</a>
-                    <a class="btn" href="#">Details</a>
-                    <button class="btn icon-btn" type="button">Favorite</button>
-                    <button class="btn" type="button">Trailer</button>
-                  </div>
-                </div>
+                    <div class="hero-copy hero-copy-glass">
+                      <div class="hero-float">
+                        <p class="eyebrow">Film</p>
+                        <div class="hero-title"><h1>Underworld Awakening</h1></div>
+                      </div>
+                      <div class="hero-glass">
+                        <p class="hero-episode"></p>
+                        <p class="kicker">2012 · 1h 28m · R · 6.3 <span class="star" aria-hidden="true">★</span> · Action, Fantasy, Horror</p>
+                        <p class="overview clamp" id="library-overview">
+                          When human forces discover the existence of the Vampire and Lycan clans, a war
+                          erupts between the two species, and Selene must escape both the pack that has
+                          turned on her and the humans who would put an end to every one of them.
+                        </p>
+                        <div class="actions">
+                          <a class="btn btn-primary" href="#">Play</a>
+                          <a class="btn" href="#">Details</a>
+                          <button class="btn icon-btn" type="button">Favorite</button>
+                          <button class="btn" type="button">Trailer</button>
+                        </div>
+                      </div>
+                    </div>
                     </div>
                   </div>
                 </div>
@@ -332,8 +340,8 @@
     <script>
       /**
        * The same fit the app applies in index.html: the layout is drawn on a 1500-wide canvas,
-       * scaled to the screen with a root zoom, and `--app-height` is that screen's height in the
-       * canvas's own units.
+       * scaled to the screen with a root zoom, and `--app-width` / `--app-height` are the screen's
+       * size in the canvas's own units.
        */
       ;(function () {
         var width = window.innerWidth
@@ -342,6 +350,7 @@
         var root = document.documentElement
         root.style.zoom = String(scale)
         root.style.setProperty("--app-scale", String(scale))
+        root.style.setProperty("--app-width", "1500px")
         root.style.setProperty("--app-height", Math.round(height / scale) + "px")
 
         var shell = document.querySelector(".shell")
@@ -413,12 +422,13 @@
           },
           rowTop: round(units(asked).top),
           headingBottom: round(units(asked.querySelector(".row-head")).bottom),
-          // The home screen's one left edge: the hero's copy, the heading over the row and the
+          // The home screen's one left edge: the hero's card, the heading over the row and the
           // first card in it are three different boxes, and they have to begin in the same place.
-          // Measured on the copy's own first line, the heading's own text and the card itself,
-          // because those are what the viewer reads down the left of the screen.
+          // Measured on the hero's own pane, the heading's own box and the card itself, because
+          // those are the objects the viewer reads down the left of the screen; the copy inside
+          // the pane is inset by the pane's padding, as a card's text is.
           lefts: {
-            hero: round(units(document.querySelector(".hero .eyebrow")).left),
+            hero: round(units(document.querySelector(".hero .hero-glass")).left),
             heading: round(units(asked.querySelector(".row-head h2")).left),
             card: round(units(asked.querySelector(".card")).left),
           },
@@ -554,7 +564,7 @@
             // The library's own one left edge: the hero's copy, the heading under it and the first
             // card in the grid are three different boxes, and they begin in the same place.
             lefts: {
-              hero: round(units(libShell.querySelector(".library-hero .hero .eyebrow")).left),
+              hero: round(units(libShell.querySelector(".library-hero .hero .hero-glass")).left),
               heading: round(units(libShell.querySelector(".library-head h1")).left),
               card: round(units(first).left),
             },

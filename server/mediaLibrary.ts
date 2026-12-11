@@ -88,6 +88,8 @@ export interface MediaItem {
   ChildCount?: number
   RecursiveItemCount?: number
   ProductionYear?: number
+  /** Identifiers Sonarr/Radarr wrote into the NFO or the folder name, when they did. */
+  ProviderIds?: Record<string, string>
   /** A person's own synopsis, when the metadata manager has one: the library itself has none. */
   Overview?: string
   /** A person's own release date, for the same reason. */
@@ -255,7 +257,7 @@ function parseEpisode(fileName: string) {
 
 /** A film's title and year, from a file or folder name. */
 function parseTitle(value: string) {
-  const name = clean(stripExtension(value))
+  const name = clean(stripExtension(value).replace(/\{(?:tmdb|tvdb|imdb)-[^}]+\}/gi, " "))
   const years = [...name.matchAll(/\b(19|20)\d{2}\b/g)]
   const last = years[years.length - 1]
   if (last && last.index !== undefined && last.index > 0) {
@@ -263,6 +265,46 @@ function parseTitle(value: string) {
     if (title) return { title, year: Number(last[0]) }
   }
   return { title: name, year: undefined as number | undefined }
+}
+
+const PROVIDER_TAG = /\{(tmdb|tvdb|imdb)-([^}]+)\}/gi
+
+/** The provider ids a Sonarr/Radarr folder or file name carries, e.g. `{tmdb-12345}`. */
+function providerIdsFromName(value: string) {
+  const ids: Record<string, string> = {}
+  for (const match of value.matchAll(PROVIDER_TAG)) {
+    const id = match[2].trim()
+    if (id) ids[match[1].toLowerCase()] = id
+  }
+  return ids
+}
+
+/** The provider ids an NFO carries: `<tmdbid>`, `<tvdbid>` and `<imdbid>`. */
+function providerIdsFromNfo(text: string) {
+  const ids: Record<string, string> = {}
+  for (const [tag, key] of [["tmdbid", "tmdb"], ["tvdbid", "tvdb"], ["imdbid", "imdb"]] as const) {
+    const found = new RegExp(`<${tag}>\\s*([^<\\s]+)\\s*</${tag}>`, "i").exec(text)
+    if (found) ids[key] = found[1].trim()
+  }
+  return ids
+}
+
+/**
+ * The ids a library already carries: the tags in its folder or file name, then the NFO beside the
+ * media. A missing or unreadable NFO is not an error - most libraries have none - and an id is
+ * kept exactly as written; the matcher validates it.
+ */
+async function localProviderIds(dir: string, names: string[], nfos: string[]) {
+  const ids: Record<string, string> = {}
+  for (const name of names) Object.assign(ids, providerIdsFromName(name))
+  for (const nfo of nfos) {
+    try {
+      Object.assign(ids, providerIdsFromNfo(await fs.readFile(path.join(dir, nfo), "utf8")))
+    } catch {
+      // No NFO, or one that cannot be read: the folder tags are still enough.
+    }
+  }
+  return Object.keys(ids).length > 0 ? ids : undefined
 }
 
 function containerOf(file: string) {
@@ -645,6 +687,11 @@ export async function scanLibrary(options: ScanOptions): Promise<MediaLibrary> {
     const { data } = found
     const itemId = id(file)
     const dir = path.dirname(file)
+    const providerIds = await localProviderIds(
+      dir,
+      [path.basename(dir), path.basename(file)],
+      ["movie.nfo", `${stripExtension(path.basename(file))}.nfo`],
+    )
     const fileTitle = parseTitle(path.basename(file))
     const folderTitle = parseTitle(path.basename(dir))
     const generic = /^(movie|video|film|title|main|feature|index)$/i.test(clean(stripExtension(path.basename(file))))
@@ -669,6 +716,7 @@ export async function scanLibrary(options: ScanOptions): Promise<MediaLibrary> {
       IsFolder: false,
       ParentId: MOVIE_LIBRARY_ID,
       ProductionYear: chosen.year,
+      ...(providerIds ? { ProviderIds: providerIds } : {}),
       DateCreated: new Date(stat.mtimeMs).toISOString(),
       RunTimeTicks: data.durationTicks,
       Container: container,
@@ -701,6 +749,7 @@ export async function scanLibrary(options: ScanOptions): Promise<MediaLibrary> {
 
   const addSeries = async (dir: string, files: string[]) => {
     const parsed = parseTitle(path.basename(dir))
+    const providerIds = await localProviderIds(dir, [path.basename(dir)], ["tvshow.nfo"])
     const seriesId = id(`${dir}#series`)
     const seriesArt = await sidecarArt(dir, path.basename(dir))
     const seasons = new Map<number, { id: string; name: string }>()
@@ -839,6 +888,7 @@ export async function scanLibrary(options: ScanOptions): Promise<MediaLibrary> {
       IsFolder: true,
       ParentId: SHOW_LIBRARY_ID,
       ProductionYear: parsed.year,
+      ...(providerIds ? { ProviderIds: providerIds } : {}),
       DateCreated: new Date(newest).toISOString(),
       ChildCount: seasonEntries.length,
       RecursiveItemCount: [...entries.values()].filter((entry) => entry.item.SeriesId === seriesId).length,

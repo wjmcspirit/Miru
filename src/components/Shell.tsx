@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { NavLink, Outlet, useLocation } from "react-router-dom"
+import { useEffect, useMemo, useState, type ReactNode } from "react"
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom"
 import { isLiveTvLibrary, isMovieLibrary, isShowLibrary, railEntries } from "../lib/homeLayout"
-import { LOGO_SRC } from "../lib/assets"
+import { LOGO_SRC, MARK_SRC } from "../lib/assets"
 import { usePrefs, useSession } from "../session"
 import { ErrorBoundary } from "./ErrorBoundary"
 import { HeartIcon, HomeIcon, LibraryIcon, SearchIcon, SettingsIcon, WorthIcon } from "./Icons"
@@ -19,15 +19,11 @@ function NavItem({
   to,
   end = false,
   label,
-  onShowTip,
-  onHideTip,
   children,
 }: {
   to: string
   end?: boolean
   label: string
-  onShowTip?: (label: string, node: HTMLElement) => void
-  onHideTip?: (node: HTMLElement) => void
   children: ReactNode
 }) {
   return (
@@ -36,10 +32,6 @@ function NavItem({
       end={end}
       aria-label={label}
       className={({ isActive }) => (isActive ? "nav active" : "nav")}
-      onMouseEnter={onShowTip ? (event) => onShowTip(label, event.currentTarget) : undefined}
-      onMouseLeave={onHideTip ? (event) => onHideTip(event.currentTarget) : undefined}
-      onFocus={onShowTip ? (event) => onShowTip(label, event.currentTarget) : undefined}
-      onBlur={onHideTip ? (event) => onHideTip(event.currentTarget) : undefined}
     >
       {children}
       <span className="nav-label" aria-hidden="true">
@@ -50,27 +42,18 @@ function NavItem({
   )
 }
 
-interface RailTip {
-  label: string
-  left: number
-  top: number
-  node: HTMLElement
-}
-
-
 export function Shell() {
   const { libraries, userName } = useSession()
   const { prefs } = usePrefs()
   const location = useLocation()
   const [clock, setClock] = useState(() => new Date())
-  const sideRef = useRef<HTMLElement>(null)
-  const [iconOnly, setIconOnly] = useState(false)
-  const [tip, setTip] = useState<RailTip | null>(null)
   const icon = 22
   // The rail is one saved list - Home, the libraries and Favorites - drawn in the order the viewer
-  // gave it in settings, with a destination they turned off left out. Search and Settings are not
-  // browsing destinations like these: they sit in the rail's right-hand group with the clock.
+  // gave it in settings, with a destination they turned off left out. Search is the first entry
+  // under the mark; Settings, the profile and the clock are the rail's own bottom group. The top of
+  // the screen carries no bar at all.
   const rail = useMemo(() => railEntries(libraries, prefs.navItems), [libraries, prefs.navItems])
+  const profileName = userName || "Miru"
 
   function libraryNavIcon(library: (typeof libraries)[number]) {
     const kind = (library.CollectionType || "").toLowerCase()
@@ -98,136 +81,12 @@ export function Shell() {
     return () => window.clearInterval(timer)
   }, [prefs.showClock])
 
-  /**
-   * The rail keeps its labels while they fit, on a desktop and on a television. When the labelled
-   * destinations and the fixed right-hand controls no longer fit, it collapses to icon tabs and
-   * shows each label as a tooltip. A handheld uses its bottom bar instead.
-   */
-  useLayoutEffect(() => {
-    const side = sideRef.current
-    if (!side) return
-    let disposed = false
-
-    function measure() {
-      if (disposed) return
-      const root = document.documentElement.classList
-      if (root.contains("handheld")) {
-        setIconOnly(false)
-        return
-      }
-      const width = side!.clientWidth
-      if (!width) return
-      const style = getComputedStyle(side!)
-      const pad = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0)
-      const sideGap = parseFloat(style.columnGap) || 0
-      const iconMode = side!.classList.contains("nav-icons")
-
-      const outerWidth = (element: HTMLElement) => {
-        const box = element.getBoundingClientRect()
-        const computed = getComputedStyle(element)
-        const margins = (parseFloat(computed.marginLeft) || 0) + (parseFloat(computed.marginRight) || 0)
-        if (!iconMode || !element.classList.contains("nav")) return box.width + margins
-        // An icon-only tab has its label absolutely positioned and invisible; its measured width
-        // still says what the same tab needs when the label is in the line.
-        const label = element.querySelector<HTMLElement>(".nav-label")
-        const gap = parseFloat(computed.columnGap) || 0
-        return box.width + margins + (label ? gap + label.getBoundingClientRect().width : 0)
-      }
-
-      const groupWidth = (group: HTMLElement) => {
-        const items = [...group.children] as HTMLElement[]
-        const gap = parseFloat(getComputedStyle(group).columnGap) || 0
-        return items.reduce((total, item) => total + outerWidth(item), 0) + gap * Math.max(0, items.length - 1)
-      }
-
-      const brand = side!.querySelector<HTMLElement>(".brand")
-      const nav = side!.querySelector<HTMLElement>(".side-nav")
-      const end = side!.querySelector<HTMLElement>(".side-end")
-      if (!brand || !nav || !end) return
-      const navStyle = getComputedStyle(nav)
-      const navExtra =
-        (parseFloat(navStyle.paddingLeft) || 0) +
-        (parseFloat(navStyle.paddingRight) || 0) +
-        (parseFloat(navStyle.borderLeftWidth) || 0) +
-        (parseFloat(navStyle.borderRightWidth) || 0) +
-        (parseFloat(navStyle.marginLeft) || 0) +
-        (parseFloat(navStyle.marginRight) || 0)
-      // The destinations are centred, so each side column has to be as wide as the wider of the
-      // logo and the utility cluster. A flex row's width would let a long right-hand cluster run
-      // under the centred pill before the labels collapsed.
-      const edge = Math.max(outerWidth(brand), outerWidth(end))
-      const required =
-        pad +
-        sideGap * 2 +
-        edge * 2 +
-        groupWidth(nav) +
-        navExtra
-      // A few pixels of hysteresis keep a rounded label from flickering between the two modes.
-      // A laptop narrower than 1400 cannot hold the labelled pill and the utility cluster on one
-      // line without clipping the last destination, so it takes the icon shape before that. At
-      // 1400 and above the seven named destinations always keep their labels; a transient font
-      // or utility measurement must not drop them for the rest of the session.
-      const narrowDesktop = !root.contains("television") && window.innerWidth < 1400
-      const wideDesktop = !root.contains("television") && window.innerWidth >= 1400
-      setIconOnly(wideDesktop ? false : narrowDesktop || (iconMode ? required > width - 14 : required > width - 2))
-    }
-
-    measure()
-    // Only the rail's own width is observed. The compact shape changes the right-hand group's
-    // width too; observing that would feed our own class change back into the measurement.
-    const observer = new ResizeObserver(measure)
-    observer.observe(side)
-    window.addEventListener("resize", measure)
-    void document.fonts?.ready.then(measure)
-    return () => {
-      disposed = true
-      observer.disconnect()
-      window.removeEventListener("resize", measure)
-    }
-  }, [rail, prefs.showClock, userName])
-
-  useEffect(() => {
-    if (!iconOnly) setTip(null)
-  }, [iconOnly])
-
-  useEffect(() => {
-    if (!tip) return
-    const clear = () => setTip(null)
-    window.addEventListener("resize", clear)
-    window.addEventListener("scroll", clear, true)
-    return () => {
-      window.removeEventListener("resize", clear)
-      window.removeEventListener("scroll", clear, true)
-    }
-  }, [tip])
-
-  function showTip(label: string, node: HTMLElement) {
-    const side = sideRef.current
-    if (!side) return
-    const sideBox = side.getBoundingClientRect()
-    const box = node.getBoundingClientRect()
-    const center = box.left - sideBox.left + box.width / 2
-    const half = Math.min(140, sideBox.width / 2)
-    setTip({
-      label,
-      node,
-      left: Math.min(Math.max(center, half), sideBox.width - half),
-      top: box.bottom - sideBox.top + 8,
-    })
-  }
-
-  function hideTip(node?: HTMLElement) {
-    if (node && document.activeElement === node) return
-    setTip((current) => (current && (!node || current.node === node) ? null : current))
-  }
-
   // The five screens whose top is the cinematic hero - Home, the TV Shows, Movies and Collections
-  // libraries, and Favorites - hand the transparent rail to the artwork: the shell draws it over
-  // the page instead of in a row above it, so the column begins at the window's own top edge and the
-  // stage runs behind the navigation. It is stated here, by route, rather than by the page
-  // reaching up into the shell: the rail must not move when the page's first pictures arrive. A
-  // library of another kind - music, photos - keeps the rail in its own row, because it has no
-  // hero.
+  // libraries, and Favorites - hand the top bar and the rail to the picture: the shell draws them
+  // over the page instead of in rows above it, so the column begins at the window's own top edge.
+  // It is stated here, by route, rather than by the page reaching up into the shell: the rail must
+  // not move when the page's first pictures arrive. A library of another kind - music, photos -
+  // keeps its page in the column below the top bar, because it has no hero.
   const viewedLibrary = useMemo(() => {
     const match = /^\/library\/([^/]+)/.exec(location.pathname)
     if (!match) return null
@@ -239,13 +98,7 @@ export function Shell() {
         isShowLibrary(viewedLibrary) ||
         (viewedLibrary.CollectionType || "").toLowerCase() === "boxsets"),
   )
-  // Live TV opens on its own cinematic hero - the channel and the programme airing now - so it hands
-  // the rail to that hero as Home does, and its column is one screen tall with one scroller.
   const liveLibrary = Boolean(viewedLibrary && isLiveTvLibrary(viewedLibrary))
-  // Favorites' categories are addresses of that one screen, not screens of their own - `/favorites/movies`
-  // is the same shelf narrowed - so the family is tested rather than the one address. Testing the
-  // address dropped the rail back into its own row, and the whole column down with it, the moment a
-  // category opened.
   const favoritesScreen = FAVORITES_SCREEN.test(location.pathname)
   const fullBleed =
     location.pathname === "/" || favoritesScreen || location.pathname === "/worth-watching" || cinemaLibrary || liveLibrary
@@ -257,70 +110,68 @@ export function Shell() {
   return (
     <StageProvider>
     <ShellFrame routeFullBleed={fullBleed}>
-      <header className={iconOnly ? "side nav-icons" : "side"} ref={sideRef}>
-        {/* The approved MIRU lockup: the blue/orange mark and its white wordmark, kept as one
-            image so the header uses the brand artwork without redrawing or recolouring it. */}
-        <div className="brand">
-          <img className="brand-logo" src={LOGO_SRC} alt="Miru" />
-        </div>
-        <nav className="side-nav" aria-label="Main">
+      {/* The rail is the screen's only navigation: a solid #121212 column with a 1dp right edge. It
+          holds the mark, Search and the browsing destinations, then Settings, the profile and the
+          clock at its bottom. The top of the page carries no bar, so the feature starts cleanly
+          under the open edge of the screen. */}
+      <nav className="rail" aria-label="Main">
+        {/* The mark is the rail's own: the icon alone at 64, the lockup with the wordmark once
+            the drawer opens. The picture is the approved artwork, not a redrawn copy of it. */}
+        <Link to="/" className="rail-brand" aria-label="Miru home">
+          <img className="rail-mark" src={MARK_SRC} alt="" aria-hidden="true" />
+          <img className="rail-lockup" src={LOGO_SRC} alt="" aria-hidden="true" />
+        </Link>
+        <div className="rail-links">
+          {/* Search leads the rail: it is the first destination under the mark, not a utility. */}
+          <NavItem to="/search" label="Search">
+            <SearchIcon size={icon} />
+          </NavItem>
           {rail.map((entry) => {
             if (entry.kind === "home") {
               return (
-                <NavItem key={entry.kind} to="/" end label="Home" onShowTip={iconOnly ? showTip : undefined} onHideTip={iconOnly ? hideTip : undefined}>
+                <NavItem key={entry.kind} to="/" end label="Home">
                   <HomeIcon size={icon} />
                 </NavItem>
               )
             }
             if (entry.kind === "favorites") {
               return (
-                <NavItem key={entry.kind} to="/favorites" label="Favorites" onShowTip={iconOnly ? showTip : undefined} onHideTip={iconOnly ? hideTip : undefined}>
+                <NavItem key={entry.kind} to="/favorites" label="Favorites">
                   <HeartIcon size={icon} />
                 </NavItem>
               )
             }
             if (entry.kind === "worth") {
               return (
-                <NavItem key={entry.kind} to="/worth-watching" label="Worth watching" onShowTip={iconOnly ? showTip : undefined} onHideTip={iconOnly ? hideTip : undefined}>
+                <NavItem key={entry.kind} to="/worth-watching" label="Worth watching">
                   <WorthIcon size={icon} />
                 </NavItem>
               )
             }
             return (
-              <NavItem
-                key={entry.library.Id}
-                to={`/library/${entry.library.Id}`}
-                label={entry.library.Name || "Library"}
-                onShowTip={iconOnly ? showTip : undefined}
-                onHideTip={iconOnly ? hideTip : undefined}
-              >
+              <NavItem key={entry.library.Id} to={`/library/${entry.library.Id}`} label={entry.library.Name || "Library"}>
                 {libraryNavIcon(entry.library)}
               </NavItem>
             )
           })}
-        </nav>
-        <div className="side-end">
-          {/* Search and Settings close the rail on the right, next to the clock: Search · Settings · Time. */}
-          <NavItem to="/search" label="Search" onShowTip={iconOnly ? showTip : undefined} onHideTip={iconOnly ? hideTip : undefined}>
-            <SearchIcon size={icon} />
-          </NavItem>
-          <NavItem to="/settings" label="Settings" onShowTip={iconOnly ? showTip : undefined} onHideTip={iconOnly ? hideTip : undefined}>
+        </div>
+        {/* The bottom group: a solid rail panel, not a floating pill. The clock is never drawn at
+            64; it appears with the names once the drawer is out. */}
+        <div className="rail-utility">
+          <NavItem to="/settings" label="Settings">
             <SettingsIcon size={icon} />
           </NavItem>
-          {prefs.showClock && <time className="clock">{clock.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time>}
-          {userName && (
-            <p className="account" title={userName} aria-label={`Profile: ${userName}`}>
-              <span className="account-mark" aria-hidden="true">{userName.slice(0, 1).toUpperCase()}</span>
-              <span className="account-name">{userName}</span>
-            </p>
+          <div className="rail-profile" title={`Profile: ${profileName}`} aria-label={`Profile: ${profileName}`}>
+            <span className="rail-avatar" aria-hidden="true">{profileName.slice(0, 1).toUpperCase()}</span>
+            <span className="rail-profile-name">{profileName}</span>
+          </div>
+          {prefs.showClock && (
+            <time className="rail-clock">
+              {clock.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", hour12: true })}
+            </time>
           )}
         </div>
-        {tip && (
-          <span className="rail-tip" style={{ left: tip.left, top: tip.top }} aria-hidden="true">
-            {tip.label}
-          </span>
-        )}
-      </header>
+      </nav>
       {/* The column every screen is drawn in. Where it sits when a screen opens is the
           navigation's business, not this component's: see `openAtTop` and `restoreSeat`. */}
       <div className={liveLibrary ? "main live-main" : "main"}>
@@ -348,7 +199,7 @@ export function Shell() {
  * from the address alone. Home, Favorites and the three libraries say so by route - the rail must
  * not move when their first pictures arrive - and a page that knows what it is says so from the
  * stage instead (see `useStageFullBleed`). Either way there is one class and one set of rules for
- * handing the rail to the artwork.
+ * handing the bar to the artwork.
  */
 function ShellFrame({ routeFullBleed, children }: { routeFullBleed: boolean; children: ReactNode }) {
   const { fullBleed } = useStage()

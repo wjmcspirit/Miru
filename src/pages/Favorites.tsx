@@ -251,7 +251,7 @@ export function FavoritesPage() {
         <div className="library-hero">
           <HeroCarousel
             items={heroDeck}
-            variant="cinema"
+            variant="plex"
             onActive={setHeroSlide}
             onTrailer={() => undefined}
             label="Featured favorites"

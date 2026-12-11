@@ -24,11 +24,14 @@ export function TrailerButton({
   item,
   onOpen,
   onlyWhenAvailable = false,
+  iconOnly = false,
 }: {
   item: Item
   onOpen?: (open: boolean) => void
   /** Render nothing unless the server holds a trailer that can actually play. */
   onlyWhenAvailable?: boolean
+  /** Draw the compact 44 circle used by the hero's action row, with its label as a tooltip. */
+  iconOnly?: boolean
 }) {
   const { userId } = useSession()
   const navigate = useNavigate()
@@ -138,10 +141,11 @@ export function TrailerButton({
   return (
     <>
       <button
-        className="btn icon-btn"
+        className={iconOnly ? "btn action-circle" : "btn icon-btn"}
         type="button"
         disabled={finding}
         aria-busy={finding}
+        aria-label={iconOnly ? (finding ? "Finding trailer" : "Watch Trailer") : undefined}
         onClick={() => {
           if (choices.length === 0) openSearch()
           else if (choices.length === 1) play(choices[0])
@@ -151,8 +155,9 @@ export function TrailerButton({
           }
         }}
       >
-        <TrailerIcon size={16} />
-        {finding ? "Finding trailer…" : label}
+        <TrailerIcon size={iconOnly ? 20 : 16} />
+        {!iconOnly && (finding ? "Finding trailer…" : label)}
+        {iconOnly && <span className="action-tooltip" aria-hidden="true">{finding ? "Finding trailer…" : "Watch Trailer"}</span>}
       </button>
       {picking && <TrailerChoices title={title} choices={choices} onPlay={play} onClose={() => { setPicking(false); onOpen?.(false) }} />}
       {remote?.url && <TrailerPopup url={remote.url} title={remote.name} image={art || undefined} onClose={closeRemote} />}

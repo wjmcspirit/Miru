@@ -24,18 +24,7 @@ import { Choice, MoveControl, Switch, type Option } from "./SettingsControls"
 
 const SHAPES: Option<HomeCardStyle>[] = CARD_STYLES.map((style) => ({ value: style.id, label: style.label }))
 
-const LIVE_TV_LAYOUTS: Option<HomeCardStyle>[] = [
-  { value: "landscape", label: "Landscape (16:9)" },
-  { value: "poster", label: "Portrait (2:3)" },
-]
-
 const SIZES: Option<HomeCardSize>[] = CARD_SIZES.map((size) => ({ value: size.id, label: size.label }))
-
-/** The two ways the resume shelf can show the title a viewer is part-way through. */
-const CONTINUE_STYLES: Option<HomeCardStyle>[] = [
-  { value: "landscape", label: "Landscape (16:9)" },
-  { value: "poster", label: "Portrait Poster (2:3)" },
-]
 
 const STYLES: Option<HomeStyle>[] = [
   { value: "cinema", label: "Cinema" },
@@ -192,40 +181,29 @@ function HomeExperience({ sizes, onSizes }: { sizes: boolean; onSizes: (next: bo
         >
           <Choice label="Home opening" value={prefs.homeStyle} options={STYLES} onChange={(homeStyle) => setPrefs({ homeStyle })} />
         </SettingsLine>
-        <SettingsLine
-          title="Continue Watching Card Style"
-          hint="Landscape uses the show's or film's wide title card, then its backdrop with the logo. Portrait uses its 2:3 poster. Episode stills are never used."
-        >
-          <Choice
-            label="Continue Watching Card Style"
-            value={prefs.continueStyle}
-            options={CONTINUE_STYLES}
-            onChange={(continueStyle) => setPrefs({ continueStyle })}
-          />
-        </SettingsLine>
       </div>
       <div className="settings-block">
         <h3>Home rows</h3>
         <p className="hint">
           {ready
-            ? "Choose Poster or Landscape for each row independently; Continue watching uses its own style above. Live TV Artwork Layout controls its 16:9 or 2:3 artwork. The arrows reorder rows."
+            ? "Choose Poster or Landscape artwork for each row independently, and use the arrows to reorder rows."
             : "Your home rows appear once the server's libraries load."}
         </p>
         <div className="row-list">
           {rows.map((row, index) => {
-            const liveTvRow = libraries.some((library) => isLiveTvLibrary(library) && libraryRowId(library.Id) === row.id)
+            const continueRow = row.id === "continue"
             return (
               <div className={row.visible ? "row-item" : "row-item off"} key={row.id}>
                 <span className="row-item-name">{row.title}</span>
                 <div className="row-item-tools">
-                  {row.id === "continue" ? null : (
-                    <Choice
-                      label={liveTvRow ? "Live TV Artwork Layout" : `${row.title} shape`}
-                      value={row.style}
-                      options={liveTvRow ? LIVE_TV_LAYOUTS : SHAPES}
-                      onChange={(style) => patchRow(row.id, { style })}
-                    />
-                  )}
+                  <Choice
+                    label={`${row.title} artwork`}
+                    value={continueRow ? prefs.continueStyle : row.style}
+                    options={SHAPES}
+                    onChange={(style) =>
+                      continueRow ? setPrefs({ continueStyle: style }) : patchRow(row.id, { style })
+                    }
+                  />
                   {sizes && (
                     <Choice
                       label={`${row.title} size`}

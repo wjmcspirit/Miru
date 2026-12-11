@@ -32,10 +32,15 @@ not put one in the web app: the browser only ever asks this server for the answe
 
 ## What it does
 
-- **Matching.** Each film or show is looked up by its parsed name and year. A candidate must agree on
-  both to be accepted automatically (an exact name with the matching year, or a near name with a
-  closer year); a remake and its original are told apart by the year. A title the matcher is not
-  confident about is left unmatched rather than guessed.
+- **Matching.** A title Sonarr or Radarr already identified is matched from the provider id in its
+  `movie.nfo` / `tvshow.nfo` or its folder name (`{tmdb-…}`, `{tvdb-…}`): a TMDb id is used as given,
+  and a TVDb or IMDb id is resolved through TMDb. Without an id, the title is searched; a normalized
+  title that matches exactly (punctuation and colons do not count) with a release year within one
+  year is accepted automatically, as is an exact name with the matching year. A remake and its
+  original are told apart by the year. A title the matcher is not confident about is left unmatched
+  rather than guessed. A new automatic match also downloads the title's missing poster, backdrop
+  and wordmark in the background; the *Fill missing artwork* job remains the bulk pass for a whole
+  library and for season posters.
 - **Correction.** The line under the details says which title was matched and offers *Wrong title?*,
   which searches TMDb and lets you choose. Your choice is stored as yours and is never replaced by
   an automatic match, including after a rescan. *Use none* forgets the match.
@@ -70,7 +75,8 @@ Settings → *Metadata* opens `/manage`, the manager for every title at once.
   provides one; the scanner's stand-in thumbnail does not count.
 - **Rows.** Each row carries the poster, the name, the year, how it was matched (*Automatic*,
   *Your match*, *Edited*) and only the actions that apply: *Identify* or *Change match*, *Artwork*,
-  *Edit*, *Refresh* (matched titles only), *Clear match*, *Open*.
+  *Edit*, *Refresh* (matched titles only), *Clear match*, *Open*. Grid view draws those actions as
+  one row of icon buttons with tooltips; List view keeps the labeled buttons for bulk scanning.
 - **Artwork.** *Artwork* lists the provider's posters and backdrops with previews, marks the one in
   use, and offers *Restore library poster/backdrop*. A choice is downloaded once into
   `data/meta/art` and served through the ordinary image endpoint, so a scan, a refresh or a restart
@@ -80,8 +86,11 @@ Settings → *Metadata* opens `/manage`, the manager for every title at once.
   (which asks first). Editing never renames, moves or rewrites a media file.
 - **Bulk work.** *Refresh library*, *Identify unmatched* and *Fill missing posters* run as one
   server-side job that walks the chosen titles a few at a time through the same queue and cache the
-  details pages use. The bar shows progress and the current title, and *Pause* and *Stop* take
-  effect at the next title. A job survives a restart as *interrupted*; start a new one instead.
+  details pages use. A title a job identifies has its missing poster, backdrop and wordmark
+  downloaded with the match. *Fill missing artwork* is the wider pass that also fills titles matched
+  before this behavior existed, and the season posters under a show. The bar shows progress and the
+  current title, and *Pause* and *Stop* take effect at the next title. A job survives a restart as
+  *interrupted*; start a new one instead.
 - **What is never touched.** Matches, edits and artwork live in `data/meta/*.json` beside the
   library. Favorites, playback history, watched state and the media files themselves are not read
   or written by any of this.

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { MediaImage } from "../components/Cards"
-import { ListIcon, ViewIcon } from "../components/Icons"
+import { ExternalIcon, ImageIcon, ListIcon, PencilIcon, RefreshIcon, TargetIcon, UnlinkIcon, ViewIcon } from "../components/Icons"
 import { MatchDialog } from "../components/MatchDialog"
 import { usePrefs } from "../session"
 import { ownBack } from "../lib/remote"
@@ -486,9 +486,10 @@ function ManageRow({ item, busy, onMatch, onArt, onEdit, onRefresh, onClear }: M
 }
 
 /**
- * A title as a poster card. The card opens the title, and its six actions stay on the card rather
- * than behind a hover or a menu: a grid of targets a remote cannot read is not a browsing view.
- * The row and the card share `ManageActions`, so both layouts offer exactly the same controls.
+ * A title as a poster card. The card keeps only what a viewer scans by: the poster, one line of
+ * title, the subtitle and how the title was matched. Its six actions are a strip of icon buttons
+ * under them, each with a tooltip and an accessible name; the list row keeps the labeled buttons
+ * for bulk scanning.
  */
 function ManageCard({ item, busy, onMatch, onArt, onEdit, onRefresh, onClear }: ManageItemActions & { item: ManageItem }) {
   return (
@@ -500,14 +501,12 @@ function ManageCard({ item, busy, onMatch, onArt, onEdit, onRefresh, onClear }: 
         <span className="manage-card-copy">
           <span className="card-title">{item.name}</span>
           <span className="card-sub">
-            {item.type === "Series" ? "TV show" : "Movie"}
-            {item.year ? ` · ${item.year}` : ""}
+            {item.type === "Series" ? "TV show" : `Movie${item.year ? ` · ${item.year}` : ""}`}
           </span>
+          <ManageStatus item={item} />
         </span>
       </Link>
-      <ManageBadges item={item} />
-      <ManageActions
-        compact
+      <ManageIconActions
         item={item}
         busy={busy}
         onMatch={onMatch}
@@ -520,17 +519,66 @@ function ManageCard({ item, busy, onMatch, onArt, onEdit, onRefresh, onClear }: 
   )
 }
 
+/** How a title was matched, in the one wording both layouts use. */
+function matchLabel(item: ManageItem) {
+  if (!item.match) return "Not matched"
+  return item.match.source === "user" ? "Your match" : "Automatic"
+}
+
+/** The one badge a grid card keeps: how the title was matched. */
+function ManageStatus({ item }: { item: ManageItem }) {
+  return <span className={`manage-status ${item.match ? item.match.source : "none"}`}>{matchLabel(item)}</span>
+}
+
+/** The grid card's six actions: one compact row of icon buttons with tooltips. */
+function ManageIconActions({ item, busy, onMatch, onArt, onEdit, onRefresh, onClear }: ManageItemActions & { item: ManageItem }) {
+  const named = (action: string) => (item.name ? `${action} ${item.name}` : action)
+  const change = item.match ? "Change match" : "Identify"
+  return (
+    <span className="manage-icon-actions">
+      <button className="manage-icon-btn" type="button" title={change} aria-label={named(change)} onClick={onMatch}>
+        <TargetIcon size={15} />
+      </button>
+      <button className="manage-icon-btn" type="button" title="Artwork" aria-label={named("Artwork for")} onClick={onArt}>
+        <ImageIcon size={15} />
+      </button>
+      <button className="manage-icon-btn" type="button" title="Edit metadata" aria-label={named("Edit")} onClick={onEdit}>
+        <PencilIcon size={15} />
+      </button>
+      <button
+        className="manage-icon-btn"
+        type="button"
+        title="Refresh"
+        aria-label={named("Refresh")}
+        onClick={onRefresh}
+        disabled={busy || !item.match}
+      >
+        <RefreshIcon size={15} />
+      </button>
+      <button
+        className="manage-icon-btn"
+        type="button"
+        title="Clear match"
+        aria-label={named("Clear match for")}
+        onClick={onClear}
+        disabled={busy || !item.match}
+      >
+        <UnlinkIcon size={15} />
+      </button>
+      <Link className="manage-icon-btn" to={`/item/${item.id}`} title="Open" aria-label={named("Open")}>
+        <ExternalIcon size={15} />
+      </Link>
+    </span>
+  )
+}
+
 function ManageBadges({ item }: { item: ManageItem }) {
   return (
     <span className="manage-badges">
-      {item.match ? (
-        <span className={`badge ${item.match.source}`}>
-          {item.match.source === "user" ? "Your match" : "Automatic"}
-          {item.match.title && item.match.title !== item.name ? ` · ${item.match.title}` : ""}
-        </span>
-      ) : (
-        <span className="badge warn">Not matched</span>
-      )}
+      <span className={`badge ${item.match ? item.match.source : "warn"}`}>
+        {matchLabel(item)}
+        {item.match && item.match.title && item.match.title !== item.name ? ` · ${item.match.title}` : ""}
+      </span>
       {!item.hasPoster && <span className="badge warn">No poster</span>}
       {!item.hasBackdrop && <span className="badge">No backdrop</span>}
       {!item.hasMetadata && <span className="badge">No details</span>}
@@ -539,24 +587,14 @@ function ManageBadges({ item }: { item: ManageItem }) {
   )
 }
 
-function ManageActions({
-  item,
-  busy,
-  compact,
-  onMatch,
-  onArt,
-  onEdit,
-  onRefresh,
-  onClear,
-}: ManageItemActions & { item: ManageItem; compact?: boolean }) {
+function ManageActions({ item, busy, onMatch, onArt, onEdit, onRefresh, onClear }: ManageItemActions & { item: ManageItem }) {
   // Every row repeats the same six controls, so each accessible name carries the title it acts on.
-  // The visible label stays short enough for a card; a screen reader still hears which row it is.
   const named = (action: string) => (item.name ? `${action} ${item.name}` : action)
   const change = item.match ? "Change match" : "Identify"
   return (
-    <span className={`manage-actions ${compact ? "compact" : ""}`}>
+    <span className="manage-actions">
       <button className="btn" type="button" onClick={onMatch} aria-label={named(change)}>
-        {compact && item.match ? "Change" : change}
+        {change}
       </button>
       <button className="btn" type="button" onClick={onArt} aria-label={named("Artwork for")}>
         Artwork
@@ -569,7 +607,7 @@ function ManageActions({
       </button>
       {item.match && (
         <button className="btn" type="button" onClick={onClear} disabled={busy} aria-label={named("Clear match for")}>
-          {compact ? "Clear" : "Clear match"}
+          Clear match
         </button>
       )}
       <Link className="btn" to={`/item/${item.id}`} aria-label={named("Open")}>

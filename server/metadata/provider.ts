@@ -148,6 +148,11 @@ export interface MetadataProviderOptions {
   cacheDir: string
   apiKey: () => string
   log: (message: string) => void
+  /**
+   * Told when the matcher commits to a title by itself, after the match is saved. The manager uses
+   * it to download the artwork the title is missing; it must not delay the answer.
+   */
+  onAutoMatch?: (item: MetaItem, match: MetaMatch) => void
 }
 
 /**

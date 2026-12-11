@@ -560,6 +560,16 @@ function PlaybackSection() {
         <SettingsRow title="Cinema mode" hint="Play the title's trailer before the film or episode starts, when the server has one.">
           <Switch label="Cinema mode" checked={prefs.cinemaMode} onChange={(cinemaMode) => setPrefs({ cinemaMode })} />
         </SettingsRow>
+        <SettingsRow
+          title="Autoplay next episode"
+          hint="Play the next episode automatically, with no prompt. With Credits set to Skip automatically, it starts at the first credit. With Ask to skip or Play through, it starts when the credits end."
+        >
+          <Switch
+            label="Autoplay next episode"
+            checked={prefs.autoplayNext}
+            onChange={(autoplayNext) => setPrefs({ autoplayNext })}
+          />
+        </SettingsRow>
       </section>
 
       <section className="settings-section" aria-labelledby="controls-heading">

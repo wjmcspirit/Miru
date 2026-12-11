@@ -10,6 +10,12 @@ export interface NativePlaybackState {
   error?: string
   /** The token the player that sent this report was started with. */
   session?: string
+  /** Which item of the player's playlist is on screen. A queued episode becomes 1. */
+  index?: number
+  /** How many items the playlist holds, including the one playing. */
+  queueLength?: number
+  /** The screen's own id for the item on screen. */
+  mediaId?: string
 }
 
 interface NativePlayerPlugin {
@@ -32,6 +38,24 @@ interface NativePlayerPlugin {
   subtitleStyle(options: { size: string; raise: number }): Promise<void>
   selectAudio(options: { ordinal: number }): Promise<{ selected: boolean }>
   selectText(options: { ordinal: number }): Promise<{ selected: boolean }>
+  /**
+   * Put the episode that follows into this player's playlist, prepared ahead of time.
+   *
+   * It is the same player, the same surface and a source that is already loaded when the handoff
+   * comes, which is what makes the move between episodes seamless.
+   */
+  queueNext(options: {
+    url: string
+    itemId: string
+    startSeconds: number
+    headers: Record<string, string>
+    mimeType?: string
+    session?: string
+  }): Promise<{ queued: boolean }>
+  /** Remove the queued episode; the one playing is left alone. */
+  clearQueue(): Promise<void>
+  /** Move into the queued episode now. */
+  next(): Promise<void>
   stop(): Promise<void>
   addListener(eventName: "state", listenerFunc: (event: NativePlaybackState) => void): Promise<PluginListenerHandle>
 }

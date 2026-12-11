@@ -852,13 +852,13 @@ export function LibraryPage() {
       {heroTitle && (
         <div className="library-hero">
           {movies && heroPool.length > 0 && (
-            <HeroCarousel items={heroPool} variant="cinema" onActive={setMovieSlide} onTrailer={() => undefined} label="Featured films" />
+            <HeroCarousel items={heroPool} variant="plex" onActive={setMovieSlide} onTrailer={() => undefined} label="Featured films" />
           )}
           {shows && showDeck.length > 0 && (
-            <HeroCarousel items={showDeck} variant="cinema" onActive={setShowSlide} onTrailer={() => undefined} label="Featured shows" />
+            <HeroCarousel items={showDeck} variant="plex" onActive={setShowSlide} onTrailer={() => undefined} label="Featured shows" />
           )}
           {collections && collectionPool.length > 0 && (
-            <HeroCarousel items={collectionPool} variant="cinema" onActive={setCollectionSlide} onTrailer={() => undefined} label="Featured collections" />
+            <HeroCarousel items={collectionPool} variant="plex" onActive={setCollectionSlide} onTrailer={() => undefined} label="Featured collections" />
           )}
         </div>
       )}

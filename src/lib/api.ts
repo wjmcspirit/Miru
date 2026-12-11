@@ -295,15 +295,24 @@ export function itemsByIds(userId: string, ids: string[]) {
   return jf<ItemList>(`/Users/${userId}/Items?${params}`)
 }
 
-export function playedEpisodes(userId: string) {
+/**
+ * The completed episodes that prove a series has a predecessor for Up Next.
+ *
+ * Continue watching needs one fact per series - when its latest finished episode was played - and
+ * nothing that is drawn. The request is therefore wide (a library can have many shows) and thin:
+ * no images, no overview, no media streams. The date the episode joined the library is the fallback
+ * when the server has no `LastPlayedDate`.
+ */
+export function playedEpisodeActivity(userId: string) {
   const params = new URLSearchParams({
     Recursive: "true",
     IncludeItemTypes: "Episode",
     Filters: "IsPlayed",
     SortBy: "DatePlayed",
     SortOrder: "Descending",
-    Limit: "60",
-    Fields: `${CARD_FIELDS},SeriesId`,
+    Limit: "1000",
+    Fields: "SeriesId,DateCreated,DateLastMediaAdded,UserData",
+    EnableImages: "false",
   })
   return jf<ItemList>(`/Users/${userId}/Items?${params}`)
 }
@@ -1411,6 +1420,36 @@ function browserCanPlay(source: MediaSource, audioIndex?: number, native = false
   return videoOk && audioOk && sdr && depthOk
 }
 
+/**
+ * How the server should hand this file to the player: its own bytes, or a remuxed stream.
+ *
+ * The preload and the real open both ask this question, and they have to answer it the same way:
+ * a warm address that the next player does not use is work for nothing. Direct play is the file's
+ * own container; a remux is the server's `stream.mp4` wrapper around it. A file that needs neither
+ * (one that only a transcode can play) answers null and is left alone until it is opened.
+ */
+function directPlaybackPlan(
+  itemId: string,
+  source: MediaSource,
+  playSessionId: string | undefined,
+  native: boolean,
+): { url: string; mode: "direct" | "remux" } | null {
+  const hasVideo = Boolean(streamByType(source, "Video"))
+  if (source.SupportsDirectPlay !== false && directContainer(source, native)) {
+    const kind = hasVideo ? "Videos" : "Audio"
+    return {
+      url: mediaUrl(`/${kind}/${itemId}/stream?Static=true&MediaSourceId=${encodeURIComponent(source.Id)}`),
+      mode: "direct",
+    }
+  }
+  if (hasVideo && source.SupportsDirectStream !== false) {
+    const params = new URLSearchParams({ Static: "false", MediaSourceId: source.Id })
+    if (playSessionId) params.set("PlaySessionId", playSessionId)
+    return { url: mediaUrl(`/Videos/${itemId}/stream.mp4?${params}`), mode: "remux" }
+  }
+  return null
+}
+
 function directContainer(source: MediaSource, native = false) {
   const container = (source.Container || "").toLowerCase()
   if (native) return ["mkv", "mp4", "m4v", "mov", "webm", "ts", "m2ts", "avi", "mpeg", "mpg", "wmv", "ogv", "3gp", "mp3", "aac", "m4a", "flac", "ogg", "oga"].includes(container)
@@ -1750,37 +1789,13 @@ export async function openPlayback(options: {
     const source = probe.MediaSources?.[0]
     if (!source) throw new Error("Jellyfin did not return a playable version of this title.")
     const friendly = browserCanPlay(source, options.audioStreamIndex, native)
-    const hasVideo = Boolean(streamByType(source, "Video"))
-    if (friendly && source.SupportsDirectPlay !== false && directContainer(source, native)) {
-      const kind = hasVideo ? "Videos" : "Audio"
-      const url = mediaUrl(
-        `/${kind}/${options.itemId}/stream?Static=true&MediaSourceId=${encodeURIComponent(source.Id)}`,
-      )
+    const direct = friendly ? directPlaybackPlan(options.itemId, source, probe.PlaySessionId, native) : null
+    if (direct) {
       return {
         playSessionId: probe.PlaySessionId,
         mediaSourceId: source.Id,
-        url,
-        mode: "direct",
-        supportsTranscoding: source.SupportsTranscoding !== false,
-        offsetTicks: options.startTicks,
-        subtitles: subtitleChoices(options.itemId, source),
-        audio: audioChoices(source),
-        media: planMedia(source),
-        defaultAudioIndex: source.DefaultAudioStreamIndex,
-        runTimeTicks: source.RunTimeTicks,
-      }
-    }
-    if (friendly && hasVideo && source.SupportsDirectStream !== false) {
-      const params = new URLSearchParams({
-        Static: "false",
-        MediaSourceId: source.Id,
-      })
-      if (probe.PlaySessionId) params.set("PlaySessionId", probe.PlaySessionId)
-      return {
-        playSessionId: probe.PlaySessionId,
-        mediaSourceId: source.Id,
-        url: mediaUrl(`/Videos/${options.itemId}/stream.mp4?${params}`),
-        mode: "remux",
+        url: direct.url,
+        mode: direct.mode,
         supportsTranscoding: source.SupportsTranscoding !== false,
         offsetTicks: options.startTicks,
         subtitles: subtitleChoices(options.itemId, source),
@@ -1809,6 +1824,59 @@ export async function openPlayback(options: {
     mode: "hls",
     supportsTranscoding: true,
     offsetTicks: options.startTicks,
+    subtitles: subtitleChoices(options.itemId, source),
+    audio: audioChoices(source),
+    media: planMedia(source),
+    defaultAudioIndex: source.DefaultAudioStreamIndex,
+    runTimeTicks: source.RunTimeTicks,
+  }
+}
+
+/** The plan of the episode that follows: a file the player can take without a transcode. */
+export interface NextPlaybackPlan extends PlaybackPlan {
+  mode: "direct" | "remux"
+}
+
+/**
+ * The full plan for the episode that follows, read without starting a transcode.
+ *
+ * It is the same answer `openPlayback` gives for a file the player can take directly, which is
+ * what the native playlist needs: the address to queue, and the tracks and picture details the
+ * player's menus should name once the queued episode starts. A file that only a transcode can
+ * play answers null and is opened the ordinary way when it is reached.
+ */
+export async function nextPlaybackPlan(options: {
+  itemId: string
+  userId: string
+  startTicks?: number
+  native?: boolean
+  audioStreamIndex?: number
+  maxBitrate?: number
+}): Promise<NextPlaybackPlan | null> {
+  const native = Boolean(options.native)
+  const probe = await requestPlayback({
+    itemId: options.itemId,
+    userId: options.userId,
+    startTicks: options.startTicks ?? 0,
+    maxBitrate: options.maxBitrate ?? loadPrefs().maxBitrate,
+    audioStreamIndex: options.audioStreamIndex,
+    subtitleStreamIndex: null,
+    autoOpen: false,
+    direct: true,
+    native,
+  })
+  const source = probe.MediaSources?.[0]
+  if (!source) return null
+  if (!browserCanPlay(source, options.audioStreamIndex, native)) return null
+  const direct = directPlaybackPlan(options.itemId, source, probe.PlaySessionId, native)
+  if (!direct) return null
+  return {
+    playSessionId: probe.PlaySessionId,
+    mediaSourceId: source.Id,
+    url: direct.url,
+    mode: direct.mode,
+    supportsTranscoding: source.SupportsTranscoding !== false,
+    offsetTicks: options.startTicks ?? 0,
     subtitles: subtitleChoices(options.itemId, source),
     audio: audioChoices(source),
     media: planMedia(source),

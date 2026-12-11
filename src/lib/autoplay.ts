@@ -1,4 +1,4 @@
-import type { Item, RepeatMode } from "./types"
+import type { Item, RepeatMode, SkipMode } from "./types"
 
 /**
  * Whether an entry is ahead of the one playing, when the numbers can say so.
@@ -142,4 +142,58 @@ export function endChoice(
     return { kind: "stop" }
   }
   return repeat === "all" ? { kind: "repeat" } : { kind: "stop" }
+}
+
+/**
+ * Whether the credits the playhead has just entered should become the next episode now.
+ *
+ * This is the one place where the two settings meet. Autoplay says an episode carries on by
+ * itself; the Credits choice says what the credit segment is worth. `auto` means the credits are
+ * not worth watching, so the handoff takes their place the moment they begin - no card and no
+ * countdown. `ask` and `off` keep the credits on screen: the handoff belongs on the end-of-stream
+ * path instead, after the file has played to its end.
+ *
+ * Repeat One is deliberately left out. It is an explicit request to play this episode again, so
+ * the credits are allowed to finish before the repeat, rather than turning them into another
+ * episode.
+ */
+export function creditsHandoff(
+  autoplay: boolean,
+  skipCredits: SkipMode,
+  atCredits: boolean,
+  repeat: RepeatMode = "none",
+): boolean {
+  return autoplay && repeat !== "one" && skipCredits === "auto" && atCredits
+}
+
+/**
+ * Whether the end of an episode returns the viewer to its season page.
+ *
+ * With autoplay switched off, an episode that has run out is done: the player leaves the screen
+ * and the season the episode belongs to comes back, rather than an ended picture waiting for a
+ * press. A film is not an episode and keeps its ended panel, and a repeat choice is an explicit
+ * request to stay, so neither leaves this way.
+ */
+export function leavesSeries(
+  ended: boolean,
+  isEpisode: boolean,
+  autoplay: boolean,
+  repeat: RepeatMode,
+): boolean {
+  return ended && isEpisode && !autoplay && repeat === "none"
+}
+
+/**
+ * The one-line label the corner toast shows after an automatic handoff.
+ *
+ * It is the episode code the season rows use, zero-padded to the shape a viewer reads at a
+ * glance (S01E02), then the episode's name. A special with no season number keeps its own name
+ * rather than inventing a code the server did not give it.
+ */
+export function episodeTransitionLabel(episode: Item): string {
+  const code =
+    episode.ParentIndexNumber != null && episode.IndexNumber != null
+      ? `S${String(episode.ParentIndexNumber).padStart(2, "0")}E${String(episode.IndexNumber).padStart(2, "0")}`
+      : ""
+  return [code, episode.Name].filter(Boolean).join(" · ") || "Next episode"
 }

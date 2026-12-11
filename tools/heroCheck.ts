@@ -461,10 +461,13 @@ check(
   "Home.tsx, Library.tsx and Favorites.tsx",
 )
 check(
-  "and all five ask it for the same look: the page's own stage behind one copy block",
-  (home.match(/variant="cinema"/g) || []).length === 1 &&
-    (library.match(/variant="cinema"/g) || []).length === 3 &&
-    (favorites.match(/variant="cinema"/g) || []).length === 1 &&
+  "and every page asks the shared carousel for the framed look, Home and the three libraries alike",
+  (home.match(/variant="plex"/g) || []).length === 1 &&
+    !/variant="cinema"/.test(home) &&
+    (library.match(/variant="plex"/g) || []).length === 3 &&
+    !/variant="cinema"/.test(library) &&
+    (favorites.match(/variant="plex"/g) || []).length === 1 &&
+    !/variant="cinema"/.test(favorites) &&
     !/<Hero\s/.test(home) &&
     !/<Hero\s/.test(library) &&
     !/<Hero\s/.test(favorites),
@@ -580,7 +583,7 @@ check(
   "Home features the newest films and shows in the library, five of them",
   /api\.recentTitles\(userId, FEATURED_LIMIT \* 3\)/.test(home) &&
     /featuredTitles\(recent\.Items \|\| \[\]\)/.test(home) &&
-    /<HeroCarousel items=\{featured\} variant="cinema"/.test(home),
+    /<HeroCarousel items=\{featured\} variant="plex"/.test(home),
   "Home.tsx",
 )
 check(
@@ -593,7 +596,7 @@ check(
 )
 check(
   "and its rows still draw the newest sixteen they always drew",
-  /items: await settle\(api\.latest\(userId, view\.Id, HOME_ROW_LIMIT\), \[\]\)/.test(home) && /setFeatured\(featuredNow\)/.test(home),
+  /await settle\(api\.latest\(userId, view\.Id, HOME_ROW_LIMIT\), \[\]\)/.test(home) && /setFeatured\(featuredNow\)/.test(home),
   "Home.tsx",
 )
 check(
@@ -643,7 +646,7 @@ check("recency for a TV library is the series' own added date, not an aired one"
    library is still the grid below them. */
 check(
   "a Collections page features its collections in the same carousel, and opens them",
-  /<HeroCarousel\s+items=\{collectionPool\}\s+variant="cinema"/.test(library) &&
+  /<HeroCarousel\s+items=\{collectionPool\}\s+variant="plex"/.test(library) &&
     /collectionHeroDeck\(result\.Items \|\| \[\], lastCollection\.current, FEATURED_LIMIT\)/.test(library) &&
     /const openable = item\.Type === "BoxSet"/.test(copy) &&
     /if \(type === "BoxSet"\) return "Collection"/.test(copy),
@@ -946,28 +949,28 @@ const INVENTORY = [
     source: "a random sample of the library",
     eligible: FILMS.length,
     deck: movieHeroDeck(FILMS).length,
-    wired: /<HeroCarousel items=\{heroPool\} variant="cinema"/.test(library),
+    wired: /<HeroCarousel items=\{heroPool\} variant="plex"/.test(library),
   },
   {
     hero: "TV Shows",
     source: "recently added series, then the library",
     eligible: SHOWS.length,
     deck: showHeroDeck(SHOWS.slice(0, 12), SHOWS).length,
-    wired: /<HeroCarousel items=\{showDeck\} variant="cinema"/.test(library),
+    wired: /<HeroCarousel items=\{showDeck\} variant="plex"/.test(library),
   },
   {
     hero: "Collections",
     source: "a random sample of the library's collections",
     eligible: BOXSETS.length,
     deck: collectionHeroDeck(BOXSETS).length,
-    wired: /<HeroCarousel\s+items=\{collectionPool\}\s+variant="cinema"/.test(library),
+    wired: /<HeroCarousel\s+items=\{collectionPool\}\s+variant="plex"/.test(library),
   },
   {
     hero: "Favorites",
     source: "the viewer's own favorites",
     eligible: BOXSETS.length,
     deck: favoriteHeroDeck(BOXSETS).length,
-    wired: /<HeroCarousel\s+items=\{heroDeck\}\s+variant="cinema"/.test(favorites),
+    wired: /<HeroCarousel\s+items=\{heroDeck\}\s+variant="plex"/.test(favorites),
   },
 ]
 

@@ -1,14 +1,14 @@
-import { useRef, useState } from "react"
+import { Fragment, useRef, useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
 import * as api from "../lib/api"
 import { collectionSizeLabel } from "../lib/collections"
-import { episodeCode, isInProgress } from "../lib/format"
+import { canMarkWatched, episodeCode, isInProgress } from "../lib/format"
 import { openLabel } from "../lib/heroDeck"
 import { itemCardHref } from "../lib/seasons"
 import { useSession } from "../session"
 import type { Item } from "../lib/types"
-import { HeartIcon, InfoIcon, PlayIcon } from "./Icons"
-import { MetaLine } from "./Meta"
+import { CheckIcon, HeartIcon, InfoIcon, PlayIcon } from "./Icons"
+import { MetaLine, MetaText } from "./Meta"
 import { TitleLogo } from "./Title"
 import { Synopsis } from "./Synopsis"
 import { TrailerButton } from "./TrailerButton"
@@ -32,7 +32,22 @@ export interface HeroFace {
  * shows a different title renders a different copy or none at all, so the text can never describe
  * one title over another title's picture.
  */
-export function HeroCopy({ face, onTrailer }: { face: HeroFace; onTrailer: (open: boolean) => void }) {
+export function HeroCopy({
+  face,
+  onTrailer,
+  plain = false,
+  pager,
+}: {
+  face: HeroFace
+  onTrailer: (open: boolean) => void
+  /**
+   * The open copy: the badge, the title, one fact line, the description and the buttons on the
+   * page's own ink, with no floating blocks and no pane. Home's feature uses it.
+   */
+  plain?: boolean
+  /** The carousel's dots, drawn under the actions in the open copy. */
+  pager?: ReactNode
+}) {
   const { userId } = useSession()
   const { item, presentation, playHref, playLabel, detail, eyebrow: givenEyebrow, flow } = face
   // The favorite is the copy's own state, the way the trailer button's is: this block is
@@ -41,8 +56,11 @@ export function HeroCopy({ face, onTrailer }: { face: HeroFace; onTrailer: (open
   // The button is never disabled while a press is in flight - a disabled control drops the
   // remote's focus - so the guard is a ref instead.
   const [favorite, setFavorite] = useState<boolean | null>(null)
+  const [watched, setWatched] = useState<boolean | null>(null)
   const saving = useRef(false)
+  const savingWatched = useRef(false)
   const favorited = favorite ?? Boolean(item.UserData?.IsFavorite)
+  const isWatched = watched ?? Boolean(item.UserData?.Played)
   const series = item.Type === "Series"
   const episode = item.Type === "Episode"
   // A collection, an album, a playlist and a photo album are not played but opened: a hero that
@@ -92,56 +110,152 @@ export function HeroCopy({ face, onTrailer }: { face: HeroFace; onTrailer: (open
     }
   }
 
-  return (
-    <div className="hero-copy">
-      <p className="eyebrow">{eyebrow}</p>
-      {/* One box for the title, of one height: a logo, a name in type and the name of an
-          episode all sit in the same space, so nothing under them moves when the hero turns
-          to a title the server describes at a different length. */}
-      <div className="hero-title">
-        <TitleLogo key={item.Id} item={item} />
-      </div>
-      <p className="hero-episode">{under}</p>
-      {/* The line states what the title is, not what it is like. Its genres are drawn as doors on
-          its own page, where each one opens the library narrowed to that genre, so a hero's line
-          carries the title's own facts and every hero says the same thing about the title it
-          features. */}
-      <MetaLine item={item} />
-      {/* A title the server has not described simply has no description line: the copy is the
-          title, its facts and its actions, and nothing is invented to fill the space where a
-          synopsis would be. */}
-      {item.Overview ? <Synopsis text={item.Overview} title={item.Name || "Description"} /> : null}
-      <div className="actions" data-nav-flow={flow}>
-        <Link className="btn btn-primary" to={href}>
-          <PlayIcon />
-          {label}
+  // The watched mark follows the same rule as the favourite: the server seeds it and a press
+  // that fails puts it back where it was.
+  async function toggleWatched() {
+    if (savingWatched.current) return
+    const next = !isWatched
+    savingWatched.current = true
+    setWatched(next)
+    try {
+      await api.setPlayed(userId, item.Id, next)
+    } catch {
+      setWatched(!next)
+    } finally {
+      savingWatched.current = false
+    }
+  }
+
+  // One box for the title, of one height, in both shapes: a logo, a name in type and the name of
+  // an episode all sit in the same space, so nothing under them moves when the hero turns to a
+  // title the server describes at a different length.
+  const title = (
+    <div className="hero-title">
+      <TitleLogo key={item.Id} item={item} />
+    </div>
+  )
+  const favoriteLabel = favorited ? "Remove from Favorites" : "Add to Favorites"
+  const watchedLabel = isWatched ? "Mark as Unwatched" : "Mark as Watched"
+  const actions = (
+    <div className="actions" data-nav-flow={flow}>
+      {/* The one filled button: the title's primary action, with the play mark and bold ink. */}
+      <Link className="btn btn-primary" to={href}>
+        <PlayIcon size={18} />
+        {label}
+      </Link>
+      {/* Everything else is a 44 circle. The words are the tooltip and the accessible name, so the
+          row stays one clean line of marks on a television. Details is offered unless the primary
+          action already opens it: a series' own button opens the series, so a second one saying
+          the same thing is one stop too many for the remote. */}
+      {href !== detailsTo && (
+        <Link className="btn action-circle" to={detailsTo} aria-label="Details">
+          <InfoIcon size={20} />
+          <span className="action-tooltip" aria-hidden="true">Details</span>
         </Link>
-        {/* Details is offered unless the primary action already opens it: a series' own button
-            opens the series, so a second one saying the same thing is one stop too many for the
-            remote. */}
-        {href !== detailsTo && (
-          <Link className="btn" to={detailsTo}>
-            <InfoIcon size={16} />
-            Details
-          </Link>
-        )}
-        {/* The same favorite the title's own page offers, so the action the viewer reaches
-            for after watching a trailer is here as well. It is a real action, not a stop
-            for the remote to cross on the way to something else. */}
-        {item.Type !== "Person" && (
-          <button
-            className={`btn icon-btn ${favorited ? "on" : ""}`}
-            type="button"
-            aria-pressed={favorited}
-            onClick={() => void toggleFavorite()}
-          >
-            <HeartIcon size={16} />
-            {favorited ? "Favorited" : "Favorite"}
-          </button>
-        )}
-        {(item.Type === "Movie" || item.Type === "Series" || episode) && <TrailerButton key={item.Id} item={item} onOpen={onTrailer} />}
+      )}
+      {/* The same favorite the title's own page offers, so the action the viewer reaches
+          for after watching a trailer is here as well. It is a real action, not a stop
+          for the remote to cross on the way to something else. */}
+      {item.Type !== "Person" && (
+        <button
+          className={`btn action-circle ${favorited ? "on" : ""}`}
+          type="button"
+          aria-pressed={favorited}
+          aria-label={favoriteLabel}
+          onClick={() => void toggleFavorite()}
+        >
+          <HeartIcon size={20} />
+          <span className="action-tooltip" aria-hidden="true">{favoriteLabel}</span>
+        </button>
+      )}
+      {canMarkWatched(item) && (
+        <button
+          className={`btn action-circle watched-action ${isWatched ? "on" : ""}`}
+          type="button"
+          aria-pressed={isWatched}
+          aria-label={watchedLabel}
+          onClick={() => void toggleWatched()}
+        >
+          <CheckIcon size={20} />
+          <span className="action-tooltip" aria-hidden="true">{watchedLabel}</span>
+        </button>
+      )}
+      {(item.Type === "Movie" || item.Type === "Series" || episode) && (
+        <TrailerButton key={item.Id} item={item} onOpen={onTrailer} iconOnly />
+      )}
+    </div>
+  )
+
+  // The open copy: the badge, the title, one fact line, the description and the buttons. It is a
+  // single column on the page's own ink - no floating block above a pane and no pane at all - and
+  // a series' season count joins the fact line rather than standing on a line of its own.
+  if (plain) {
+    return (
+      <div className="hero-copy hero-copy-plain">
+        <p className="eyebrow">{eyebrow}</p>
+        {title}
+        <SplitMeta item={item} fallback={under} />
+        {item.Overview ? <Synopsis text={item.Overview} title={item.Name || "Description"} /> : null}
+        {actions}
+        {pager}
+      </div>
+    )
+  }
+
+  return (
+    <div className="hero-copy hero-copy-glass">
+      {/* The badge and the title stand on the picture itself: they are the hero's own name, and a
+          pane behind them would read as one block with the facts under it. The 15-unit gap below
+          them is the copy's own rhythm, not the pane's padding. */}
+      <div className="hero-float">
+        <p className="eyebrow">{eyebrow}</p>
+        {title}
+      </div>
+      {/* The pane is the compact one: the facts, the description and the buttons, and nothing
+          else. It is the same dark glass as the navigation's pills, so a neon or nearly white
+          frame cannot wash out the words that are read and pressed. */}
+      <div className="hero-glass">
+        <p className="hero-episode">{under}</p>
+        {/* The line states what the title is, not what it is like. Its genres are drawn as doors on
+            its own page, where each one opens the library narrowed to that genre, so a hero's line
+            carries the title's own facts and every hero says the same thing about the title it
+            features. */}
+        <MetaLine item={item} />
+        {/* A title the server has not described simply has no description line: the copy is the
+            title, its facts and its actions, and nothing is invented to fill the space where a
+            synopsis would be. */}
+        {item.Overview ? <Synopsis text={item.Overview} title={item.Name || "Description"} /> : null}
+        {actions}
       </div>
     </div>
+  )
+}
+
+/**
+ * The hero's one fact line: year, certificate, score and a pair of genres, in that order.
+ *
+ * The open copy is a poster's own pitch, so it states the four things a viewer chooses by and
+ * leaves the rest to the title's page. A field the server did not send is left out, and the
+ * rating's star is drawn by the same rule as every other rating in the app.
+ */
+function SplitMeta({ item, fallback }: { item: Item; fallback?: string }) {
+  const fields = [
+    item.ProductionYear ? String(item.ProductionYear) : "",
+    item.OfficialRating || "",
+    typeof item.CommunityRating === "number" ? `${item.CommunityRating.toFixed(1)} ★` : "",
+    (item.Genres || []).slice(0, 2).join(", "),
+  ].filter(Boolean)
+  // A collection can have none of those fields; its count is the one fact it always has.
+  if (!fields.length) return fallback ? <p className="kicker hero-split-meta">{fallback}</p> : null
+  return (
+    <p className="kicker hero-split-meta">
+      {fields.map((text, index) => (
+        <Fragment key={index}>
+          {index > 0 ? "  ·  " : null}
+          <MetaText text={text} />
+        </Fragment>
+      ))}
+    </p>
   )
 }
 
