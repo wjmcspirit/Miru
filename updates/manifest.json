@@ -1,19 +1,19 @@
 {
     "schemaVersion":  1,
     "server":  {
-                   "version":  "0.2.41",
-                   "releaseDate":  "2026-12-10",
-                   "releaseNotes":  "Live TV uses owner key art",
+                   "version":  "0.2.42",
+                   "releaseDate":  "2026-12-11",
+                   "releaseNotes":  "The Home and Library hero now sits beside its picture on the television.",
                    "downloadUrl":  "https://github.com/wjmcspirit/miru/releases/latest/download/Miru-Server.msi",
-                   "size":  37539840,
-                   "sha256":  "2761aed7e21670c5d2a7244dd8055073312a19eb38c743020c17df893153e4af"
+                   "size":  37519360,
+                   "sha256":  "447e71aa7c7535dac71143f9c7e1d57295d101d58fd145d917817557f712392a"
                },
     "android":  {
-                    "version":  "0.2.41",
-                    "releaseDate":  "2026-12-10",
-                    "releaseNotes":  "Live TV uses owner key art",
+                    "version":  "0.2.42",
+                    "releaseDate":  "2026-12-11",
+                    "releaseNotes":  "The Home and Library hero now sits beside its picture on the television.",
                     "downloadUrl":  "https://github.com/wjmcspirit/miru/releases/latest/download/miru.apk",
-                    "size":  8682804,
-                    "sha256":  "b602cdf1b0031e6daf57f572841c4ab0d46bb19661f7783e1b15143023417b0d"
+                    "size":  8690848,
+                    "sha256":  "8df83fc7800bcc54195a0f74f57a3b73235319145ee5d40071cf669558f392a0"
                 }
 }
