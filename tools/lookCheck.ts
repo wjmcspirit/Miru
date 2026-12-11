@@ -97,7 +97,7 @@ check(
   "the open rail steps the feature's copy aside rather than covering it",
   /\.shell:has\(> \.rail:hover\),[\s\S]{0,160}?--rail-w: var\(--rail-open\)/.test(css) &&
     /\.shell \.hero\.plex \.carousel-slide \{[\s\S]{0,300}?padding: 24px 24px 24px 24px/.test(css) &&
-    /\.shell \.live-hero \{[\s\S]{0,900}?padding: 24px 24px 24px 24px/.test(css),
+    /\.shell \.live-hero \{[\s\S]{0,900}?padding: 18px 24px 18px 24px/.test(css),
   "styles.css",
 )
 check(
@@ -124,9 +124,10 @@ check(
   "styles.css",
 )
 check(
-  "the featured artwork lights the page through a 50-blur, 10% field that fades into the ink",
-  /\.shell::before \{[\s\S]{0,900}?background-image: var\(--ambient-art, none\)[\s\S]{0,400}?filter: blur\(50px\)[\s\S]{0,200}?opacity: 0\.1[\s\S]{0,700}?mask-image: linear-gradient\(to bottom, #000 0%, #000 30%,[\s\S]{0,200}?transparent 86%\)/.test(css) &&
+  "the featured artwork lights the page through a 42-blur, 22% field that fades into the ink",
+  /\.shell::before \{[\s\S]{0,900}?background-image: var\(--ambient-art, var\(--stage-ambient, none\)\)[\s\S]{0,400}?filter: blur\(42px\)[\s\S]{0,200}?opacity: 0\.22[\s\S]{0,700}?mask-image: linear-gradient\(to bottom, #000 0%, #000 36%,[\s\S]{0,200}?transparent 94%\)/.test(css) &&
     /shell\.style\.setProperty\("--ambient-art"/.test(stage) &&
+    /shell\.style\.setProperty\("--stage-ambient"/.test(stage) &&
     /useShellAmbient\(ambientSrc\)/.test(readFileSync("src/components/HeroCarousel.tsx", "utf8")) &&
     /useShellAmbient\(heroArtwork\?\.src/.test(readFileSync("src/components/LiveTvGuide.tsx", "utf8")),
   "styles.css, Stage.tsx and the two heroes",

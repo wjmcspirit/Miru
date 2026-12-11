@@ -123,7 +123,7 @@ check(
 check(
   "the focused guide item pins its art into the shared wide dynamic Stage without changing playback routing",
   liveGuide.includes('cachedLiveTvArtwork(userId, program, channel, "wide", "large")') &&
-    liveGuide.includes("usePinnedArt(heroArtwork, false, true") &&
+    liveGuide.includes("usePinnedArt(heroArtwork?.item || null, false, true") &&
     library.includes("useCinemaStage(Boolean(movies || shows || collections || live), live)") &&
     stage.includes("const CINEMA_WIDE_LOOK") &&
     liveGuide.includes("to={channelPlayHref(channel.Id)}") &&

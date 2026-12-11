@@ -220,6 +220,19 @@ export function StageProvider({ children }: { children: ReactNode }) {
   wasHoverDriven.current = hoverDriven
   const reelSource = still || !look.reel ? null : focus?.Id && focus.Id === pinned?.Id ? pinned : null
   const reelId = reelSource?.Type === "Movie" || reelSource?.Type === "Series" ? reelSource.Id : reelSource?.Type === "Episode" ? reelSource.SeriesId || null : null
+  // Every page hands the shell its own picture: the artwork the stage is showing is also the
+  // ambient wash under the page (`.shell::before`). A framed hero writes `--ambient-art` itself and
+  // wins; this is the fallback, so a detail or a grid page without a hero is not a flat ink. The
+  // two writers use separate properties, so one clearing cannot take the other's picture away.
+  useEffect(() => {
+    const shell = document.querySelector<HTMLElement>(".shell")
+    if (!shell) return
+    if (art) shell.style.setProperty("--stage-ambient", `url("${art}")`)
+    else shell.style.removeProperty("--stage-ambient")
+    return () => {
+      shell.style.removeProperty("--stage-ambient")
+    }
+  }, [art])
 
   return (
     <StageActionsContext.Provider value={actions}>

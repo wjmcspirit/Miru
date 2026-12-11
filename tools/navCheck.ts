@@ -420,7 +420,7 @@ function shell() {
   bodyNode = new El("body")
   active = null
   const side = new El("header", "side")
-  const nav = new El("nav", "side-nav")
+  const nav = new El("nav", "rail side-nav")
   const rail = new El("a", "nav active").attr("href", "/")
   rail.text = "Home"
   rail.place(60, 24, 48, 48)
@@ -1234,11 +1234,11 @@ function testSeasonPageWalk() {
 }
 
 /**
- * A press of Down from the navigation rail enters the page's own content.
+ * A press towards the page from the navigation rail enters the page's own content.
  *
- * The rail sits above the page, so Down from it is the viewer asking for what the page holds -
- * and the answer is the band they were last in, or the first one on screen. A page scrolled down
- * its own length used to answer with whichever band happened to sit nearest the top of the
+ * The rail is a column beside the page, so Right from it is the viewer asking for what the page
+ * holds - and the answer is the band they were last in, or the first one on screen. A page scrolled
+ * down its own length used to answer with whichever band happened to sit nearest the top of the
  * screen, which on a season page is the cast: the remote landed below the episode row the viewer
  * had been browsing, and the row they came for was left above them, unvisited.
  */
@@ -1262,9 +1262,9 @@ function testRailEntry() {
     `cast ${cast.rect.top}, row ${row.rect.top}, rail ${page.rail.rect.top}`,
   )
 
-  moveFocus("ArrowDown")
+  moveFocus("ArrowRight")
   check(
-    "Down from the rail returns to the row the viewer was in, not to the cast below it",
+    "Right from the rail returns to the row the viewer was in, not to the cast below it",
     active !== null && season.block.cards.includes(active),
     label(active),
   )

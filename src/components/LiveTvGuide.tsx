@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import {
   channelPlayHref,
   guideWindowStale,
@@ -69,6 +69,31 @@ export function LiveTvGuide({
   const [heroArtwork, setHeroArtwork] = useState<{ item: Item; src: string } | null>(null)
   const boxRef = useRef<HTMLDivElement>(null)
   const screenRef = useRef<HTMLElement>(null)
+  // A television gives the guide the screen under its one-bar hero: the rows are measured against
+  // the box the page gives them, so the tuner's channels sit on the screen without a scroll. The CSS
+  // keeps the floor a row needs for two lines of a programme's name; a guide with more channels than
+  // that floor allows keeps its scroller, as before.
+  useLayoutEffect(() => {
+    const box = boxRef.current
+    const guide = screenRef.current
+    if (!box || !guide || !document.documentElement.classList.contains("television")) return
+    const fit = () => {
+      const count = guide.querySelectorAll(".live-guide-table > .live-guide-row").length || channels.length
+      if (!count || box.clientHeight < 120) return
+      const style = getComputedStyle(guide)
+      const table = guide.querySelector<HTMLElement>(".live-guide-table")
+      const tableStyle = table ? getComputedStyle(table) : style
+      const gap = parseFloat(tableStyle.rowGap) || 5
+      const time = parseFloat(style.getPropertyValue("--guide-time-h")) || 32
+      const padding = (parseFloat(tableStyle.paddingTop) || 8) + (parseFloat(tableStyle.paddingBottom) || 10)
+      const row = Math.floor((box.clientHeight - padding - time - gap * count) / count)
+      guide.style.setProperty("--guide-row-h", `${Math.max(36, Math.min(84, row))}px`)
+    }
+    fit()
+    const observer = new ResizeObserver(fit)
+    observer.observe(box)
+    return () => observer.disconnect()
+  }, [channels.length])
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), CLOCK_TICK)
     return () => clearInterval(timer)

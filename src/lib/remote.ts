@@ -175,7 +175,7 @@ export function pageIsDrawing() {
  * enters a page, and the page has to be able to answer it with something of its own.
  */
 export function landingControl(nodes: HTMLElement[]): HTMLElement | null {
-  const controls = nodes.filter((node) => !node.closest(".side") && !isTextField(node))
+  const controls = nodes.filter((node) => !node.closest(".rail") && !isTextField(node))
   const shown = controls.filter(onScreen)
   const primary = shown.find((node) => node.closest(".hero .btn-primary, .detail-hero .btn-primary"))
   if (primary) return primary
@@ -225,7 +225,7 @@ function focusSnapshot(scope?: HTMLElement): FocusItem[] {
 }
 
 function place(node: HTMLElement) {
-  if (node.closest(".side")) return "side"
+  if (node.closest(".rail")) return "rail"
   return "main"
 }
 
@@ -372,8 +372,8 @@ function focusNode(node: HTMLElement, column = true) {
   if (node.classList.contains("live-guide-cell")) returnGuide = node
   rememberSeat(node)
   node.focus({ preventScroll: true })
-  if (node.closest(".side")) {
-    const rail = node.closest(".side-nav")
+  if (node.closest(".rail")) {
+    const rail = node.closest(".rail-links")
     if (rail instanceof HTMLElement) scrollInside(rail, node)
     return
   }
@@ -541,15 +541,9 @@ function placeWithin(main: HTMLElement, node: HTMLElement, pad = 16) {
 function park(main: HTMLElement, target: HTMLElement, pad: number) {
   const mainTop = main.getBoundingClientRect().top
   const scale = scrollScale(main)
-  // The navigation is fixed above the scroll column on some layouts and overlays the top of it
-  // on full-bleed screens. Always measure the actual visible rail: otherwise a D-pad move parks
-  // the focused row at the column's top while the rail is covering it.
-  const rail = document.querySelector<HTMLElement>(".shell > .side")
-  const railRect = rail?.getBoundingClientRect()
-  const railInset = railRect && railRect.bottom > mainTop && railRect.top < window.innerHeight
-    ? Math.max(0, (railRect.bottom - mainTop) / scale)
-    : 0
-  const top = Math.max(pad, railInset + pad)
+  // The rail is a fixed column at the left of the screen, not a bar above the page, so there is no
+  // top inset to measure here: the page's own top is the reference for parking a row.
+  const top = pad
   const delta = (target.getBoundingClientRect().top - mainTop) / scale - top
   if (Math.abs(delta) < 3) return
   const max = main.scrollHeight - main.clientHeight
@@ -989,7 +983,7 @@ function rememberSeat(node: HTMLElement | null) {
   if (!node || !seatRoute) return
   // The rail is navigation rather than a place in a page, and an option in an open menu is
   // not a place in a page either: neither is what Back should return to.
-  if (node.closest(".side, .tool-pop, .trailer-pop, .description-pop")) return
+  if (node.closest(".rail, .tool-pop, .trailer-pop, .description-pop")) return
   const seat = captureSeat(node)
   if (!seat) return
   seats.delete(seatRoute)
@@ -1130,7 +1124,7 @@ function laneFor(band: string): HTMLElement | null {
 }
 
 function firstControl(band: HTMLElement): HTMLElement | null {
-  return [...band.querySelectorAll<HTMLElement>(FOCUSABLE)].find((node) => visible(node) && !node.closest(".side")) || null
+  return [...band.querySelectorAll<HTMLElement>(FOCUSABLE)].find((node) => visible(node) && !node.closest(".rail")) || null
 }
 
 /**
@@ -1142,7 +1136,7 @@ function firstControl(band: HTMLElement): HTMLElement | null {
  */
 function seatTarget(seat: NavSeat): HTMLElement | null {
   const matching = [...document.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
-    (node) => !node.closest(".side") && visible(node) && controlKey(node) === seat.key,
+    (node) => !node.closest(".rail") && visible(node) && controlKey(node) === seat.key,
   )
   if (matching.length === 0) return null
   if (!seat.band) return matching[seat.seat] || matching[0]
@@ -1340,12 +1334,12 @@ export function restoreSeat(route: string, insist: boolean, onGiveUp: () => void
 }
 
 function cross(from: HTMLElement, to: HTMLElement) {
-  if (place(from) === "main" && place(to) === "side") {
-    returnMain = from
-    returnSide = to
-  } else if (place(from) === "side" && place(to) === "main") {
+  if (place(from) === "rail" && place(to) === "main") {
     returnSide = from
     returnMain = to
+  } else if (place(from) === "main" && place(to) === "rail") {
+    returnMain = from
+    returnSide = to
   }
   focusNode(to)
 }
@@ -1383,7 +1377,7 @@ function sidewaysScope(key: string, active: HTMLElement | null) {
   // A control that is no longer in the page has no band on screen to be measured, which is also how
   // the press below treats one.
   if (!active || !active.isConnected) return undefined
-  if (active.closest(".side, .tool-pop, .trailer-pop, .description-pop")) return undefined
+  if (active.closest(".rail, .tool-pop, .trailer-pop, .description-pop")) return undefined
   const band = containerOf(active)
   if (!band) return undefined
   const sort = kind(band)
@@ -1461,7 +1455,7 @@ export function moveFocus(key: string) {
     }
     // A page with no content at all can still offer the navigation, but only on
     // a deliberate Up/Left/Right: Down never sends focus to the top navigation.
-    const nav = items.find((item) => place(item.node) === "side")
+    const nav = items.find((item) => place(item.node) === "rail")
     if (nav && key !== "ArrowDown") focusNode(nav.node)
     return
   }
@@ -1482,16 +1476,22 @@ export function moveFocus(key: string) {
     return
   }
   const main = items.filter((item) => place(item.node) === "main")
-  const side = items.filter((item) => place(item.node) === "side")
-  const menu = current.node.closest(".side")
+  const rail = items.filter((item) => place(item.node) === "rail")
+  const menu = current.node.closest(".rail")
   if (menu instanceof HTMLElement) {
+    // The rail is a column: Up and Down walk its destinations, and Right is the only way into the
+    // page. It used to answer Left and Right and leave on Down, which is the opposite of a column
+    // and left the viewer unable to go back and forth between the menu and the page.
     const tabs = items.filter((item) => menu.contains(item.node))
-    if (key === "ArrowLeft" || key === "ArrowRight") {
-      const next = rowNeighbor(current, tabs, key)
+    if (key === "ArrowUp" || key === "ArrowDown") {
+      const next = stepList(current, tabs, key)
       if (next) focusNode(next.node)
-    } else if (key === "ArrowDown") {
+      return
+    }
+    if (key === "ArrowRight") {
       const target = (alive(returnMain) ? returnMain : null) || enterRow(current, main)?.node || null
       if (target) cross(current.node, target)
+      return
     }
     return
   }
@@ -1504,6 +1504,11 @@ export function moveFocus(key: string) {
       if (band && kind(band) === "strip") rememberLane(beside, inside)
       focusNode(beside.node)
       return
+    }
+    // Left at the left edge of a row is the way back to the navigation: the rail stands beside the
+    // page, so a press towards it is the press the viewer makes to go back and forth.
+    if (key === "ArrowLeft" && (!band || kind(band) === "strip")) {
+      focusMenu(current.node, rail.map((item) => item.node))
     }
     return
   }
@@ -1519,7 +1524,7 @@ export function moveFocus(key: string) {
       }
       const next = nearest(current, main, key)
       if (next) focusNode(next.node)
-      else if (dir < 0) focusMenu(current.node, side.map((item) => item.node))
+      else if (dir < 0) focusMenu(current.node, rail.map((item) => item.node))
       return
     }
     // The guide's panel stands above its grid rather than inside it, so Up from the top row would
@@ -1548,7 +1553,7 @@ export function moveFocus(key: string) {
       const neighbor = bands[bands.indexOf(band) + dir]
       const next = neighbor ? landing(neighbor, main.filter((item) => neighbor.contains(item.node)), current, dir) : nearest(current, main, key)
       if (next) focusNode(next.node)
-      else if (dir < 0) focusMenu(current.node, side.map((item) => item.node))
+      else if (dir < 0) focusMenu(current.node, rail.map((item) => item.node))
       return
     }
     if (kind(band) !== "strip") {
@@ -1564,7 +1569,7 @@ export function moveFocus(key: string) {
     const neighbor = bands[index + dir]
     const next = neighbor ? landing(neighbor, main.filter((item) => neighbor.contains(item.node)), current, dir) : nearest(current, main, key)
     if (next) focusNode(next.node)
-    else if (dir < 0) focusMenu(current.node, side.map((item) => item.node))
+    else if (dir < 0) focusMenu(current.node, rail.map((item) => item.node))
   }
 }
 
