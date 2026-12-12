@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import * as api from "../lib/api"
+import { isPhoneScreen } from "../lib/device"
 import { backdropSrc } from "../lib/images"
 import { usePrefs, useSession } from "../session"
 
@@ -11,9 +12,12 @@ export function Screensaver() {
   const [index, setIndex] = useState(0)
   const [now, setNow] = useState(() => new Date())
   const hold = useRef(0)
+  // A phone does not need this screen: it sleeps on its own, and the preview event must not put
+  // artwork over a phone that is being used.
+  const phone = isPhoneScreen()
 
   useEffect(() => {
-    if (prefs.screensaverMinutes <= 0) return
+    if (phone || prefs.screensaverMinutes <= 0) return
     let timer = window.setTimeout(() => setActive(true), prefs.screensaverMinutes * 60_000)
     const wake = () => {
       if (Date.now() < hold.current) return
@@ -34,7 +38,7 @@ export function Screensaver() {
       window.removeEventListener("keydown", wake)
       window.removeEventListener("miru-screensaver", preview)
     }
-  }, [prefs.screensaverMinutes])
+  }, [phone, prefs.screensaverMinutes])
 
   useEffect(() => {
     if (!active) return
@@ -65,7 +69,7 @@ export function Screensaver() {
     return () => window.clearInterval(timer)
   }, [active, prefs.showClock])
 
-  if (!active || images.length === 0) return null
+  if (phone || !active || images.length === 0) return null
   const src = images[index % images.length]
 
   return (

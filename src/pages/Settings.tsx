@@ -7,6 +7,7 @@ import { ChevronIcon } from "../components/Icons"
 import { Choice, Pick, SettingsRow, Stepper, Switch, type Option } from "../components/SettingsControls"
 import { SettingsBackdrop } from "../components/SettingsBackdrop"
 import * as api from "../lib/api"
+import { isPhoneScreen } from "../lib/device"
 import { CARD_SIZES, CARD_STYLES, isLiveTvLibrary, mergeHomeRows } from "../lib/homeLayout"
 import { noteBackKeydown, ownBack, placeFocus } from "../lib/remote"
 import { QUALITY_CHOICES } from "../lib/quality"
@@ -107,6 +108,15 @@ const SECTIONS: { id: SectionId; name: string; hint: string; group: SectionGroup
   { id: "metadata", name: "Titles and artwork", hint: "Match a title to its real name, and choose its poster or backdrop.", group: "system" },
   { id: "about", name: "About", hint: "Version, updates and diagnostics.", group: "system" },
 ]
+
+/** The phone has no screensaver page, so its card must not promise one. Every other device keeps
+ *  the full description. */
+function sectionHint(section: (typeof SECTIONS)[number]) {
+  if (section.id === "appearance" && isPhoneScreen()) {
+    return "Titles under posters, logo artwork on heroes and title pages, scores, the clock and theme music."
+  }
+  return section.hint
+}
 
 export function SettingsPage() {
   const { section } = useParams<{ section?: string }>()
@@ -234,10 +244,13 @@ export function SettingsPage() {
       return `${prefs.homeStyle === "compact" ? "Compact" : "Cinema"} · ${shape} · ${size} · ${shown} of ${rows.length} rows`
     }
     if (id === "appearance") {
-      const screensaver = prefs.screensaverMinutes === 0 ? "No screensaver" : `${prefs.screensaverMinutes} min screensaver`
+      // A phone has no screensaver rows to summarize; its card names only the settings it has.
+      const screensaver = isPhoneScreen()
+        ? ""
+        : ` · ${prefs.screensaverMinutes === 0 ? "No screensaver" : `${prefs.screensaverMinutes} min screensaver`}`
       // Short enough to stay on one line beside the hint: the card is a summary, and the page it
       // opens spells each of these out.
-      return `${prefs.showClock ? "Clock on" : "Clock off"} · ${prefs.themeMusic ? "Music on" : "Music off"} · ${screensaver}`
+      return `${prefs.showClock ? "Clock on" : "Clock off"} · ${prefs.themeMusic ? "Music on" : "Music off"}${screensaver}`
     }
     if (id === "playback") {
       return `${prefs.maxBitrate / 1_000_000} Mbps`
@@ -283,7 +296,7 @@ export function SettingsPage() {
                   >
                     <span className="settings-card-copy">
                       <span className="settings-card-name">{entry.name}</span>
-                      <span className="hint">{entry.hint}</span>
+                      <span className="hint">{sectionHint(entry)}</span>
                     </span>
                     <span className="settings-card-value">{summarize(entry.id)}</span>
                     <ChevronIcon direction="right" size={20} />
@@ -306,7 +319,7 @@ export function SettingsPage() {
           Settings
         </button>
         <h1>{active.name}</h1>
-        <p className="hint">{active.hint}</p>
+        <p className="hint">{sectionHint(active)}</p>
       </header>
       {active.id === "metadata" && (
         <section className="settings-section" aria-labelledby="metadata-heading">
@@ -503,6 +516,7 @@ function CustomizeSection() {
 /** What is on screen and what is heard while browsing. */
 function AppearanceSection() {
   const { prefs, setPrefs } = usePrefs()
+  const phone = isPhoneScreen()
   return (
     <>
       <section className="settings-section" aria-labelledby="artwork-heading">
@@ -535,27 +549,31 @@ function AppearanceSection() {
         <SettingsRow title="Clock" hint="Show the time in the top bar, beside Search and Settings.">
           <Switch label="Clock" checked={prefs.showClock} onChange={(showClock) => setPrefs({ showClock })} />
         </SettingsRow>
-        <SettingsRow title="Screensaver" hint="After this long without a remote press, artwork fills the screen until you press again.">
-          <Pick
-            label="Screensaver"
-            value={prefs.screensaverMinutes}
-            options={SCREENSAVERS}
-            onChange={(screensaverMinutes) => setPrefs({ screensaverMinutes })}
-          />
-        </SettingsRow>
-        <SettingsRow title="Screensaver speed" hint="How quickly the pictures change.">
-          <Pick
-            label="Screensaver speed"
-            value={prefs.screensaverSeconds}
-            options={SCREENSAVER_SPEEDS}
-            onChange={(screensaverSeconds) => setPrefs({ screensaverSeconds })}
-          />
-        </SettingsRow>
-        <SettingsRow title="Preview screensaver" hint="Start it now, to see how it looks.">
-          <button className="btn" type="button" onClick={() => window.dispatchEvent(new Event("miru-screensaver"))}>
-            Preview
-          </button>
-        </SettingsRow>
+        {!phone && (
+          <>
+            <SettingsRow title="Screensaver" hint="After this long without a remote press, artwork fills the screen until you press again.">
+              <Pick
+                label="Screensaver"
+                value={prefs.screensaverMinutes}
+                options={SCREENSAVERS}
+                onChange={(screensaverMinutes) => setPrefs({ screensaverMinutes })}
+              />
+            </SettingsRow>
+            <SettingsRow title="Screensaver speed" hint="How quickly the pictures change.">
+              <Pick
+                label="Screensaver speed"
+                value={prefs.screensaverSeconds}
+                options={SCREENSAVER_SPEEDS}
+                onChange={(screensaverSeconds) => setPrefs({ screensaverSeconds })}
+              />
+            </SettingsRow>
+            <SettingsRow title="Preview screensaver" hint="Start it now, to see how it looks.">
+              <button className="btn" type="button" onClick={() => window.dispatchEvent(new Event("miru-screensaver"))}>
+                Preview
+              </button>
+            </SettingsRow>
+          </>
+        )}
       </section>
 
       <section className="settings-section" aria-labelledby="sound-heading">

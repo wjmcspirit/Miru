@@ -22,6 +22,7 @@ import { favoriteVersion, favoriteWritten, keptShelf, rememberShelf } from "../s
 import { loadPrefs, updatePrefs, watchPrefs } from "../src/lib/storage"
 import { libraryToolNeighbor, libraryTools } from "../src/lib/toolMenu"
 import { rowSize } from "../src/lib/homeLayout"
+import { isPhoneScreenAt } from "../src/lib/device"
 import { moveFocus, ownArrows } from "../src/lib/remote"
 import { canFavorite, canMarkWatched } from "../src/lib/format"
 import { audioOptions, subtitleOptions } from "../src/lib/playerMenu"
@@ -274,7 +275,7 @@ function checkOpeningView() {
   same(
     "a show library's sorts are the shared ones followed by its own",
     librarySorts("tvshows").map((option) => option.id),
-    ["SortName", "DateCreated", "PremiereDate", "CommunityRating", "ProductionYear", EPISODE_SORT],
+    ["SortName", "DateCreated", "PremiereDate", "UserRating", "ServerRating", "CommunityRating", "ProductionYear", EPISODE_SORT],
   )
   same("a library that is not shows is not offered the newest-episodes sort", librarySorts("movies").some((option) => option.id === EPISODE_SORT), false)
   same("a library of collections is not offered Rating, which its items cannot answer", librarySorts("boxsets").some((option) => option.id === "CommunityRating"), false)
@@ -550,6 +551,14 @@ function checkOtherWindows() {
   holder.window = had
 }
 
+/** A phone must never offer the screensaver; the TV and the desktop keep it. */
+function checkPhoneScreens() {
+  same("a portrait phone has no screensaver", isPhoneScreenAt(390, true, false), true)
+  same("a landscape phone has no screensaver", isPhoneScreenAt(390, false, false), true)
+  same("a television keeps its screensaver at 960 x 540", isPhoneScreenAt(540, false, true), false)
+  same("a desktop keeps its screensaver", isPhoneScreenAt(900, false, false), false)
+}
+
 installStore()
 checkToolbarWalk()
 checkPosterSize()
@@ -564,5 +573,6 @@ checkWatchedPages()
 checkPlayerMenus()
 checkOneWritePath()
 checkOtherWindows()
+checkPhoneScreens()
 console.log(failures === 0 ? "\nAll checks passed." : `\n${failures} check(s) failed.`)
 if (failures > 0) throw new Error(`${failures} check(s) failed`)
