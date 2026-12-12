@@ -4,7 +4,7 @@ import os from "node:os"
 import path from "node:path"
 
 /**
- * The settings file of a Miru server, kept beside the app's own data rather than in the folder
+ * The settings file of a TUVO server, kept beside the app's own data rather than in the folder
  * the code lives in, so a server installed once keeps its folders, accounts and history.
  */
 
@@ -90,12 +90,12 @@ export function dataDir() {
 }
 
 export function freshConfig(): MiruConfig {
-  const name = (os.hostname() || "Miru").replace(/\.local$/i, "")
+  const name = (os.hostname() || "TUVO").replace(/\.local$/i, "")
   return {
     version: 1,
     setupComplete: false,
-    serverName: name ? `${name} Miru` : "Miru Server",
-    userName: "Miru",
+    serverName: name ? `${name} TUVO` : "TUVO SERVER",
+    userName: "TUVO",
     passwordSalt: "",
     passwordHash: "",
     folders: [],
@@ -113,6 +113,12 @@ export async function loadConfig(): Promise<MiruConfig | null> {
     // server whose settings file already has one keeps its folders, account and port.
     const text = (await fs.readFile(configPath(), "utf8")).replace(/^\uFEFF/, "")
     const raw = JSON.parse(text) as Partial<MiruConfig>
+    // A server set up before the rename keeps its settings, but an untouched default name still
+    // reads as the old brand. Only the exact default is moved; a name the viewer chose is theirs.
+    const hostName = (os.hostname() || "TUVO").replace(/\.local$/i, "")
+    if (raw.serverName === `${hostName} Miru` || raw.serverName === "Miru Server") {
+      raw.serverName = hostName ? `${hostName} TUVO` : "TUVO SERVER"
+    }
     const base = freshConfig()
     return {
       ...base,
@@ -134,7 +140,21 @@ export async function saveConfig(config: MiruConfig): Promise<void> {
   const file = configPath()
   const temporary = `${file}.tmp`
   await fs.writeFile(temporary, JSON.stringify(config, null, 2), "utf8")
-  await fs.rename(temporary, file)
+  // Windows can hold the old file briefly while a scanner or another reader has it open, and
+  // the rename then fails with EPERM. Retry before giving up, and never leave a stale temporary
+  // file behind for the next save.
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await fs.rename(temporary, file)
+      return
+    } catch (error) {
+      if (attempt >= 4) {
+        await fs.rm(temporary, { force: true }).catch(() => {})
+        throw error
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50 * (attempt + 1)))
+    }
+  }
 }
 
 export function hashPassword(password: string) {

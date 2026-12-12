@@ -134,7 +134,7 @@ export function LoginPage() {
     <main className="gate gate-login">
       <form className="panel login-panel" onSubmit={onSubmit}>
         <div className="gate-brand">
-          <img className="gate-logo" src={LOGO_SRC} alt="Miru" />
+          <img className="gate-logo" src={LOGO_SRC} alt="TUVO" />
           <h1>Sign in</h1>
         </div>
         {offline && <p className="error">{offline}</p>}

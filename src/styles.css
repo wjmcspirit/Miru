@@ -1,42 +1,42 @@
 :root {
-  /* INK & EMBER. One ink, one warm white, one accent: the artwork is the only thing on screen
-     allowed to be loud. Nothing here is a gradient, a glow or a tint of its own, and every
-     surface is the same ink at one of three heights. */
-  --bg: #121212;
-  --bg-rgb: 18, 18, 18;
-  --raise: #14161a;
-  --raise-2: #1b1e23;
-  --line: rgba(246, 242, 233, 0.08);
-  --text: #f6f2e9;
-  --muted: #a7aebb;
+  /* TUVO. One midnight ink, one crisp white, solar orange for the action, and electric cyan and
+     neon blue for the focus and the second light. The artwork is the only thing on screen allowed
+     to be louder than the brand. */
+  --bg: #0a0d14;
+  --bg-rgb: 10, 13, 20;
+  --raise: #0b0f19;
+  --raise-2: #121a26;
+  --line: rgba(245, 247, 250, 0.08);
+  --text: #f5f7fa;
+  --muted: #9aa6b8;
   /* The step between a title and its metadata: a fact line, a card's subtitle and a section heading
      are read from across the room over whatever artwork is behind them, and `--muted` is the tone
      for text that sits on the page itself. */
-  --muted-strong: #c8cdd6;
-  --faint: #6e7783;
-  /* The MIRU brand: blue is the interactive colour, orange is the warm accent, and the gradient
-     between them is the signature. `--accent-2` and `--violet` stay as compatibility names for
-     older rules; they now resolve to the approved brand colours instead of a second palette. */
-  --brand-blue: #00b7ff;
-  --brand-blue-rgb: 0, 183, 255;
-  --brand-orange: #ff8a00;
-  --brand-orange-rgb: 255, 138, 0;
+  --muted-strong: #c4cedd;
+  --faint: #6b7788;
+  /* The TUVO brand: solar orange is the action, electric cyan is the focus and the second light,
+     and neon blue is the deeper secondary. The ribbon's orange-to-cyan sweep is the signature.
+     `--accent-2` and `--violet` stay as compatibility names for older rules. */
+  --brand-blue: #00e5ff;
+  --brand-blue-rgb: 0, 229, 255;
+  --brand-orange: #ff6b00;
+  --brand-orange-rgb: 255, 107, 0;
   --brand-white: #ffffff;
-  --accent: var(--brand-blue);
-  --accent-2: var(--brand-orange);
-  --accent-ink: #061018;
+  --accent: var(--brand-orange);
+  --accent-2: var(--brand-blue);
+  --accent-ink: #ffffff;
   --hero-accent-r: 0;
-  --hero-accent-g: 183;
+  --hero-accent-g: 229;
   --hero-accent-b: 255;
   --hero-accent-ink-r: 6;
   --hero-accent-ink-g: 16;
   --hero-accent-ink-b: 24;
-  --neon: linear-gradient(105deg, var(--brand-blue) 0%, var(--brand-orange) 100%);
+  --neon: linear-gradient(105deg, var(--brand-orange) 0%, var(--brand-blue) 100%);
   --violet: var(--brand-blue);
   --danger: #ff8a7a;
   --star: var(--brand-orange);
-  --side: #0b0c0e;
-  /* One focus language in the brand's blue: a ring with a dark edge under it, drawn the same on a
+  --side: #0b0f19;
+  /* One focus language in electric cyan: a ring with a dark edge under it, drawn the same on a
      button, a poster, a tab and a key. */
   --focus: var(--brand-blue);
   /* The content boundary the whole app lines up on. `.main` begins at `--page-pad`, a strip's
@@ -119,7 +119,7 @@ h1, h2, h3 {
   gap: 16px;
   padding: 32px;
   border-radius: 28px;
-  background: rgba(16, 17, 22, 0.92);
+  background: rgba(11, 15, 25, 0.92);
   border: 1px solid var(--line);
   box-shadow: var(--shadow);
 }
@@ -141,7 +141,7 @@ h1, h2, h3 {
   height: 56px;
   width: auto;
   margin: 0 0 8px;
-  filter: drop-shadow(0 12px 22px rgba(70, 130, 255, 0.28));
+  filter: drop-shadow(0 12px 22px rgba(255, 107, 0, 0.28));
 }
 .gate-brand h1 { font-size: 36px; color: var(--text); }
 /* Login gate: a compact, balanced card. The gate is measured against the usable
@@ -221,7 +221,7 @@ h1, h2, h3 {
 .field input, select {
   width: 100%;
   border: 1px solid var(--line);
-  background: #0c0d11;
+  background: #0b0f19;
   border-radius: 14px;
   padding: 12px 14px;
   color: var(--text);
@@ -234,7 +234,7 @@ h1, h2, h3 {
   width: 100%;
   text-align: left;
   border: 1px solid var(--line);
-  background: #0c0d11;
+  background: #0b0f19;
   border-radius: 14px;
   padding: 12px 14px;
 }
@@ -290,7 +290,7 @@ h1, h2, h3 {
   padding: 0 16px;
   border: 1px solid rgba(var(--brand-blue-rgb), 0.3);
   border-radius: 12px;
-  background: rgba(12, 13, 17, 0.86);
+  background: rgba(11, 15, 25, 0.86);
   color: var(--text);
   font-size: 15px;
   font-weight: 600;
@@ -384,7 +384,7 @@ h1, h2, h3 {
   min-height: 48px;
   padding: 10px 16px 10px 44px;
   border-color: rgba(var(--brand-blue-rgb), 0.3);
-  background: rgba(12, 13, 17, 0.86);
+  background: rgba(11, 15, 25, 0.86);
   font-size: 17px;
 }
 .search-field input:focus-visible {
@@ -432,7 +432,7 @@ h1, h2, h3 {
   font-size: 14px;
   border: 1px solid var(--line);
   border-radius: 999px;
-  background: rgba(12, 13, 17, 0.72);
+  background: rgba(11, 15, 25, 0.72);
   color: var(--text);
   text-decoration: none;
 }
@@ -455,7 +455,7 @@ h1, h2, h3 {
   font-size: 14px;
   border: 1px solid var(--line);
   border-radius: 999px;
-  background: rgba(12, 13, 17, 0.72);
+  background: rgba(11, 15, 25, 0.72);
   color: var(--text);
 }
 /* D-pad keyboard: tighter rows and padding, but every key is still a full television
@@ -468,7 +468,7 @@ h1, h2, h3 {
   padding: 0 8px;
   border: 1px solid var(--line);
   border-radius: 11px;
-  background: rgba(12, 13, 17, 0.72);
+  background: rgba(11, 15, 25, 0.72);
   color: var(--text);
   font-size: 17px;
   font-weight: 600;
@@ -541,9 +541,9 @@ h1, h2, h3 {
   font-variant-numeric: tabular-nums;
 }
 .rating-you {
-  color: #00b7ff;
-  background: rgba(0, 183, 255, 0.13);
-  border: 1px solid rgba(0, 183, 255, 0.45);
+  color: #00e5ff;
+  background: rgba(0, 229, 255, 0.13);
+  border: 1px solid rgba(0, 229, 255, 0.45);
 }
 .rating-server {
   color: var(--muted);
@@ -575,12 +575,12 @@ h1, h2, h3 {
   padding: 24px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 18px;
-  background: #111821;
+  background: #0b0f19;
   box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55);
   color: var(--ink);
 }
 .rating-dialog h2 { margin: 4px 0 6px; font-size: 22px; }
-.rating-dialog .kicker { margin: 0; color: #00b7ff; }
+.rating-dialog .kicker { margin: 0; color: #00e5ff; }
 .rating-current { margin: 0 0 18px; color: var(--muted); font-size: 14px; }
 .rating-stars {
   display: grid;
@@ -605,7 +605,7 @@ h1, h2, h3 {
 }
 .rating-star:hover,
 .rating-star:focus-visible {
-  border-color: #00b7ff;
+  border-color: #00e5ff;
   color: #fff;
   outline: 2px solid var(--focus);
   outline-offset: 2px;
@@ -641,11 +641,11 @@ h1, h2, h3 {
 .btn:hover { background: rgba(255, 255, 255, 0.08); }
 .btn:disabled { opacity: 0.55; cursor: default; }
 .btn-primary {
-  background: var(--neon);
-  color: var(--accent-ink);
+  background: var(--brand-orange);
+  color: #fff;
   border-color: transparent;
   font-weight: 600;
-  box-shadow: 0 10px 24px rgba(var(--brand-blue-rgb), 0.28);
+  box-shadow: 0 10px 24px rgba(var(--brand-orange-rgb), 0.28);
 }
 .btn-primary:hover { filter: brightness(1.08); }
 .icon-btn.on {
@@ -716,7 +716,7 @@ h1, h2, h3 {
 @property --art-deep-g { syntax: "<number>"; inherits: true; initial-value: 9; }
 @property --art-deep-b { syntax: "<number>"; inherits: true; initial-value: 11; }
 @property --hero-accent-r { syntax: "<number>"; inherits: true; initial-value: 0; }
-@property --hero-accent-g { syntax: "<number>"; inherits: true; initial-value: 183; }
+@property --hero-accent-g { syntax: "<number>"; inherits: true; initial-value: 229; }
 @property --hero-accent-b { syntax: "<number>"; inherits: true; initial-value: 255; }
 @property --hero-accent-ink-r { syntax: "<number>"; inherits: true; initial-value: 6; }
 @property --hero-accent-ink-g { syntax: "<number>"; inherits: true; initial-value: 16; }
@@ -943,9 +943,9 @@ h1, h2, h3 {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(980px 520px at 14% 0%, rgba(46, 170, 255, 0.16), transparent 62%),
-    radial-gradient(720px 420px at 90% 8%, rgba(150, 90, 220, 0.12), transparent 58%),
-    #09090b;
+    radial-gradient(980px 520px at 14% 0%, rgba(0, 229, 255, 0.16), transparent 62%),
+    radial-gradient(720px 420px at 90% 8%, rgba(0, 119, 255, 0.12), transparent 58%),
+    #0a0d14;
 }
 @media (prefers-reduced-motion: reduce) {
   .stage-img,
@@ -1039,8 +1039,8 @@ h1, h2, h3 {
   height: 120px;
   background: linear-gradient(
     180deg,
-    rgba(18, 18, 18, 0.85) 0%,
-    rgba(18, 18, 18, 0) 100%
+    rgba(11, 15, 25, 0.85) 0%,
+    rgba(11, 15, 25, 0) 100%
   );
   pointer-events: none;
 }
@@ -1097,7 +1097,7 @@ h1, h2, h3 {
   margin: 0;
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 999px;
-  background: rgba(18, 18, 18, 0.74);
+  background: rgba(11, 15, 25, 0.74);
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
   box-shadow: 0 8px 26px rgba(0, 0, 0, 0.18);
@@ -1116,7 +1116,7 @@ h1, h2, h3 {
   padding: 5px 8px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 999px;
-  background: rgba(18, 18, 18, 0.74);
+  background: rgba(11, 15, 25, 0.74);
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
   box-shadow: 0 8px 26px rgba(0, 0, 0, 0.18);
@@ -1253,7 +1253,7 @@ html.handheld .nav-mark { display: none; }
   min-height: 520px;
   border-radius: 28px;
   overflow: hidden;
-  background-color: #16171c;
+  background-color: #0f1622;
   background-size: cover;
   background-position: center 20%;
   display: flex;
@@ -2496,7 +2496,7 @@ html.handheld .nav-mark { display: none; }
   padding: 4px 13px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 999px;
-  background: rgba(18, 18, 18, 0.66);
+  background: rgba(11, 15, 25, 0.66);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.26);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
@@ -2564,7 +2564,7 @@ html.remote .card { transition: none; }
   display: block;
   overflow: hidden;
   border-radius: 14px;
-  background: #12151c;
+  background: #0b0f19;
   aspect-ratio: 2 / 3;
 }
 .card .card-art {
@@ -3378,7 +3378,7 @@ select {
   top: 0;
   z-index: 5;
   height: var(--guide-time-h);
-  background: #0b0c0e;
+  background: #0b0f19;
   border-bottom: 1px solid rgba(255, 255, 255, 0.05);
 }
 .live-guide-corner { position: sticky; left: 0; z-index: 6; background: #0b0e13; }
@@ -4196,7 +4196,7 @@ select {
   padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line);
   color: var(--faint); font-size: 12px; letter-spacing: .02em;
 }
-.feature-badge.on { color: var(--text); border-color: rgba(0, 183, 255, .45); background: rgba(0, 183, 255, .1); }
+.feature-badge.on { color: var(--text); border-color: rgba(0, 229, 255, .45); background: rgba(0, 229, 255, .1); }
 .feature-permissions { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; }
 .feature-permissions > strong { font-size: 13px; color: var(--muted-strong); }
 .feature-check { display: flex; align-items: center; gap: 9px; color: var(--text); font-size: 14px; }
@@ -4263,7 +4263,7 @@ select {
   min-width: 220px;
   max-width: 320px;
   border: 1px solid var(--line);
-  background: #0c0d11;
+  background: #0b0f19;
   border-radius: 12px;
   padding: 12px 14px;
   color: var(--text);
@@ -4488,7 +4488,7 @@ select {
   padding: 0 1.1em;
   border: 1px solid var(--line);
   border-radius: 999px;
-  background: #0c0d11;
+  background: #0b0f19;
   color: var(--muted);
   font-size: 1em;
   font-weight: 600;
@@ -4564,7 +4564,7 @@ select {
   padding: 0.5em 0.85em;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: #0c0d11;
+  background: #0b0f19;
   color: var(--text);
   font-size: 1em;
   text-align: left;
@@ -5117,9 +5117,14 @@ input[type="range"]::-webkit-slider-thumb {
 .screensaver {
   position: fixed;
   inset: 0;
-  z-index: 30;
+  /* Above the rail (50), so the screensaver covers the navigation too. */
+  z-index: 60;
   background: #000;
+  animation: screensaver-in 0.5s ease both;
 }
+.screensaver.is-closing { animation: screensaver-out 0.28s ease both; }
+@keyframes screensaver-in { from { opacity: 0; } }
+@keyframes screensaver-out { to { opacity: 0; } }
 .screensaver-art {
   position: absolute;
   inset: -4%;
@@ -5676,9 +5681,9 @@ button.text-link {
   line-height: 1.6;
   white-space: nowrap;
 }
-.manage-status.auto { color: #00b7ff; border-color: rgba(0, 183, 255, 0.35); background: rgba(0, 183, 255, 0.1); }
+.manage-status.auto { color: #00e5ff; border-color: rgba(0, 229, 255, 0.35); background: rgba(0, 229, 255, 0.1); }
 .manage-status.user { color: #10b981; border-color: rgba(16, 185, 129, 0.35); background: rgba(16, 185, 129, 0.1); }
-.manage-status.none { color: #ff8a00; border-color: rgba(255, 138, 0, 0.35); background: rgba(255, 138, 0, 0.1); }
+.manage-status.none { color: #ff6b00; border-color: rgba(255, 107, 0, 0.35); background: rgba(255, 107, 0, 0.1); }
 /* The card's six actions: one row of 28dp icon buttons, each with a tooltip and an accessible name. */
 .manage-icon-actions { display: flex; align-items: center; gap: 4px; margin-top: auto; padding-top: 2px; }
 .manage-icon-btn {
@@ -6676,9 +6681,9 @@ body { background: var(--bg); }
   height: 44px;
   min-height: 44px;
   padding: 0 22px;
-  border: 1px solid #ff8a00;
+  border: 1px solid #ff6b00;
   border-radius: 999px;
-  background: #ff8a00;
+  background: #ff6b00;
   background-image: none;
   color: #fff;
   font-size: 14px;
@@ -6705,20 +6710,20 @@ body { background: var(--bg); }
 .detail .detail-copy-actions .btn.action-circle:hover,
 .detail .detail-copy-actions .btn.action-circle:focus-visible,
 .detail .detail-copy-actions .btn.action-circle.dpad-focus {
-  border-color: #00b7ff;
-  background: rgba(0, 183, 255, 0.10);
+  border-color: #00e5ff;
+  background: rgba(0, 229, 255, 0.10);
   transform: scale(1.06);
 }
 .detail .detail-copy-actions .favorite-action.on {
-  border-color: rgba(255, 138, 0, 0.65);
-  background: rgba(255, 138, 0, 0.16);
-  color: #ff8a00;
+  border-color: rgba(255, 107, 0, 0.65);
+  background: rgba(255, 107, 0, 0.16);
+  color: #ff6b00;
 }
 .detail .detail-copy-actions .favorite-action.on svg path { fill: currentColor; }
 .detail .detail-copy-actions .watched-action.on {
-  border-color: rgba(0, 183, 255, 0.65);
-  background: rgba(0, 183, 255, 0.16);
-  color: #00b7ff;
+  border-color: rgba(0, 229, 255, 0.65);
+  background: rgba(0, 229, 255, 0.16);
+  color: #00e5ff;
 }
 .detail .detail-copy-actions .watched-action.on svg path { fill: none; }
 .detail .detail-copy-actions .action-circle:disabled { opacity: 0.55; }
@@ -7545,7 +7550,7 @@ html.television .hero.hero-carousel.cinema .hero-copy {
   padding: 16px 20px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 22px;
-  background: rgba(18, 18, 18, 0.74);
+  background: rgba(11, 15, 25, 0.74);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.06);
   -webkit-backdrop-filter: blur(18px);
   backdrop-filter: blur(18px);
@@ -8122,7 +8127,7 @@ html.television:not(.handheld) .side.nav-icons .side-nav .nav-label {
   border-radius: 9px;
   background: rgba(9, 11, 15, 0.97);
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
-  color: #f6f2e9;
+  color: #f5f7fa;
   font-size: 13px;
   font-weight: 500;
   line-height: 1.25;
@@ -8144,8 +8149,8 @@ html.television:not(.handheld) .side.nav-icons .side-nav .nav-label {
    dimmed behind the same template instead of being passed off as official key art. */
 .live-channel-art {
   background:
-    radial-gradient(110% 85% at 18% 4%, rgba(0, 183, 255, 0.18), transparent 58%),
-    radial-gradient(85% 80% at 92% 100%, rgba(255, 138, 0, 0.16), transparent 54%),
+    radial-gradient(110% 85% at 18% 4%, rgba(0, 229, 255, 0.18), transparent 58%),
+    radial-gradient(85% 80% at 92% 100%, rgba(255, 107, 0, 0.16), transparent 54%),
     linear-gradient(152deg, #131d2a, #0a0d13 74%);
 }
 .live-channel-art img.live-channel-image,
@@ -8190,7 +8195,7 @@ html.television:not(.handheld) .side.nav-icons .side-nav .nav-label {
   justify-content: center;
   padding: 22px 16px 46px;
   background:
-    radial-gradient(90% 70% at 50% 34%, rgba(0, 183, 255, 0.14), transparent 64%),
+    radial-gradient(90% 70% at 50% 34%, rgba(0, 229, 255, 0.14), transparent 64%),
     repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 7px);
   transition: opacity 0.3s ease;
 }
@@ -8213,11 +8218,11 @@ html.television:not(.handheld) .side.nav-icons .side-nav .nav-label {
   min-width: 66px;
   max-width: 100%;
   padding: 10px 13px;
-  border: 1px solid rgba(0, 183, 255, 0.5);
+  border: 1px solid rgba(0, 229, 255, 0.5);
   border-radius: 18px;
   background: rgba(8, 12, 20, 0.72);
   color: #dff6ff;
-  box-shadow: 0 0 30px rgba(0, 183, 255, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  box-shadow: 0 0 30px rgba(0, 229, 255, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
 }
@@ -8281,7 +8286,7 @@ html.television:not(.handheld) .side.nav-icons .side-nav .nav-label {
   max-width: 72%;
   overflow: hidden;
   padding: 4px 8px;
-  border-left: 2px solid #ff8a00;
+  border-left: 2px solid #ff6b00;
   border-radius: 3px 8px 8px 3px;
   background: rgba(8, 10, 14, 0.74);
   color: #ffffff;
@@ -8314,9 +8319,9 @@ html.television:not(.handheld) .side.nav-icons .side-nav .nav-label {
   align-items: center;
   gap: 6px;
   padding: 5px 9px;
-  border: 1px solid #ff8a00;
+  border: 1px solid #ff6b00;
   border-radius: 999px;
-  background: rgba(18, 18, 18, 0.85);
+  background: rgba(11, 15, 25, 0.85);
   color: #ffffff;
   font-size: 10px;
   font-weight: 800;
@@ -8330,8 +8335,8 @@ html.television:not(.handheld) .side.nav-icons .side-nav .nav-label {
 .live-channel-mark .live-dot {
   width: 5px;
   height: 5px;
-  background: #ff8a00;
-  box-shadow: 0 0 9px #ff8a00, 0 0 2px #ff8a00;
+  background: #ff6b00;
+  box-shadow: 0 0 9px #ff6b00, 0 0 2px #ff6b00;
 }
 .live-channel-number {
   color: rgba(255, 255, 255, 0.8);
@@ -8370,7 +8375,7 @@ html.television:not(.handheld) .side.nav-icons .side-nav .nav-label {
   gap: 5px;
   min-width: 0;
   overflow: hidden;
-  color: #00b7ff;
+  color: #00e5ff;
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.1em;
@@ -8384,7 +8389,7 @@ html.television:not(.handheld) .side.nav-icons .side-nav .nav-label {
 }
 .live-channel-copy-channel svg {
   flex: 0 0 auto;
-  color: #ff8a00;
+  color: #ff6b00;
   fill: currentColor;
 }
 .card.live-channel.labeled .card-title {
@@ -8417,8 +8422,8 @@ html.television:not(.handheld) .side.nav-icons .side-nav .nav-label {
 .live-channel-progress > span {
   display: block;
   height: 100%;
-  background: #ff8a00;
-  box-shadow: 0 0 8px rgba(255, 138, 0, 0.55);
+  background: #ff6b00;
+  box-shadow: 0 0 8px rgba(255, 107, 0, 0.55);
 }
 /* Focus: 2dp Miru blue, a 1.04 lift and a faint blue glow. Orange stays the live moment's own. */
 .card.live-channel:focus,
@@ -8429,9 +8434,9 @@ html.television:not(.handheld) .side.nav-icons .side-nav .nav-label {
 .card.live-channel:focus .card-art,
 .card.live-channel:focus-visible .card-art,
 .card.live-channel.dpad-focus .card-art {
-  outline: 2px solid #00b7ff;
+  outline: 2px solid #00e5ff;
   outline-offset: 0;
-  box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.55), 0 0 26px rgba(0, 183, 255, 0.38), 0 18px 38px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.55), 0 0 26px rgba(0, 229, 255, 0.38), 0 18px 38px rgba(0, 0, 0, 0.55);
 }
 /* The shared focus rule clears every image filter; the Live card's blur and shadow are treatments. */
 .card.live-channel:focus .card-art .live-channel-blur,
@@ -8462,10 +8467,10 @@ html.television:not(.handheld) .side.nav-icons .side-nav .nav-label {
    The featured picture is a full-width 16:9 frame held at the top-right corner, so the subject
    stays in the right two-thirds and the left is quiet. Three scrims over it keep the navigation,
    the copy and the controls legible on any frame, including neon and white artwork: a near-solid
-   left shade, a deep bottom fade into the page's #121212 shelf, and a top vignette behind the
+   left shade, a deep bottom fade into the page's #0a0d14 shelf, and a top vignette behind the
    header. The active artwork's accent lights the controls and a 6% glow in the lower scrim. */
 .stage.art-dynamic {
-  background: #121212;
+  background: #0a0d14;
   --stage-art-w: 100vw;
   --stage-art-h: calc(var(--app-height, 100dvh) * 0.75);
 }
@@ -8489,9 +8494,9 @@ html.television:not(.handheld) .side.nav-icons .side-nav .nav-label {
   pointer-events: none;
   background:
     radial-gradient(62% 38% at 22% 88%, rgba(var(--hero-accent-r), var(--hero-accent-g), var(--hero-accent-b), 0.06) 0%, transparent 72%),
-    linear-gradient(90deg, rgba(18, 18, 18, 0.96) 0%, rgba(18, 18, 18, 0.96) 26%, rgba(18, 18, 18, 0.65) 46%, rgba(18, 18, 18, 0) 68%),
-    linear-gradient(0deg, #121212 0%, #121212 12%, rgba(18, 18, 18, 0) 45%),
-    linear-gradient(180deg, rgba(18, 18, 18, 0.70) 0%, rgba(18, 18, 18, 0) 18%);
+    linear-gradient(90deg, rgba(11, 15, 25, 0.96) 0%, rgba(11, 15, 25, 0.96) 26%, rgba(11, 15, 25, 0.65) 46%, rgba(11, 15, 25, 0) 68%),
+    linear-gradient(0deg, #0a0d14 0%, #0a0d14 12%, rgba(11, 15, 25, 0) 45%),
+    linear-gradient(180deg, rgba(11, 15, 25, 0.70) 0%, rgba(11, 15, 25, 0) 18%);
 }
 /* The picture is cropped from its top-right corner rather than its middle: the cast and the title
    treatment a server puts on the right stay on screen, and the left column is the copy's own. */
@@ -8605,8 +8610,8 @@ html.television:not(.handheld) .side.nav-icons .side-nav .nav-label {
      own deep colour must never decide how readable the title is. */
   background: radial-gradient(
     82% 82% at 0% 62%,
-    rgba(18, 18, 18, 0.36) 0%,
-    rgba(18, 18, 18, 0.14) 48%,
+    rgba(11, 15, 25, 0.36) 0%,
+    rgba(11, 15, 25, 0.14) 48%,
     transparent 80%
   );
 }
@@ -8636,8 +8641,8 @@ html.television:not(.handheld) .side.nav-icons .side-nav .nav-label {
      the band's picture read across the width. */
   .stage.art-dynamic .stage-art::after {
     background:
-      linear-gradient(0deg, #121212 0%, #121212 10%, rgba(18, 18, 18, 0) 44%),
-      linear-gradient(180deg, rgba(18, 18, 18, 0.60) 0%, rgba(18, 18, 18, 0) 20%);
+      linear-gradient(0deg, #0a0d14 0%, #0a0d14 10%, rgba(11, 15, 25, 0) 44%),
+      linear-gradient(180deg, rgba(11, 15, 25, 0.60) 0%, rgba(11, 15, 25, 0) 20%);
   }
   .stage.art-dynamic .stage-img {
     top: 0;
@@ -8691,11 +8696,11 @@ html.television:not(.handheld) .side.nav-icons .side-nav .nav-label {
 }
 
 /* ============================================================================================
-   MIRU BRAND SURFACES AND THE OPEN HERO
+   TUVO BRAND SURFACES AND THE OPEN HERO
 
    The featured picture is never read for a colour. The interface speaks in the three approved
-   brand values on every slide: blue `#00B7FF` is the interactive accent, orange `#FF8A00` is the
-   warm action, and `#FFFFFF` is the crisp neutral. The scrims below protect the left copy column
+   brand values on every slide: solar orange `#FF6B00` is the action, electric cyan `#00E5FF` is the
+   focus, and `#FFFFFF` is the crisp neutral. The scrims below protect the left copy column
    and the very edges of the picture and nothing else, so the artwork keeps its own brightness
    and saturation across the frame.
    ============================================================================================ */
@@ -8703,12 +8708,12 @@ html.television:not(.handheld) .side.nav-icons .side-nav .nav-label {
 /* ---- Primary action: brand orange, white ink ------------------------------------------------ */
 .btn-primary,
 .hero .actions .btn-primary {
-  background: linear-gradient(90deg, #ff8a00 0%, #ff6b00 100%);
+  background: linear-gradient(90deg, #ff6b00 0%, #ff6b00 100%);
   color: #ffffff;
   border-color: transparent;
   font-weight: 700;
   text-shadow: none;
-  box-shadow: 0 10px 24px rgba(255, 138, 0, 0.35);
+  box-shadow: 0 10px 24px rgba(255, 107, 0, 0.35);
 }
 .btn-primary:hover { filter: brightness(1.06); }
 .btn-primary svg { color: #ffffff; }
@@ -8716,19 +8721,19 @@ html.television:not(.handheld) .side.nav-icons .side-nav .nav-label {
 /* ---- Active navigation pill: brand blue fill, border and mark ------------------------------- */
 .nav.active {
   color: #ffffff;
-  border-color: rgba(0, 183, 255, 0.55);
-  background: rgba(0, 183, 255, 0.18);
-  box-shadow: inset 0 0 0 1px rgba(0, 183, 255, 0.55);
+  border-color: rgba(0, 229, 255, 0.55);
+  background: rgba(0, 229, 255, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(0, 229, 255, 0.55);
 }
-.nav.active svg { color: #00b7ff; }
+.nav.active svg { color: #00e5ff; }
 .nav.active .nav-label { color: #ffffff; }
 .nav.active .nav-mark {
-  background: #00b7ff;
-  box-shadow: 0 0 8px rgba(0, 183, 255, 0.65);
+  background: #00e5ff;
+  box-shadow: 0 0 8px rgba(0, 229, 255, 0.65);
 }
 html:not(.remote) .nav:hover {
   color: #ffffff;
-  background: rgba(0, 183, 255, 0.1);
+  background: rgba(0, 229, 255, 0.1);
 }
 /* The floating pills carry the header's contrast, so the full-bleed rail paints no shade of its
    own over the top of the picture. */
@@ -8736,8 +8741,8 @@ html:not(.remote) .nav:hover {
 
 /* ---- Active carousel position: the brand blue pagination pill ------------------------------- */
 .hero-carousel .carousel-dot.on {
-  background: #00b7ff;
-  box-shadow: 0 0 10px rgba(0, 183, 255, 0.5);
+  background: #00e5ff;
+  box-shadow: 0 0 10px rgba(0, 229, 255, 0.5);
 }
 
 /* ---- Category eyebrow: a compact brand-blue badge ------------------------------------------ */
@@ -8747,7 +8752,7 @@ html:not(.remote) .nav:hover {
   max-width: 100%;
   padding: 3px 10px 4px;
   border-radius: 999px;
-  background: #00b7ff;
+  background: #00e5ff;
   background-clip: border-box;
   -webkit-background-clip: border-box;
   color: #061018;
@@ -8755,14 +8760,14 @@ html:not(.remote) .nav:hover {
   font-weight: 700;
   letter-spacing: 0.12em;
   text-shadow: none;
-  box-shadow: 0 4px 14px rgba(0, 183, 255, 0.28);
+  box-shadow: 0 4px 14px rgba(0, 229, 255, 0.28);
 }
 .hero.stage-copy .eyebrow:empty { display: none; }
 
 /* ---- Focused poster: the same brand blue as the rest of the focus language ----------------- */
 .card:focus .card-art,
 .card:focus-visible .card-art,
-.card.dpad-focus .card-art { outline-color: #00b7ff; }
+.card.dpad-focus .card-art { outline-color: #00e5ff; }
 
 /* ---- Avatar pill and top-bar hover: blue and orange, like the app icon's glow --------------- */
 .account {
@@ -8772,17 +8777,17 @@ html:not(.remote) .nav:hover {
   transition: background 0.14s ease, border-color 0.14s ease;
 }
 .account-mark {
-  background: linear-gradient(135deg, #00b7ff 0%, #ff8a00 100%);
+  background: linear-gradient(135deg, #00e5ff 0%, #ff6b00 100%);
   border-color: rgba(255, 255, 255, 0.22);
   color: #ffffff;
-  box-shadow: 0 0 14px rgba(0, 183, 255, 0.28), 0 0 18px rgba(255, 138, 0, 0.16);
+  box-shadow: 0 0 14px rgba(0, 229, 255, 0.28), 0 0 18px rgba(255, 107, 0, 0.16);
 }
 .account:hover {
-  background: rgba(0, 183, 255, 0.1);
-  border-color: rgba(255, 138, 0, 0.45);
+  background: rgba(0, 229, 255, 0.1);
+  border-color: rgba(255, 107, 0, 0.45);
 }
 .account:hover .account-mark {
-  box-shadow: 0 0 18px rgba(0, 183, 255, 0.45), 0 0 24px rgba(255, 138, 0, 0.3);
+  box-shadow: 0 0 18px rgba(0, 229, 255, 0.45), 0 0 24px rgba(255, 107, 0, 0.3);
 }
 
 /* ---- The open hero: full-brightness artwork with three tight edge scrims --------------------
@@ -8798,13 +8803,13 @@ html:not(.remote) .nav:hover {
   background:
     linear-gradient(
       90deg,
-      rgba(18, 18, 18, 0.88) 0%,
-      rgba(18, 18, 18, 0.88) 22%,
-      rgba(18, 18, 18, 0.42) 38%,
-      rgba(18, 18, 18, 0) 54%
+      rgba(11, 15, 25, 0.88) 0%,
+      rgba(11, 15, 25, 0.88) 22%,
+      rgba(11, 15, 25, 0.42) 38%,
+      rgba(11, 15, 25, 0) 54%
     ),
-    linear-gradient(180deg, rgba(18, 18, 18, 0.45) 0%, rgba(18, 18, 18, 0) 12%),
-    linear-gradient(0deg, #121212 0%, #121212 8%, rgba(18, 18, 18, 0) 30%);
+    linear-gradient(180deg, rgba(11, 15, 25, 0.45) 0%, rgba(11, 15, 25, 0) 12%),
+    linear-gradient(0deg, #0a0d14 0%, #0a0d14 8%, rgba(11, 15, 25, 0) 30%);
 }
 .hero-carousel.cinema .hero-copy { z-index: 2; }
 .hero-carousel.cinema .carousel-dots { z-index: 3; }
@@ -8812,17 +8817,17 @@ html:not(.remote) .nav:hover {
 .hero.hero-carousel.cinema .hero-copy::before { background: none; }
 
 /* The cinematic page resolves into the same neutral ink; the picture itself is never filtered. */
-.stage.pace-cinema { background: #121212; }
+.stage.pace-cinema { background: #0a0d14; }
 .stage.pace-cinema .stage-img { filter: none; }
 .stage.pace-cinema .stage-scrim {
   --scrim-art-at: 62%;
   background: linear-gradient(
     180deg,
-    rgba(18, 18, 18, 0) 0%,
-    rgba(18, 18, 18, 0) 62%,
-    rgba(18, 18, 18, 0.55) 68%,
-    #121212 72%,
-    #121212 100%
+    rgba(11, 15, 25, 0) 0%,
+    rgba(11, 15, 25, 0) 62%,
+    rgba(11, 15, 25, 0.55) 68%,
+    #0a0d14 72%,
+    #0a0d14 100%
   );
 }
 /* A phone's feature is the whole screen: its ink only needs the bottom band. */
@@ -8830,11 +8835,11 @@ html:not(.remote) .nav:hover {
   .stage.pace-cinema .stage-scrim {
     background: linear-gradient(
       180deg,
-      rgba(18, 18, 18, 0) 0%,
-      rgba(18, 18, 18, 0) 70%,
-      rgba(18, 18, 18, 0.55) 86%,
-      #121212 92%,
-      #121212 100%
+      rgba(11, 15, 25, 0) 0%,
+      rgba(11, 15, 25, 0) 70%,
+      rgba(11, 15, 25, 0.55) 86%,
+      #0a0d14 92%,
+      #0a0d14 100%
     );
   }
 }
@@ -8848,7 +8853,7 @@ html:not(.remote) .nav:hover {
    card keeps the episode's own name, number and remaining time, and the progress bar is the
    viewer's position in it.
    ============================================================================================ */
-.card.resume .card-art { background: #121212; }
+.card.resume .card-art { background: #0a0d14; }
 .card.resume .card-title {
   color: #ffffff;
   font-weight: 600;
@@ -8865,10 +8870,10 @@ html:not(.remote) .nav:hover {
   display: inline-flex;
   align-items: center;
   padding: 4px 8px;
-  border: 1px solid #00b7ff;
+  border: 1px solid #00e5ff;
   border-radius: 999px;
-  background: rgba(18, 18, 18, 0.82);
-  color: #00b7ff;
+  background: rgba(11, 15, 25, 0.82);
+  color: #00e5ff;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -8888,13 +8893,13 @@ html:not(.remote) .nav:hover {
   background: rgba(255, 255, 255, 0.22);
   z-index: 3;
 }
-.card.resume .progress > span { background: #00b7ff; }
+.card.resume .progress > span { background: #00e5ff; }
 
 /* The focused card takes the brand's 2dp blue stroke, drawn at the artwork's own edge. */
 .card.resume:focus .card-art,
 .card.resume:focus-visible .card-art,
 .card.resume.dpad-focus .card-art {
-  outline: 2px solid #00b7ff;
+  outline: 2px solid #00e5ff;
   outline-offset: 0;
   box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.55), 0 18px 38px rgba(0, 0, 0, 0.5);
 }
@@ -9015,7 +9020,7 @@ html:not(.remote) .nav:hover {
   gap: 0;
 }
 .shell > .side .side-end .nav:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
-.shell > .side .side-end .nav.active { background: transparent; border: 0; box-shadow: none; color: #00b7ff; }
+.shell > .side .side-end .nav.active { background: transparent; border: 0; box-shadow: none; color: #00e5ff; }
 .shell > .side .side-end .nav-label { display: none; }
 .shell > .side .side-end .nav svg { width: 22px; height: 22px; }
 .shell > .side .clock { margin: 0 8px 0 12px; font-size: 14px; color: #eef2f6; }
@@ -9051,7 +9056,7 @@ html:not(.remote) .nav:hover {
   padding: 10px 0;
   background: transparent;
   overflow: hidden;
-  transition: width 0.22s ease, background-color 0.22s ease;
+  transition: width var(--rail-time) var(--rail-ease), background-color var(--rail-time) var(--rail-ease);
 }
 .shell.full-bleed > .rail {
   position: absolute;
@@ -9065,25 +9070,25 @@ html:not(.remote) .nav:hover {
 .shell > .rail:hover,
 .shell > .rail:focus-within {
   width: var(--rail-open);
-  background: #121212;
+  background: #0a0d14;
 }
 /* The open rail is a drawer over the feature, not a second column: while it is out, the page
    moves its copy 24 units clear of the drawer, whatever boundary the copy stands on at rest, so
    the title, its facts and its buttons stay beside the names instead of being read under them.
    Only a full-bleed page has a rail over its picture; every other page keeps the rail in a column
-   of its own. Every copy uses the rail's own 0.22s timing, so the drawer and the page move as
-   one. */
+   of its own. Every copy uses the rail's own --rail-time and --rail-ease, so the drawer and the
+   page move as one. */
 .shell.full-bleed > .rail:hover ~ .main,
 .shell.full-bleed > .rail:focus-within ~ .main {
   --rail-inset: calc(var(--rail-open) + 24px);
 }
 .hero.hero-carousel.cinema .hero-copy {
   padding-left: var(--rail-inset, var(--content-pad));
-  transition: padding-left 0.22s ease;
+  transition: padding-left var(--rail-time) var(--rail-ease);
 }
 .live-hero {
   padding-left: var(--rail-inset, var(--content-pad));
-  transition: padding-left 0.22s ease;
+  transition: padding-left var(--rail-time) var(--rail-ease);
 }
 @media (prefers-reduced-motion: reduce) {
   .hero.hero-carousel.cinema .hero-copy,
@@ -9109,7 +9114,7 @@ html:not(.remote) .nav:hover {
   text-shadow: none;
 }
 .shell > .rail .nav:hover { background: rgba(255, 255, 255, 0.06); color: #fff; }
-.shell > .rail .nav.active { background: transparent; border: 0; box-shadow: none; color: #00b7ff; }
+.shell > .rail .nav.active { background: transparent; border: 0; box-shadow: none; color: #00e5ff; }
 .shell > .rail .nav.active::before {
   content: "";
   position: absolute;
@@ -9118,7 +9123,7 @@ html:not(.remote) .nav:hover {
   bottom: 6px;
   width: 3px;
   border-radius: 0 2px 2px 0;
-  background: #00b7ff;
+  background: #00e5ff;
 }
 .shell > .rail .nav svg { width: 22px; height: 22px; flex: 0 0 22px; }
 .shell > .rail .nav-label {
@@ -9139,9 +9144,9 @@ html:not(.remote) .nav:hover {
 .shell > .rail .nav-mark { display: none; }
 
 /* Home's ink: one field, no shade under the bar, no stage behind the page. */
-body.plex-home { background: #121212; }
+body.plex-home { background: #0a0d14; }
 body.plex-home .stage { display: none; }
-body.plex-home .shell { background: #121212; }
+body.plex-home .shell { background: #0a0d14; }
 /* Every full-bleed page shares the rail's clear column: its first heading, its copy and its first
    card begin at 88, so none of them is read under the 64-unit rail. Home states it again on its
    own ink; the library, Favorites and Worth watching inherit it here. */
@@ -9149,14 +9154,14 @@ body.plex-home .shell { background: #121212; }
    at rest and on 244 with the drawer out. The old 88-unit boundary was written for a rail drawn
    over the picture; in the shell's own column the rail already supplies the rest of it. */
 .shell.full-bleed > .main:not(.live-main) { --strip-pad: 24px; }
-.home { background: #121212; }
+.home { background: #0a0d14; }
 
 /* ---- The Home feature: the feathered frame at the top right and the open copy at the left -- */
 .home > .hero.plex {
   height: calc(var(--app-height, 100dvh) * 0.62);
   min-height: 0;
   margin-bottom: 0;
-  background: #121212;
+  background: #0a0d14;
   overflow: hidden;
 }
 .home > .hero.plex .carousel-track,
@@ -9203,7 +9208,7 @@ body.plex-home .shell { background: #121212; }
   max-width: 480px;
   margin: 0 0 0 var(--rail-inset, 88px);
   padding: 0;
-  transition: margin-left 0.22s ease;
+  transition: margin-left var(--rail-time) var(--rail-ease);
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -9221,8 +9226,8 @@ body.plex-home .shell { background: #121212; }
   border-radius: 0;
   background: none;
   box-shadow: none;
-  color: #00b7ff;
-  -webkit-text-fill-color: #00b7ff;
+  color: #00e5ff;
+  -webkit-text-fill-color: #00e5ff;
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.16em;
@@ -9290,7 +9295,7 @@ body.plex-home .shell { background: #121212; }
 .home > .hero.plex .actions .btn-primary:focus,
 .home > .hero.plex .actions .btn-primary:focus-visible,
 .home > .hero.plex .actions .btn-primary.dpad-focus {
-  background: #ff8a00;
+  background: #ff6b00;
   background-image: none;
   color: #fff;
   font-weight: 700;
@@ -9300,7 +9305,7 @@ body.plex-home .shell { background: #121212; }
   right: auto;
   bottom: 20px;
   transform: none;
-  transition: left 0.22s ease;
+  transition: left var(--rail-time) var(--rail-ease);
 }
 /* The rail clips its own overflow, so the remote's ring is drawn inside the tab rather than
    outside it: the cue is never cut off at the rail's edge. */
@@ -9331,7 +9336,7 @@ body.plex-home .shell { background: #121212; }
    MIRU — ONE DESIGN SYSTEM
 
    One ink, one rail, one utility pill and one framed feature on every screen. The canvas is a
-   solid #121212: no page stretches its artwork behind the words. The rail is the mark and the
+   solid #0a0d14: no page stretches its artwork behind the words. The rail is the mark and the
    seven destinations at 64, and a solid drawer at 220 with names, a tinted active pill and the
    brand's 3dp edge. The utility pill floats at the top right on every route. The feature is two
    columns — the copy on the ink at 38, the title's 16:9 art in a 20dp frame at 62 — with a glow
@@ -9339,16 +9344,16 @@ body.plex-home .shell { background: #121212; }
    ============================================================================================ */
 
 :root {
-  --ds-canvas: #121212;
+  --ds-canvas: #0a0d14;
   --ds-surface: #1b1b1f;
   --ds-surface-2: #17171b;
   --ds-line: rgba(255, 255, 255, 0.10);
   --ds-line-strong: rgba(255, 255, 255, 0.16);
   --ds-body: #d1d5db;
   --ds-muted: #9ca3af;
-  --ds-blue: #00b7ff;
-  --ds-blue-rgb: 0, 183, 255;
-  --ds-orange: #ff8a00;
+  --ds-blue: #00e5ff;
+  --ds-blue-rgb: 0, 229, 255;
+  --ds-orange: #ff6b00;
 }
 
 /* Playback progress is the one warm line on the page: the same orange as the primary action. */
@@ -9359,14 +9364,14 @@ body.plex-home .shell { background: #121212; }
 /* ---- One canvas: the ink is never replaced by a page or by the stage ----------------------- */
 html,
 body,
-#root { background-color: #121212; }
-body { background: #121212; color: #fff; }
+#root { background-color: #0a0d14; }
+body { background: #0a0d14; color: #fff; }
 /* One canvas everywhere: no page stretches its artwork behind the words. The framed feature is
    the only picture on a screen, and it is inside its own 20dp frame. */
 body .stage { display: none !important; }
 /* The shell is the ink. The column and the pages are clear, so the ambient field below is seen
    under the feature and the shelves; the field fades out before the lower rows. */
-.shell { background-color: #121212; }
+.shell { background-color: #0a0d14; }
 .shell > .main,
 .main,
 .home,
@@ -9382,7 +9387,7 @@ body .stage { display: none !important; }
 /* ---- The ambient field: the featured artwork, blurred and quiet under the page ------------
 
    One full-bleed layer sits under the feature, the copy and the shelves. It is the artwork of the
-   title on screen, blurred by 42 and held at 22% over the #121212 shell, then masked so the lower
+   title on screen, blurred by 42 and held at 22% over the #0a0d14 shell, then masked so the lower
    rows return to the solid ink. Nothing on it is sharp enough to lower the contrast of text,
    the rail or a shelf. `--ambient-art` is set by a framed hero; `--stage-ambient` is the picture the
    shared stage has pinned or focused, so a page without a hero still sits on its own title. */
@@ -9411,14 +9416,27 @@ body .stage { display: none !important; }
    the page.
 
    The rail is 64 at rest and 220 when it opens. Opening it moves the page's start edge from 64 to
-   220 with the same 0.22s timing, so the drawer never covers the page's heading or its first
-   card. The page's width changes with it; the hero card keeps its own fixed size, so the picture
-   is never stretched or squashed by the drawer. */
+   220 with the same --rail-time and --rail-ease, so the drawer never covers the page's heading or
+   its first card. The page's width changes with it; the hero card keeps its own fixed size, so the
+   picture is never stretched or squashed by the drawer. */
+/* The rail's width is a registered length, so the page's column can follow it frame by frame even
+   on a WebView too old to animate `grid-template-columns` itself. The column reads this variable
+   on every frame of the transition. */
+@property --rail-w {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 64px;
+}
 .shell {
   --rail-rest: 64px;
   --rail-open: 220px;
   --header-h: 64px;
   --rail-w: var(--rail-rest);
+  /* One clock for the whole drawer: the page's column, the rail, the names it reveals and the
+     feature's inset all read these, so the menu opens and closes as one movement instead of a set
+     of parts that finish at different times. */
+  --rail-time: 0.26s;
+  --rail-ease: cubic-bezier(0.22, 0.61, 0.36, 1);
   /* The right column of the framed feature is 62% of the stage with the drawer out, and its card
      is that column less the 24 of stage padding on each side. Reading the open rail here is what
      keeps the card the same rectangle when the drawer opens; the left copy takes the other 38%.
@@ -9429,8 +9447,8 @@ body .stage { display: none !important; }
   );
   grid-template-columns: var(--rail-w) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
-  background: #121212;
-  transition: grid-template-columns 0.22s ease;
+  background: #0a0d14;
+  transition: --rail-w var(--rail-time) var(--rail-ease);
 }
 .shell.full-bleed { grid-template-columns: var(--rail-w) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .shell > .main,
@@ -9464,7 +9482,7 @@ html.television .shell.full-bleed > .side {
   width: auto;
   height: var(--header-h);
   padding: 0 20px 0 0;
-  background: #121212;
+  background: #0a0d14;
   border: 0;
   box-shadow: none;
   -webkit-backdrop-filter: none;
@@ -9495,7 +9513,7 @@ html.television .shell.full-bleed > .side {
 }
 .shell > .side .side-end .nav svg { width: 20px; height: 20px; }
 .shell > .side .side-end .nav:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
-.shell > .side .side-end .nav.active { background: transparent; color: var(--ds-blue); border: 0; box-shadow: none; }
+.shell > .side .side-end .nav.active { background: transparent; color: var(--ds-orange); border: 0; box-shadow: none; }
 .shell > .side .side-end .nav-label { display: none; }
 .shell > .side .clock { margin: 0 10px; font-size: 13px; color: #fff; font-variant-numeric: tabular-nums; }
 .shell > .side .account { margin: 0; padding: 0 0 0 6px; border: 0; }
@@ -9525,39 +9543,58 @@ html.television .shell.full-bleed > .rail {
   width: var(--rail-rest);
   height: 100%;
   padding: 0 0 12px;
-  background: #121212;
+  background: #0a0d14;
   border-right: 1px solid rgba(255, 255, 255, 0.10);
   box-shadow: none;
   overflow: hidden;
-  transition: width 0.22s ease, box-shadow 0.22s ease;
+  transition: width var(--rail-time) var(--rail-ease), box-shadow var(--rail-time) var(--rail-ease);
 }
 .shell > .rail:hover,
 .shell > .rail:focus-within,
 html.television .shell > .rail:hover,
 html.television .shell > .rail:focus-within {
   width: var(--rail-open);
-  background: #121212;
+  background: #0a0d14;
   border-right-color: rgba(255, 255, 255, 0.10);
   box-shadow: 18px 0 50px rgba(0, 0, 0, 0.45);
 }
 .shell > .rail .rail-brand {
+  position: relative;
   flex: 0 0 64px;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   height: 64px;
-  padding: 0;
+  /* 19 centers the 26-wide mark in the 64-wide rail without a second centering rule. */
+  padding: 0 0 0 19px;
   border: 0;
   text-decoration: none;
+  transition: padding var(--rail-time) var(--rail-ease);
 }
-.shell > .rail .rail-mark { height: 26px; width: auto; }
-.shell > .rail .rail-lockup { display: none; height: 34px; width: auto; }
+.shell > .rail .rail-mark {
+  position: absolute;
+  left: 19px;
+  height: 26px;
+  width: auto;
+  opacity: 1;
+  transition: opacity 0.14s ease;
+}
+/* The lockup is the same mark with the wordmark: it is revealed from its left edge as the drawer
+   opens, while the mark fades out. Neither uses display, so the brand never swaps in one frame. */
+.shell > .rail .rail-lockup {
+  display: block;
+  height: 34px;
+  width: auto;
+  clip-path: inset(0 100% 0 0);
+  opacity: 0;
+  transition: clip-path var(--rail-time) var(--rail-ease), opacity 0.18s ease;
+}
 .shell > .rail:hover .rail-brand,
-.shell > .rail:focus-within .rail-brand { justify-content: flex-start; padding: 0 16px; }
+.shell > .rail:focus-within .rail-brand { padding-left: 16px; }
 .shell > .rail:hover .rail-mark,
-.shell > .rail:focus-within .rail-mark { display: none; }
+.shell > .rail:focus-within .rail-mark { opacity: 0; }
 .shell > .rail:hover .rail-lockup,
-.shell > .rail:focus-within .rail-lockup { display: block; }
+.shell > .rail:focus-within .rail-lockup { clip-path: inset(0); opacity: 1; }
 /* The destinations scroll on their own when a server reports many libraries, so the bottom group
    never leaves the screen and the mark stays pinned at the top. */
 .shell > .rail .rail-links {
@@ -9580,22 +9617,23 @@ html.television .shell > .rail:focus-within {
   gap: 2px;
   padding: 8px 0 0;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
-  background: #121212;
+  background: #0a0d14;
 }
 .shell > .rail .rail-profile {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 0;
   height: 48px;
   margin: 0 6px;
-  padding: 0;
+  padding: 0 0 0 9px;
   border: 0;
   border-radius: 10px;
   background: transparent;
   color: #fff;
   text-decoration: none;
   cursor: pointer;
+  transition: gap var(--rail-time) var(--rail-ease), padding var(--rail-time) var(--rail-ease);
 }
 .shell > .rail .rail-profile:focus,
 .shell > .rail .rail-profile:focus-visible,
@@ -9616,14 +9654,39 @@ html.television .shell > .rail:focus-within {
   font-size: 13px;
   font-weight: 600;
 }
-.shell > .rail .rail-profile-name { display: none; color: #fff; font-size: 15px; font-weight: 500; white-space: nowrap; }
-.shell > .rail .rail-clock { display: none; margin: 8px 0 0; padding: 0 16px 2px; color: var(--ds-muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.shell > .rail .rail-profile-name {
+  display: block;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+  clip-path: inset(0 100% 0 0);
+  opacity: 0;
+  transition: clip-path var(--rail-time) var(--rail-ease), opacity 0.18s ease;
+}
+.shell > .rail .rail-clock {
+  display: block;
+  max-height: 0;
+  margin: 0;
+  padding: 0 16px;
+  overflow: hidden;
+  opacity: 0;
+  visibility: hidden;
+  color: var(--ds-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: max-height var(--rail-time) var(--rail-ease), margin-top var(--rail-time) var(--rail-ease), padding-bottom var(--rail-time) var(--rail-ease), opacity 0.18s ease, visibility 0s linear var(--rail-time);
+}
 .shell > .rail:hover .rail-profile,
-.shell > .rail:focus-within .rail-profile { justify-content: flex-start; gap: 12px; padding: 0 14px; }
+.shell > .rail:focus-within .rail-profile { gap: 12px; padding: 0 14px; }
 .shell > .rail:hover .rail-profile-name,
-.shell > .rail:focus-within .rail-profile-name { display: block; }
+.shell > .rail:focus-within .rail-profile-name { clip-path: inset(0); opacity: 1; }
 .shell > .rail:hover .rail-clock,
-.shell > .rail:focus-within .rail-clock { display: block; }
+.shell > .rail:focus-within .rail-clock {
+  max-height: 28px; margin-top: 8px; padding-bottom: 2px; opacity: 1; visibility: visible;
+  transition: max-height var(--rail-time) var(--rail-ease), margin-top var(--rail-time) var(--rail-ease), padding-bottom var(--rail-time) var(--rail-ease), opacity 0.18s ease, visibility 0s linear 0s;
+}
 /* A pointer left resting on the rail is not a focus. Once the remote is in use, the drawer follows
    the focus: Back or Right out of it returns the rail to 64 even if the pointer is still over it (a
    touchscreen or a hover-capable panel can leave it there). */
@@ -9631,54 +9694,62 @@ html.remote .shell > .rail:hover:not(:focus-within) {
   width: var(--rail-rest);
   box-shadow: none;
 }
+/* The rail is back at 64, so the page's column must follow it back; without this the page kept the
+   open inset while the rail was closed under a resting pointer. */
+html.remote .shell:has(> .rail:hover:not(:focus-within)) { --rail-w: var(--rail-rest); }
 html.remote .shell > .rail:hover:not(:focus-within) .nav-label,
 html.remote .shell > .rail:hover:not(:focus-within) .rail-profile-name,
-html.remote .shell > .rail:hover:not(:focus-within) .rail-clock { display: none; }
-html.remote .shell > .rail:hover:not(:focus-within) .rail-brand { justify-content: center; padding: 0; }
-html.remote .shell > .rail:hover:not(:focus-within) .rail-mark { display: block; }
-html.remote .shell > .rail:hover:not(:focus-within) .rail-lockup { display: none; }
-html.remote .shell > .rail:hover:not(:focus-within) .rail-profile { justify-content: center; gap: 0; padding: 0; }
+html.remote .shell > .rail:hover:not(:focus-within) .rail-lockup { clip-path: inset(0 100% 0 0); opacity: 0; }
+html.remote .shell > .rail:hover:not(:focus-within) .rail-clock { max-height: 0; margin-top: 0; padding-bottom: 0; opacity: 0; visibility: hidden; }
+html.remote .shell > .rail:hover:not(:focus-within) .rail-brand { padding-left: 19px; }
+html.remote .shell > .rail:hover:not(:focus-within) .rail-mark { opacity: 1; }
+html.remote .shell > .rail:hover:not(:focus-within) .rail-profile { gap: 0; padding-left: 9px; }
+html.remote .shell > .rail:hover:not(:focus-within) .nav { gap: 0; padding-left: 15px; }
 .shell > .rail .nav {
   position: relative;
   flex: 0 0 48px;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 0;
   width: auto;
   height: 48px;
   min-height: 48px;
   margin: 0 6px;
-  padding: 0;
+  /* 15 centers the 22-wide icon in the 52-wide resting row. */
+  padding: 0 0 0 15px;
   border: 0;
   border-radius: 10px;
   background: transparent;
   color: #fff;
   text-shadow: none;
+  transition: gap var(--rail-time) var(--rail-ease), padding var(--rail-time) var(--rail-ease), background-color 0.16s ease;
 }
 .shell > .rail .nav svg { width: 22px; height: 22px; flex: 0 0 22px; color: #fff; }
-.shell > .rail .nav.active svg { color: var(--ds-blue); }
+.shell > .rail .nav.active svg { color: var(--ds-orange); }
 .shell > .rail .nav-label {
-  display: none;
+  display: block;
   position: static;
   width: auto;
   max-width: none;
-  opacity: 1;
+  opacity: 0;
   visibility: visible;
   overflow: visible;
+  clip-path: inset(0 100% 0 0);
   color: inherit;
   font-size: 15px;
   font-weight: 500;
   white-space: nowrap;
+  transition: clip-path var(--rail-time) var(--rail-ease), opacity 0.18s ease;
 }
 .shell > .rail:hover .nav,
-.shell > .rail:focus-within .nav { justify-content: flex-start; gap: 14px; padding: 0 14px; }
+.shell > .rail:focus-within .nav { gap: 14px; padding: 0 14px; }
 .shell > .rail:hover .nav-label,
-.shell > .rail:focus-within .nav-label { display: block; }
+.shell > .rail:focus-within .nav-label { clip-path: inset(0); opacity: 1; }
 .shell > .rail .nav:hover { background: rgba(255, 255, 255, 0.06); color: #fff; }
-.shell > .rail .nav.active { background: transparent; border: 0; box-shadow: none; color: var(--ds-blue); }
+.shell > .rail .nav.active { background: transparent; border: 0; box-shadow: none; color: var(--ds-orange); }
 .shell > .rail:hover .nav.active,
-.shell > .rail:focus-within .nav.active { background: rgba(0, 183, 255, 0.16); color: var(--ds-blue); }
+.shell > .rail:focus-within .nav.active { background: rgba(255, 107, 0, 0.16); color: var(--ds-orange); }
 .shell > .rail .nav.active .nav-label { color: inherit; }
 .shell > .rail .nav.active::before {
   content: "";
@@ -9688,7 +9759,7 @@ html.remote .shell > .rail:hover:not(:focus-within) .rail-profile { justify-cont
   bottom: 9px;
   width: 3px;
   border-radius: 0 2px 2px 0;
-  background: var(--ds-blue);
+  background: var(--ds-orange);
   box-shadow: none;
 }
 .shell > .rail .nav-mark { display: none; }
@@ -9756,8 +9827,8 @@ html.remote .shell > .rail:hover:not(:focus-within) .rail-profile { justify-cont
      top, the bottom, the left and the right. It reaches 38, which the stage's 24 and the slide's
      24 can hold without touching a screen edge. The last, dark layer only grounds the card. */
   box-shadow:
-    0 0 38px 0 rgba(var(--hero-glow, 0, 183, 255), 0.46),
-    0 0 14px 0 rgba(var(--hero-glow, 0, 183, 255), 0.3),
+    0 0 38px 0 rgba(var(--hero-glow, 0, 229, 255), 0.46),
+    0 0 14px 0 rgba(var(--hero-glow, 0, 229, 255), 0.3),
     0 0 22px rgba(0, 0, 0, 0.4);
   -webkit-mask-image: none;
   mask-image: none;
@@ -9913,10 +9984,10 @@ html.remote .shell > .rail:hover:not(:focus-within) .rail-profile { justify-cont
 .shell .hero.plex .actions .action-circle:focus-visible,
 .shell .hero.plex .actions .action-circle.dpad-focus {
   border-color: var(--ds-blue);
-  background: rgba(0, 183, 255, 0.10);
+  background: rgba(0, 229, 255, 0.10);
   transform: scale(1.06);
 }
-.shell .hero.plex .actions .action-circle.on { border-color: rgba(255, 138, 0, 0.55); background: rgba(255, 138, 0, 0.10); color: var(--ds-orange); }
+.shell .hero.plex .actions .action-circle.on { border-color: rgba(255, 107, 0, 0.55); background: rgba(255, 107, 0, 0.10); color: var(--ds-orange); }
 .shell .hero.plex .actions .action-circle.on svg path { fill: currentColor; }
 /* The check is a stroke, not the filled heart: keep its inside open when it is on. */
 .shell .hero.plex .actions .action-circle.watched-action.on svg path { fill: none; }
@@ -9930,7 +10001,7 @@ html.remote .shell > .rail:hover:not(:focus-within) .rail-profile { justify-cont
   padding: 6px 10px;
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 8px;
-  background: rgba(18, 18, 18, 0.94);
+  background: rgba(11, 15, 25, 0.94);
   color: #fff;
   font-size: 12px;
   font-weight: 500;
@@ -10026,8 +10097,8 @@ html.remote .shell > .rail:hover:not(:focus-within) .rail-profile { justify-cont
 .shell .live-hero-actions .action-circle svg { width: 20px; height: 20px; }
 .shell .live-hero-actions .action-circle:hover,
 .shell .live-hero-actions .action-circle:focus-visible,
-.shell .live-hero-actions .action-circle.dpad-focus { border-color: var(--ds-blue); background: rgba(0, 183, 255, 0.10); transform: scale(1.06); }
-.shell .live-hero-actions .action-circle.on { border-color: rgba(255, 138, 0, 0.55); background: rgba(255, 138, 0, 0.10); color: var(--ds-orange); }
+.shell .live-hero-actions .action-circle.dpad-focus { border-color: var(--ds-blue); background: rgba(0, 229, 255, 0.10); transform: scale(1.06); }
+.shell .live-hero-actions .action-circle.on { border-color: rgba(255, 107, 0, 0.55); background: rgba(255, 107, 0, 0.10); color: var(--ds-orange); }
 .shell .live-hero-actions .action-circle.on svg path { fill: currentColor; }
 .shell .live-hero-actions .action-circle:disabled { opacity: 0.55; }
 .shell .live-hero-actions .action-circle:hover .action-tooltip,
@@ -10046,16 +10117,16 @@ html.remote .shell > .rail:hover:not(:focus-within) .rail-profile { justify-cont
   overflow: hidden;
   background: #0c0c0e;
   box-shadow:
-    0 0 38px 0 rgba(var(--hero-glow, 0, 183, 255), 0.46),
-    0 0 14px 0 rgba(var(--hero-glow, 0, 183, 255), 0.3),
+    0 0 38px 0 rgba(var(--hero-glow, 0, 229, 255), 0.46),
+    0 0 14px 0 rgba(var(--hero-glow, 0, 229, 255), 0.3),
     0 0 22px rgba(0, 0, 0, 0.4);
 }
 .shell .live-hero-frame { position: absolute; inset: 0; background-size: cover; background-position: center; }
 .shell .live-hero-frame-label { position: absolute; inset: 0; display: grid; place-items: center; color: rgba(255, 255, 255, 0.45); font-size: 22px; font-weight: 700; letter-spacing: 0.08em; }
-.shell .live-guide-body { padding: 8px 24px 10px 24px; background: #121212; border-top-color: rgba(255, 255, 255, 0.06); }
+.shell .live-guide-body { padding: 8px 24px 10px 24px; background: #0a0d14; border-top-color: rgba(255, 255, 255, 0.06); }
 .shell .live-guide { --guide-line: rgba(255, 255, 255, 0.08); --guide-surface: rgba(255, 255, 255, 0.055); --guide-row-h: clamp(62px, 7.8vh, 84px); --guide-channel-w: clamp(150px, 13.5vw, 196px);   --guide-time-h: 32px; background: transparent; }
 .shell .live-guide-times,
-.shell .live-guide-corner { background: #121212; }
+.shell .live-guide-corner { background: #0a0d14; }
 .shell .live-guide-channel { border-color: rgba(255, 255, 255, 0.08); background: var(--ds-surface-2); border-radius: 12px; }
 .shell .live-guide-cell { border-color: rgba(255, 255, 255, 0.08); background: var(--ds-surface); border-radius: 12px; }
 .shell .live-guide-cell.is-empty { background: rgba(255, 255, 255, 0.02); }
@@ -10194,7 +10265,16 @@ html.television .shell .live-guide-cell span { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .shell,
   .shell > .rail,
-  .shell > .rail .nav-label { transition: none; }
+  .shell > .rail .nav,
+  .shell > .rail .nav-label,
+  .shell > .rail .rail-brand,
+  .shell > .rail .rail-mark,
+  .shell > .rail .rail-lockup,
+  .shell > .rail .rail-profile,
+  .shell > .rail .rail-profile-name,
+  .shell > .rail .rail-clock,
+  .screensaver,
+  .screensaver.is-closing { transition: none; animation: none; }
 }
 
 /* A phone's own insets: the rail and the page keep clear of the camera and the gesture bar. */
@@ -10236,7 +10316,7 @@ html.phone-portrait.handheld .shell.full-bleed {
   max-height: 100dvh;
   min-height: 0;
   overflow: hidden;
-  background: #121212;
+  background: #0a0d14;
 }
 
 /* The rail is kept for landscape phones, tablets, desktops and televisions. In portrait it is
@@ -10270,7 +10350,7 @@ html.phone-portrait .mobile-topbar {
   height: calc(56px + env(safe-area-inset-top, 0px));
   padding: env(safe-area-inset-top, 0px) 16px 0;
   border: 0;
-  background: rgba(18, 18, 18, 0.56);
+  background: rgba(11, 15, 25, 0.56);
   -webkit-backdrop-filter: blur(20px) saturate(1.2);
   backdrop-filter: blur(20px) saturate(1.2);
 }
@@ -10297,7 +10377,7 @@ html.phone-portrait .mobile-icon-btn {
   -webkit-tap-highlight-color: transparent;
 }
 html.phone-portrait .mobile-icon-btn:hover,
-html.phone-portrait .mobile-icon-btn.active { color: var(--ds-blue); background: rgba(255, 255, 255, 0.07); }
+html.phone-portrait .mobile-icon-btn.active { color: var(--ds-orange); background: rgba(255, 255, 255, 0.07); }
 html.phone-portrait .mobile-icon-btn:focus-visible { outline: 2px solid var(--ds-blue); outline-offset: 1px; }
 html.phone-portrait .mobile-avatar {
   display: grid;
@@ -10313,6 +10393,7 @@ html.phone-portrait .mobile-avatar {
   font-weight: 700;
   -webkit-tap-highlight-color: transparent;
 }
+html.phone-portrait .mobile-avatar img { display: block; width: 24px; height: 24px; object-fit: contain; }
 html.phone-portrait .mobile-avatar:focus-visible { outline: 2px solid var(--ds-blue); outline-offset: 2px; }
 
 /* ---- The column between the bars ---------------------------------------------------------- */
@@ -10393,7 +10474,7 @@ html.phone-portrait .mobile-bottom-nav {
   height: calc(64px + env(safe-area-inset-bottom, 0px));
   padding: 0 4px env(safe-area-inset-bottom, 0px);
   border-top: 1px solid rgba(255, 255, 255, 0.10);
-  background: #121212;
+  background: #0a0d14;
 }
 html.phone-portrait .mobile-tab {
   display: flex;
@@ -10417,7 +10498,7 @@ html.phone-portrait .mobile-tab {
 }
 html.phone-portrait .mobile-tab svg { flex: 0 0 22px; width: 22px; height: 22px; color: currentColor; }
 html.phone-portrait .mobile-tab span { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
-html.phone-portrait .mobile-tab.active { color: var(--ds-blue); }
+html.phone-portrait .mobile-tab.active { color: var(--ds-orange); }
 html.phone-portrait .mobile-tab.is-disabled { opacity: 0.3; pointer-events: none; }
 html.phone-portrait .mobile-tab:focus-visible { outline: 2px solid var(--ds-blue); outline-offset: -4px; }
 
@@ -10464,8 +10545,8 @@ html.phone-portrait.handheld .shell .hero.plex .plex-art-window {
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 20px;
   box-shadow:
-    0 0 14px 0 rgba(var(--hero-glow, 0, 183, 255), 0.48),
-    0 0 6px 0 rgba(var(--hero-glow, 0, 183, 255), 0.32),
+    0 0 14px 0 rgba(var(--hero-glow, 0, 229, 255), 0.48),
+    0 0 6px 0 rgba(var(--hero-glow, 0, 229, 255), 0.32),
     0 0 12px rgba(0, 0, 0, 0.38);
   -webkit-mask-image: none;
   mask-image: none;
@@ -10573,8 +10654,8 @@ html.phone-portrait.handheld .shell .hero.plex .actions .btn-primary {
   flex: 0 1 auto;
   min-width: 0;
   padding: 0 14px;
-  border-color: #ff8a00;
-  background: #ff8a00;
+  border-color: #ff6b00;
+  background: #ff6b00;
   background-image: none;
   color: #fff;
   font-weight: 700;
@@ -10631,7 +10712,7 @@ html.phone-portrait.handheld .shell .live-hero-art {
   width: 100%;
   justify-self: stretch;
   border-radius: 20px;
-  box-shadow: 0 0 14px 0 rgba(var(--hero-glow, 0, 183, 255), 0.46), 0 0 12px rgba(0, 0, 0, 0.38);
+  box-shadow: 0 0 14px 0 rgba(var(--hero-glow, 0, 229, 255), 0.46), 0 0 12px rgba(0, 0, 0, 0.38);
 }
 html.phone-portrait.handheld .shell .live-hero-copy {
   grid-column: 1;
@@ -10694,6 +10775,75 @@ html.phone-portrait .wide-grid {
   gap: 18px 10px;
   justify-content: normal;
 }
+/* The sections under an item keep the TV Shows library's three columns on a phone: seasons,
+   cast and known-for works are the same shelf as the titles the viewer came from. They stay a
+   sideways strip, as Home's rows do - three cards fill the screen and the rest wait off the
+   right edge. Stacking them into a grid hid every card below the first three down the page. */
+html.phone-portrait .season-block .season-scroller,
+html.phone-portrait .people-row .scroller,
+html.phone-portrait .person-known-row .scroller,
+html.phone-portrait .row[data-shelf="similar"] .scroller {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  /* A swipe lands on a card's left edge, not between two cards: the strip always starts
+     from the left of the screen, and the next three cards fill it. The strip has no inline
+     padding of its own, so the snap line is its content edge rather than the page inset.
+     Native phones also carry `remote` for the focus engine, so this rule must outrank the
+     base no-snap rule there: touch is the phone's input, and a swipe must still land on a card. */
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 0;
+}
+html.phone-portrait .season-block .season-scroller { padding: 16px 0 8px; }
+html.phone-portrait .people-row .scroller,
+html.phone-portrait .person-known-row .scroller { padding: 12px 0; }
+/* Three cards fill the strip's own content width: `100%` is the visible width of the scroller,
+   so the fourth card is what the next swipe brings in. */
+html.phone-portrait .season-block .season-scroller .card,
+html.phone-portrait .season-block .season-scroller .card.wide,
+html.phone-portrait .person-known-row .card,
+html.phone-portrait .person-known-row .card.wide,
+html.phone-portrait .row[data-shelf="similar"] .card,
+html.phone-portrait .row[data-shelf="similar"] .card.wide {
+  width: calc((100% - 20px) / 3);
+  min-width: 0;
+}
+html.phone-portrait .people-row .person {
+  width: calc((100% - 20px) / 3);
+  min-width: 0;
+  scroll-snap-align: start;
+}
+html.phone-portrait .people-row .person .avatar,
+html.phone-portrait .people-row .person .ph {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+}
+/* The note above a career row is a sentence, not a title: it takes its own line when the
+   heading and the sentence cannot share one, rather than squeezing the cards under it. */
+html.phone-portrait .person-known-row .row-head {
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+/* A known work is a small poster: its name keeps two lines rather than one cut-off line, and the
+   badge under it wraps at the app's own label size rather than shrinking below it. */
+html.phone-portrait .person-known-row .card-title,
+html.phone-portrait .row[data-shelf="similar"] .card-title {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+html.phone-portrait .person-known-row .card-badge {
+  white-space: normal;
+  padding: 2px 6px;
+  font-size: 10.5px;
+  line-height: 1.25;
+  text-align: center;
+}
 /* A show or a season opens on its poster beside the copy on a television. On a phone
    the 220 poster plus a copy that carries the title, synopsis, facts and actions did
    not fit: the copy ran past the right edge. The poster stands above the copy here
@@ -10709,14 +10859,55 @@ html.phone-portrait .browse-hero {
 }
 html.phone-portrait .browse-hero > .series-poster,
 html.phone-portrait .browse-hero > .season-poster {
-  width: min(170px, 44vw);
-  margin: 0 0 0 var(--page-pad);
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  margin: 0;
+  border-radius: 20px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+}
+/* An item opens on its landscape artwork on a phone, not on its portrait poster: the backdrop
+   is already the picture behind the page (the stage asks for the same URL), and a 2:3 picture
+   at the top of the screen leaves the copy under it below the fold. The portrait stays in the
+   DOM for the wider layouts and is hidden here; a title with no backdrop uses its poster in
+   the same 16:9 frame, cropped rather than stretched. */
+.phone-wide-art { display: none; }
+html.phone-portrait .detail:not(.person-page) .detail-layout > .poster-lg.has-phone-wide {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  margin: 0;
+  border-radius: 20px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+}
+html.phone-portrait .browse-hero > .series-poster > :not(.phone-wide-art),
+html.phone-portrait .browse-hero > .season-poster > :not(.phone-wide-art),
+html.phone-portrait .detail:not(.person-page) .detail-layout > .poster-lg.has-phone-wide > :not(.phone-wide-art) {
+  display: none;
+}
+html.phone-portrait .browse-hero > .series-poster > .phone-wide-art,
+html.phone-portrait .browse-hero > .season-poster > .phone-wide-art,
+html.phone-portrait .detail:not(.person-page) .detail-layout > .poster-lg.has-phone-wide > .phone-wide-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 20px;
+}
+html.phone-portrait .browse-hero > .series-poster > .ph.phone-wide-art,
+html.phone-portrait .browse-hero > .season-poster > .ph.phone-wide-art,
+html.phone-portrait .detail:not(.person-page) .detail-layout > .poster-lg.has-phone-wide > .ph.phone-wide-art {
+  display: grid;
 }
 html.phone-portrait .browse-hero .hero-copy {
   width: 100%;
   max-width: 100%;
   height: auto;
-  padding: 0 var(--page-pad) 8px;
+  padding: 0 0 8px;
+}
+/* A film's head becomes one column with the landscape frame first and the copy under it. The
+   compact person head keeps its portrait beside the biography: a person is not a poster. */
+html.phone-portrait .detail:not(.person-page) .detail-layout {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
 }
 /* The title page copy is drawn a step inside the television's poster grid. On a phone
    that inset put the title 34px to the right of its own poster; the copy now starts on
@@ -10879,9 +11070,9 @@ html.phone-portrait .mobile-sheet-row {
 html.phone-portrait .mobile-sheet-row svg { flex: 0 0 auto; color: var(--ds-blue); }
 html.phone-portrait .mobile-sheet-row svg:last-child { margin-left: auto; color: #6b7280; }
 html.phone-portrait .mobile-sheet-row:hover,
-html.phone-portrait .mobile-sheet-row:focus-visible { background: rgba(0, 183, 255, 0.11); outline: none; }
+html.phone-portrait .mobile-sheet-row:focus-visible { background: rgba(0, 229, 255, 0.11); outline: none; }
 html.phone-portrait .mobile-sheet-row:focus-visible { outline: 2px solid var(--ds-blue); outline-offset: -2px; }
-html.phone-portrait .mobile-sheet-row.active { color: var(--ds-blue); }
+html.phone-portrait .mobile-sheet-row.active { color: var(--ds-orange); }
 html.phone-portrait .mobile-sheet-row.is-disabled { opacity: 0.4; pointer-events: none; }
 @keyframes mobile-sheet-in {
   from { opacity: 0; transform: translate(-50%, 14px); }

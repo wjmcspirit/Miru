@@ -1,4 +1,4 @@
-# Miru Server - the tray app.
+# TUVO SERVER - the tray app.
 # Keeps the media server running in the background and puts its pages one click away.
 param([switch]$SelfTest, [string]$Exe = "")
 
@@ -28,7 +28,7 @@ Write-TrayLog "starting (exe: $Exe)"
 trap {
   ((Get-Date -Format 's') + ' failed: ' + ($_ | Out-String)) | Add-Content -Path $trayLog -Encoding UTF8
   try {
-    [void][System.Windows.Forms.MessageBox]::Show("Miru Server could not start its tray icon.`n`nSee " + $trayLog, "Miru Server")
+    [void][System.Windows.Forms.MessageBox]::Show("TUVO SERVER could not start its tray icon.`n`nSee " + $trayLog, "TUVO SERVER")
   } catch { }
   break
 }
@@ -125,9 +125,9 @@ function Open-Url([string]$path) {
 }
 
 function New-Icon {
-  # The approved MIRU app icon travels beside this script, so the tray wears the same mark as the
+  # The approved TUVO app icon travels beside this script, so the tray wears the same mark as the
   # application instead of a second, hand-drawn one.
-  $iconPath = Join-Path $PSScriptRoot "miru-tray.ico"
+  $iconPath = Join-Path $PSScriptRoot "tuvo-tray.ico"
   if (-not (Test-Path $iconPath)) { throw "Tray icon not found: $iconPath" }
   return New-Object System.Drawing.Icon -ArgumentList $iconPath
 }
@@ -156,8 +156,8 @@ function Test-Startup {
 
 if (-not (Start-Server)) {
   [System.Windows.Forms.MessageBox]::Show(
-    "The Miru server could not start.`n`nSee " + (Join-Path $logDir "server.err.log"),
-    "Miru Server",
+    "TUVO SERVER could not start.`n`nSee " + (Join-Path $logDir "server.err.log"),
+    "TUVO SERVER",
     [System.Windows.Forms.MessageBoxButtons]::OK,
     [System.Windows.Forms.MessageBoxIcon]::Warning
   ) | Out-Null
@@ -167,10 +167,10 @@ if (-not (Start-Server)) {
 $icon = New-Object System.Windows.Forms.NotifyIcon
 $icon.Icon = New-Icon
 $icon.Visible = $false
-$icon.Text = "Miru Server"
+$icon.Text = "TUVO SERVER"
 
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
-$open = $menu.Items.Add("Open Miru")
+$open = $menu.Items.Add("Open TUVO")
 $open.add_Click({ Open-Url "/" })
 $dash = $menu.Items.Add("Server dashboard")
 $dash.add_Click({ Open-Url "/admin" })
@@ -193,7 +193,7 @@ $startWithWindows.add_CheckedChanged({ Set-Startup $startWithWindows.Checked })
 $folder = $menu.Items.Add("Open server folder")
 $folder.add_Click({ Start-Process explorer.exe $home_ })
 [void]$menu.Items.Add("-")
-$quit = $menu.Items.Add("Quit Miru Server")
+$quit = $menu.Items.Add("Quit TUVO SERVER")
 $quit.add_Click({
   Stop-Server
   $icon.Visible = $false
@@ -219,7 +219,7 @@ function Update-Tray {
   if ($health) {
     $count = 0
     if ($null -ne $health.items) { $count = [int]$health.items }
-    $name = "Miru Server"
+    $name = "TUVO SERVER"
     if ($health.serverName) { $name = $health.serverName }
     $status.Text = "$name  ·  $count titles  ·  port $port"
     $icon.Text = ("$name - $count titles").Substring(0, [Math]::Min(62, ("$name - $count titles").Length))
@@ -228,12 +228,12 @@ function Update-Tray {
       # Windows 11 puts a new tray icon in the overflow drawer, so this says where it went.
       if (-not $script:greeted -and -not $SelfTest) {
         $script:greeted = $true
-        $icon.ShowBalloonTip(8000, "Miru Server", "$name is running with $count titles.`nDouble-click the MIRU icon to open Miru.", [System.Windows.Forms.ToolTipIcon]::Info)
+        $icon.ShowBalloonTip(8000, "TUVO SERVER", "$name is running with $count titles.`nDouble-click the TUVO icon to open TUVO.", [System.Windows.Forms.ToolTipIcon]::Info)
       }
     }
   } else {
     $status.Text = "Stopped"
-    $icon.Text = "Miru Server - stopped"
+    $icon.Text = "TUVO SERVER - stopped"
   }
 }
 
@@ -246,17 +246,17 @@ function Complete-UpdateHandoff {
     Remove-Item -LiteralPath (Join-Path $home_ "update-in-progress.json") -Force -ErrorAction SilentlyContinue
     Write-TrayLog ("update finished (success: " + [bool]$result.success + ")")
     if (-not (Start-Server)) {
-      $icon.ShowBalloonTip(10000, "Miru Server update", "The update finished, but the server did not restart. See " + (Join-Path $logDir "server.err.log"), [System.Windows.Forms.ToolTipIcon]::Warning)
+      $icon.ShowBalloonTip(10000, "TUVO SERVER update", "The update finished, but the server did not restart. See " + (Join-Path $logDir "server.err.log"), [System.Windows.Forms.ToolTipIcon]::Warning)
       Update-Tray
       return
     }
     Update-Tray
     if ($result.success) {
       $version = if ($result.version) { " " + [string]$result.version } else { "" }
-      $icon.ShowBalloonTip(8000, "Miru Server updated", "Miru Server" + $version + " is running. Your settings and library are unchanged.", [System.Windows.Forms.ToolTipIcon]::Info)
+      $icon.ShowBalloonTip(8000, "TUVO SERVER updated", "TUVO SERVER" + $version + " is running. Your settings and library are unchanged.", [System.Windows.Forms.ToolTipIcon]::Info)
     } else {
       $message = if ($result.message) { [string]$result.message } else { "The previous server version was restarted." }
-      $icon.ShowBalloonTip(10000, "Miru Server update did not finish", $message, [System.Windows.Forms.ToolTipIcon]::Warning)
+      $icon.ShowBalloonTip(10000, "TUVO SERVER update did not finish", $message, [System.Windows.Forms.ToolTipIcon]::Warning)
     }
   } catch {
     Write-TrayLog ("could not finish update handoff: " + $_.Exception.Message)

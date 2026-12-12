@@ -72,7 +72,7 @@ export async function latestRelease(): Promise<AppUpdate | null> {
   const android = manifest?.android
   if (!android || !validVersion(android.version) || !isNewerVersion(android.version)) return null
   if (android.minimumSupportedVersion && !isNewerVersion(APP_VERSION, android.minimumSupportedVersion) && APP_VERSION !== android.minimumSupportedVersion) {
-    throw new Error(`Version ${android.version} requires Miru ${android.minimumSupportedVersion} or later. Reinstall Miru to continue.`)
+    throw new Error(`Version ${android.version} requires TUVO ${android.minimumSupportedVersion} or later. Reinstall TUVO to continue.`)
   }
   return android as UpdateArtifact
 }

@@ -1,4 +1,5 @@
 import { Capacitor, registerPlugin } from "@capacitor/core"
+import { brandServerName } from "./brand"
 
 export interface FoundServer {
   name: string
@@ -115,7 +116,7 @@ async function keepMiru(candidates: FoundServer[]): Promise<FoundServer[]> {
       if (!info || !isMiru(info)) return null
       const address = candidate.address.replace(/\/+$/, "")
       const server: FoundServer = {
-        name: info.ServerName || candidate.name || "Miru",
+        name: brandServerName(info.ServerName || candidate.name),
         address,
         id: info.Id || candidate.id || address,
       }

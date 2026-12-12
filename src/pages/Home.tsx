@@ -304,7 +304,7 @@ export function HomePage() {
       ) : null}
       {empty && (
         <div className="problem">
-          <p>{userName ? `${userName}, this account has nothing to play yet.` : "This account has nothing to play yet."} Add media in the Miru dashboard, then come back.</p>
+          <p>{userName ? `${userName}, this account has nothing to play yet.` : "This account has nothing to play yet."} Add media in the TUVO dashboard, then come back.</p>
         </div>
       )}
       {sections.map((section) => {

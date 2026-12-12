@@ -4,9 +4,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#00b7ff" />
-    <title>Miru</title>
-    <link rel="icon" href="/miru-m.png?v=__BUILD_ID__" />
+    <meta name="theme-color" content="#0B0F19" />
+    <title>TUVO</title>
+    <link rel="icon" type="image/png" href="/tuvo-icon.png?v=__BUILD_ID__" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <!-- Outfit is loaded without blocking the first paint: a TV that cannot reach Google
@@ -22,14 +22,14 @@
       <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600&display=swap" rel="stylesheet" />
     </noscript>
     <style>
-      html, body { margin: 0; background: #000; height: 100%; }
+      html, body { margin: 0; background: #0A0D14; height: 100%; }
       #boot {
         position: fixed;
         inset: 0;
         z-index: 20;
         display: grid;
         place-items: center;
-        background: #000;
+        background: #0A0D14;
       }
       /* The width the native splash draws the logo at, in design units: 764 of the effective
          1364-unit TV canvas, which is 56% of the screen. The script below (and
@@ -41,7 +41,7 @@
     </style>
     <script>
       /**
-       * Miru draws its television layout on a 1500px-wide canvas that is scaled to fill
+       * TUVO draws its television layout on a 1500px-wide canvas that is scaled to fill
        * the screen with a root `zoom`, the way the Android shell does. A 10% TV-only boost makes
        * the controls and labels more comfortable to read from the couch.
        *
@@ -104,7 +104,7 @@
   </head>
   <body>
     <div id="boot" aria-hidden="true">
-      <img src="/miru-logo.png?v=__BUILD_ID__" alt="" />
+      <img src="/tuvo-lockup.png?v=__BUILD_ID__" alt="" />
     </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>

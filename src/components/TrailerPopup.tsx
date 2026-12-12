@@ -109,7 +109,7 @@ export function TrailerPopup({ url, title, image, onClose }: { url: string; titl
   const player = useRef<CaptionPlayer | null>(null)
   const fallback = useRef<HTMLButtonElement>(null)
   const [phase, setPhase] = useState<Phase>(embed ? "loading" : "error")
-  const [problem, setProblem] = useState(embed ? "" : "This title has no trailer Miru can play here.")
+  const [problem, setProblem] = useState(embed ? "" : "This title has no trailer TUVO can play here.")
   const [live, setLive] = useState(false)
   // Every retry is a fresh iframe: a failed embed holds on to whatever it managed to load,
   // so reusing it would reload the page's state along with the video.

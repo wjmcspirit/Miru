@@ -47,11 +47,11 @@ export function UpdatePrompt() {
   }
 
   return (
-    <section className="update-pop" role="dialog" aria-label="Miru update">
+    <section className="update-pop" role="dialog" aria-label="TUVO update">
       <p className="eyebrow">Update</p>
       {installed ? (
         <>
-          <h2>Miru updated to {installed}</h2>
+          <h2>TUVO updated to {installed}</h2>
           <p className="hint">Your settings and server connections were kept.</p>
         </>
       ) : available ? (

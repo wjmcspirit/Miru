@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useNavigate } from "react-router-dom"
 import * as api from "./lib/api"
+import { brandServerName } from "./lib/brand"
 import { isJellyfin } from "./lib/discover"
 import { librariesFor, loadLibraries } from "./lib/libraryLoad"
 import { guardSession } from "./lib/sessionGuard"
@@ -58,7 +59,7 @@ function readSession(): SessionState {
   if (serverUrl) saveServer(serverUrl)
   return {
     serverUrl,
-    serverName: getServerName(),
+    serverName: brandServerName(getServerName()),
     serverVersion: getServerVersion(),
     accessToken: getToken(),
     userId: getUserId(),
@@ -115,7 +116,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         try {
           const current = readSession()
           if (kept.server && !current.serverUrl) saveServer(kept.server)
-          if (kept.serverName || kept.serverVersion) saveServerMeta(kept.serverName, kept.serverVersion)
+          const keptName = kept.serverName ? brandServerName(kept.serverName) : ""
+          if (keptName || kept.serverVersion) saveServerMeta(keptName, kept.serverVersion)
           if (kept.device) saveDeviceId(kept.device)
           if (kept.token) saveAuth(kept.token, kept.userId, kept.userName)
         } catch {
@@ -125,7 +127,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       apply: (kept) =>
         setSession((current) => ({
           serverUrl: kept.server || current.serverUrl,
-          serverName: kept.serverName || current.serverName,
+          serverName: kept.serverName ? brandServerName(kept.serverName) : current.serverName,
           serverVersion: kept.serverVersion || current.serverVersion,
           accessToken: kept.token || current.accessToken,
           userId: kept.userId || current.userId,
@@ -240,13 +242,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           // Jellyfin answers this request too. Taking its address would show its sign-in page,
           // which refuses the Miru password, so it is turned away here instead.
           if (isJellyfin(info)) {
-            throw new Error("That address is a Jellyfin server, not Miru. Miru runs on its own port beside it.")
+            throw new Error("That address is a Jellyfin server, not TUVO. TUVO runs on its own port beside it.")
           }
           clearAuth()
-          saveServerMeta(info.ServerName || "Miru", info.Version || "")
+          saveServerMeta(brandServerName(info.ServerName), info.Version || "")
           setSession({
             serverUrl: normalized,
-            serverName: info.ServerName || "Miru",
+            serverName: brandServerName(info.ServerName),
             serverVersion: info.Version || "",
             accessToken: "",
             userId: "",

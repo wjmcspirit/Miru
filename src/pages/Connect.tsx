@@ -30,7 +30,7 @@ export function ConnectPage() {
         await connectRef.current(nextAddress)
         navigate("/login")
       } catch (caught) {
-        setError(caught instanceof Error ? caught.message : "Could not reach that Miru server.")
+        setError(caught instanceof Error ? caught.message : "Could not reach that TUVO server.")
       } finally {
         setPending(false)
       }
@@ -85,10 +85,10 @@ export function ConnectPage() {
     <main className="gate">
       <form className="panel" onSubmit={onSubmit}>
         <div className="gate-brand">
-          <img className="gate-logo" src={LOGO_SRC} alt="Miru" />
-          <p className="eyebrow">Miru Server</p>
+          <img className="gate-logo" src={LOGO_SRC} alt="TUVO" />
+          <p className="eyebrow">TUVO SERVER</p>
         </div>
-        <p className="lede">Miru looks for your server on this network and opens it here.</p>
+        <p className="lede">TUVO looks for your server on this network and opens it here.</p>
         {scanning && <p className="hint">Looking for your server on this network…</p>}
         {pending && !scanning && <p className="hint">Connecting…</p>}
         {servers.length > 1 && !pending && <p className="hint">More than one server answered. Choose one.</p>}
@@ -103,7 +103,7 @@ export function ConnectPage() {
           </div>
         )}
         {!scanning && servers.length === 0 && (
-          <p className="hint">No Miru server answered on this network. Check that the server is running, or enter its address below.</p>
+          <p className="hint">No TUVO server answered on this network. Check that the server is running, or enter its address below.</p>
         )}
         {!scanning && servers.length > 0 && !manual && (
           <button className="text-link connect-alt" type="button" onClick={() => setManual(true)} disabled={pending}>

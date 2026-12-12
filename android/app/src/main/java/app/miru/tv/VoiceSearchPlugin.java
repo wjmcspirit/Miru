@@ -63,7 +63,7 @@ public class VoiceSearchPlugin extends Plugin {
     public void listen(PluginCall call) {
         Intent intent = recognizer();
         if (intent == null) {
-            call.reject("This television has no voice input for Miru to open.", "unavailable");
+            call.reject("This television has no voice input for TUVO to open.", "unavailable");
             return;
         }
         intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
@@ -74,7 +74,7 @@ public class VoiceSearchPlugin extends Plugin {
             startActivityForResult(call, intent, "heard");
         } catch (ActivityNotFoundException missing) {
             // The recognizer the manager resolved is gone between the check and the launch.
-            call.reject("This television has no voice input for Miru to open.", "unavailable");
+            call.reject("This television has no voice input for TUVO to open.", "unavailable");
         }
     }
 

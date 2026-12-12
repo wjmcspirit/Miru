@@ -61,7 +61,7 @@ const TABS: { id: LayoutTab; label: string; hint: string }[] = [
   {
     id: "appearance",
     label: "Appearance",
-    hint: "The default size and shape for browsing throughout Miru. Home rows can each use their own shape.",
+    hint: "The default size and shape for browsing throughout TUVO. Home rows can each use their own shape.",
   },
   {
     id: "navigation",
@@ -259,7 +259,7 @@ function AppearanceSettings() {
       <div className="settings-block">
         <SettingsLine
           title="Poster size"
-          hint="The width of every poster in Miru: Home, libraries, Favorites, Collections, seasons and Search. Small fits more on screen; Large shows more of each picture."
+          hint="The width of every poster in TUVO: Home, libraries, Favorites, Collections, seasons and Search. Small fits more on screen; Large shows more of each picture."
         >
           <Choice label="Poster size" value={prefs.posterSize} options={SIZES} onChange={(posterSize) => setPrefs({ posterSize })} />
         </SettingsLine>

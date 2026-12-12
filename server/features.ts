@@ -1081,11 +1081,11 @@ export async function sendInviteMail(smtp: SmtpConfig, to: string, link: string,
     const body = [
       `From: ${serverName} <${smtp.from}>`,
       `To: ${to}`,
-      `Subject: You are invited to ${serverName} on Miru`,
+      `Subject: You are invited to ${serverName} on TUVO`,
       "MIME-Version: 1.0",
       "Content-Type: text/plain; charset=utf-8",
       "",
-      `You have been invited to ${serverName} on Miru.`,
+      `You have been invited to ${serverName} on TUVO.`,
       "",
       "Open this single-use link to choose your name and password:",
       link,
@@ -1537,13 +1537,13 @@ function escapeHtml(value: string) {
 
 function invitePage(title: string, body: string) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${escapeHtml(title)} · Miru</title><style>
-:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#121212;color:#f6f2e9;font:16px/1.5 Outfit,"Segoe UI",sans-serif}
-main{width:min(440px,calc(100% - 32px));border:1px solid rgba(246,242,233,.1);border-radius:18px;background:#14161a;padding:28px}
-h1{font-size:26px;margin:0 0 6px}p{color:#a7aebb;margin:0 0 18px}label{display:grid;gap:6px;margin:14px 0;font-size:14px}
-input{width:100%;padding:11px 12px;border-radius:10px;border:1px solid rgba(246,242,233,.14);background:#1b1e23;color:#f6f2e9;font:inherit}
-button{width:100%;padding:12px;border:0;border-radius:10px;background:#00b7ff;color:#061018;font:600 15px inherit;cursor:pointer}
-.error{color:#ff8a7a}.ok{color:#4ecb8f}.hint{font-size:13px;color:#6e7783}
+<title>${escapeHtml(title)} · TUVO</title><style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0a0d14;color:#f5f7fa;font:16px/1.5 Outfit,"Segoe UI",sans-serif}
+main{width:min(440px,calc(100% - 32px));border:1px solid rgba(245,247,250,.1);border-radius:18px;background:#0b0f19;padding:28px}
+h1{font-size:26px;margin:0 0 6px}p{color:#9aa6b8;margin:0 0 18px}label{display:grid;gap:6px;margin:14px 0;font-size:14px}
+input{width:100%;padding:11px 12px;border-radius:10px;border:1px solid rgba(245,247,250,.14);background:#121a26;color:#f5f7fa;font:inherit}
+button{width:100%;padding:12px;border:0;border-radius:10px;background:#ff6b00;color:#fff;font:600 15px inherit;cursor:pointer}
+.error{color:#ff8a7a}.ok{color:#4ecb8f}.hint{font-size:13px;color:#6b7788}
 </style></head><body><main>${body}</main></body></html>`
 }
 
@@ -1568,7 +1568,7 @@ export async function handleInvite(
     return true
   }
   if (invite.acceptedAt) {
-    send(410, invitePage("Invitation used", "<h1>Invitation already used</h1><p>This single-use link has already created an account. Sign in to Miru with that account.</p>"))
+    send(410, invitePage("Invitation used", "<h1>Invitation already used</h1><p>This single-use link has already created an account. Sign in to TUVO with that account.</p>"))
     return true
   }
   if (Date.parse(invite.expiresAt) < Date.now()) {
@@ -1581,14 +1581,14 @@ export async function handleInvite(
       invitePage(
         "Join " + config.serverName,
         `<h1>Join ${escapeHtml(config.serverName)}</h1>
-<p>${escapeHtml(invite.email)} was invited to watch on this Miru server. Choose the name and password you will use on this server.</p>
+<p>${escapeHtml(invite.email)} was invited to watch on this TUVO server. Choose the name and password you will use on this server.</p>
 <form method="post" action="/invite/${token}">
 <label>Your name<input name="name" autocomplete="username" required maxlength="40" autofocus></label>
 <label>Password<input name="password" type="password" autocomplete="new-password" required minlength="4"></label>
 <label>Optional 4-digit PIN<input name="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="For a shared TV"></label>
 <button type="submit">Create my account</button>
 </form>
-<p class="hint">The account and its watch history stay on this server. Miru does not create a cloud account.</p>`,
+<p class="hint">The account and its watch history stay on this server. TUVO does not create a cloud account.</p>`,
       ),
     )
     return true
@@ -1618,9 +1618,9 @@ export async function handleInvite(
     send(
       200,
       invitePage(
-        "Welcome to Miru",
+        "Welcome to TUVO",
         `<h1 class="ok">Welcome, ${escapeHtml(result.user.name)}</h1>
-<p>Your account is ready. Open Miru, choose your profile, and sign in with the name and password you just set.</p>
+<p>Your account is ready. Open TUVO, choose your profile, and sign in with the name and password you just set.</p>
 <p class="hint">${escapeHtml(config.serverName)} · ${escapeHtml(options.baseUrl())}</p>`,
       ),
     )

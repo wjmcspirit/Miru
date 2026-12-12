@@ -96,7 +96,7 @@ export function ProfilesPage() {
     <main className="gate gate-profiles">
       <section className="panel profiles-panel">
         <div className="gate-brand">
-          <img className="gate-logo" src={LOGO_SRC} alt="Miru" />
+          <img className="gate-logo" src={LOGO_SRC} alt="TUVO" />
           <h1>Who&apos;s watching?</h1>
           {serverName && <p className="hint">{serverName}</p>}
         </div>

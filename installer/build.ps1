@@ -89,6 +89,29 @@ try {
 if ($apkVersion -ne $version) {
     throw "The update APK says $apkVersion but package.json says $version. Rebuild the APK before packaging the server."
 }
+# The TV shows the APK's label in its app list. A stale APK with the same version number can
+# otherwise enter a TUVO MSI and install the old brand, so read the label when the Android SDK
+# is available. A server-only build machine without the SDK still gets the version check.
+$sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } elseif ($env:ANDROID_SDK_ROOT) { $env:ANDROID_SDK_ROOT } else { Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
+$aapt = $null
+$buildTools = Join-Path $sdk 'build-tools'
+if (Test-Path $buildTools) {
+    $newestTools = Get-ChildItem $buildTools -Directory | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+    if ($newestTools) {
+        $candidate = Join-Path $newestTools.FullName 'aapt.exe'
+        if (Test-Path $candidate) { $aapt = $candidate }
+    }
+}
+if ($aapt) {
+    $badging = (& $aapt dump badging $apkPath 2>$null) -join "`n"
+    $label = [regex]::Match($badging, "application-label:'([^']+)'").Groups[1].Value
+    if ($label -ne 'TUVO') {
+        throw "The update APK is labelled '$label', not TUVO. Rebuild the APK before packaging the server."
+    }
+    Note 'Update APK is labelled TUVO'
+} else {
+    Note 'The Android SDK was not found; the update APK label was not checked.'
+}
 Note "Web app and APK both report $version"
 
 $serverHash = (Get-FileHash "$work\server.cjs" -Algorithm SHA256).Hash.Substring(0, 12)
@@ -119,7 +142,7 @@ Step 'Staging the installer files'
 Copy-Item 'Miru Server.vbs' (Join-Path $out 'Miru Server.vbs') -Force
 New-Item -ItemType Directory -Force -Path (Join-Path $out 'tray') | Out-Null
 Copy-Item 'tray\miru.ps1' (Join-Path $out 'tray\miru.ps1') -Force
-Copy-Item 'tray\miru-tray.ico' (Join-Path $out 'tray\miru-tray.ico') -Force
+Copy-Item 'tray\tuvo-tray.ico' (Join-Path $out 'tray\tuvo-tray.ico') -Force
 Copy-Item 'tray\miru-update.ps1' (Join-Path $out 'tray\miru-update.ps1') -Force
 
 Step 'Building the installer'

@@ -492,7 +492,7 @@ function providerIdsOf(item: MetaItem): Record<string, string> {
 function userAgent() {
   return (
     process.env.MIRU_WIKIPEDIA_USER_AGENT ||
-    "Miru/0.2.4 (local media library; Wikipedia shadow metadata)"
+    "TUVO/0.2.4 (local media library; Wikipedia shadow metadata)"
   )
 }
 

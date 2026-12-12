@@ -32,8 +32,8 @@ export function setUnauthorizedHandler(handler: (failedToken: string) => void) {
 export function authHeader(token = getToken()) {
   const value = token.replaceAll('"', "")
   const parts = [
-    'Client="Miru"',
-    'Device="Miru"',
+    'Client="TUVO"',
+    'Device="TUVO"',
     `DeviceId="${getDeviceId()}"`,
     `Version="${APP_VERSION}"`,
   ]
@@ -1327,7 +1327,7 @@ function deviceProfile(maxBitrate: number, burnSubtitle: boolean, native: boolea
       ]
 
   return {
-    Name: native ? "AndroidTV-Default" : "Miru",
+    Name: native ? "AndroidTV-Default" : "TUVO",
     MaxStreamingBitrate: maxBitrate,
     MaxStaticBitrate: native ? 1_000_000_000 : maxBitrate,
     MusicStreamingTranscodingBitrate: 384000,

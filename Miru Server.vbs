@@ -1,4 +1,4 @@
-' Starts Miru Server in the tray, with no console window.
+' Starts TUVO SERVER in the tray, with no console window.
 ' Double-click this file, or let Windows run it at sign-in from the tray menu.
 ' An installed server has its own executable beside this file; a source checkout is run by Node.
 Set shell = CreateObject("WScript.Shell")

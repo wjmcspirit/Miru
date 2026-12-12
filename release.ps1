@@ -1,5 +1,5 @@
 <#
-    Publishes a Miru release.
+    Publishes a TUVO release.
 
     One command for the whole pipeline, because the app on GitHub has to move with every
     change: the television's updater follows the shared update manifest and the Windows
@@ -163,7 +163,7 @@ Set-Version $gradleFile '(versionName\s+")[^"]+' ('${1}' + $nextName)
 Set-Version 'package.json' '(?m)^(  "version": ")[^"]+' ('${1}' + $nextName)
 Set-Version 'package-lock.json' '(?m)^(  "version": ")[^"]+' ('${1}' + $nextName)
 Set-Version 'package-lock.json' '(?m)^(      "version": ")[^"]+' ('${1}' + $nextName)
-# Older Miru clients still ask their configured server for this single-version manifest.
+# Older TUVO clients still ask their configured server for this single-version manifest.
 Set-Version $legacyUpdateManifest '("version":")[^"]+' ('${1}' + $nextName)
 Set-Version $versionFile '(MIRU_PRODUCT_VERSION\s*=\s*")[^"]+' ('${1}' + $nextName)
 
@@ -227,7 +227,7 @@ $certs = (& $apksigner verify --print-certs $apk 2>$null) -join "`n"
 if ($certs -notmatch 'SHA-256 digest') { throw 'The APK is not signed. It was not published.' }
 $digest = [regex]::Match($certs, 'SHA-256 digest:\s*([0-9a-fA-F]+)').Groups[1].Value.ToUpper()
 if ($digest -ne $RELEASE_CERT_SHA256) {
-    throw "The APK is signed with $digest, not the Miru release key. A television would refuse it as an update, so it was not published."
+    throw "The APK is signed with $digest, not the TUVO release key. A television would refuse it as an update, so it was not published."
 }
 
 Step 'Building and checking the Windows installer'
@@ -248,7 +248,7 @@ if (Test-Path $publicApk) {
     Move-Item -LiteralPath $publicApk -Destination $serverPublicBackup
 }
 try {
-    # The standalone server still offers the legacy local APK route to older Miru clients. Build
+    # The standalone server still offers the legacy local APK route to older TUVO clients. Build
     # its embedded web assets with the same verified APK that the release will publish.
     Copy-Item -LiteralPath $apk -Destination $publicApk
     Step 'Building the server web assets for the installer'
@@ -305,7 +305,7 @@ try {
 }
 $token = ($credential | Where-Object { $_ -like 'password=*' }) -replace '^password=', ''
 if (-not $token) { throw 'No stored GitHub credential was available, so the release was not published. The version bump is committed and pushed; run this script again to publish it.' }
-$headers = @{ Authorization = "Bearer $token"; Accept = 'application/vnd.github+json'; 'User-Agent' = 'Miru' }
+$headers = @{ Authorization = "Bearer $token"; Accept = 'application/vnd.github+json'; 'User-Agent' = 'TUVO' }
 
 # Everything since the previous release, so the release page says what changed.
 $previousTag = if ($latestTag) { "v$latestTag" } else { (git rev-list --max-parents=0 HEAD | Select-Object -First 1).Trim() }
@@ -315,7 +315,7 @@ $changes = (git log --pretty=format:'%s' "$previousTag..HEAD" 2>$null) |
 if (-not $changes) { $changes = @('- No changes were listed for this release.') }
 
 $notes = @"
-Install this over an existing Miru install to update. It is signed with the same release key, so it installs in place and keeps your saved server and sign-in.
+Install this over an existing TUVO install to update. It is signed with the same release key, so it installs in place and keeps your saved server and sign-in.
 
 Changes
 
@@ -325,8 +325,8 @@ Install this release with the Downloader app: https://github.com/$REPO/releases/
 
 Downloads
 
-Stable APK for this release: miru.apk (release-signed).
-Windows server installer: Miru-Server.msi.
+Stable APK for this release: TUVO for Android (miru.apk), release-signed.
+Windows server installer: TUVO SERVER (Miru-Server.msi).
 The in-app updater verifies each download's size and SHA-256 before installing it.
 Development builds of master are published separately as the dev-latest pre-release and are debug-signed.
 "@
@@ -340,7 +340,7 @@ try {
 if (-not $release) {
     $payload = @{
         tag_name         = "v$nextName"
-        name             = "Miru $nextName"
+        name             = "TUVO $nextName"
         target_commitish = $remoteBranch
         draft            = $false
         prerelease       = $false
@@ -372,8 +372,8 @@ Note "Attached Miru-Server.msi ($($uploadedMsi.size) bytes)"
 Copy-Item -LiteralPath $apk -Destination $publicApk -Force
 Note "Server update APK set to $nextName"
 
-Step "Miru $nextName is live"
+Step "TUVO $nextName is live"
 Note "https://github.com/$REPO/releases/latest"
-Note 'The television will offer the update the next time Miru starts.'
+Note 'The television will offer the update the next time TUVO starts.'
 
 

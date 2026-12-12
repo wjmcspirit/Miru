@@ -147,7 +147,7 @@ function LiveTvSettings() {
           <h2 id="live-sources-heading">Tuners and playlists</h2>
           <p className="hint">
             HDHomeRun tuners are found on your own network. IPTV, Threadfin and Tunarr playlists are read from their
-            M3U URL or a local file, with an XMLTV guide beside them. Nothing is sent to a Miru service.
+            M3U URL or a local file, with an XMLTV guide beside them. Nothing is sent to a TUVO service.
           </p>
         </header>
         <div className="settings-block">
@@ -470,7 +470,7 @@ function RemoteAccessSettings() {
     <>
       <section className="settings-section" aria-labelledby="remote-mode-heading">
         <header className="settings-section-head">
-          <h2 id="remote-mode-heading">How Miru is reached</h2>
+          <h2 id="remote-mode-heading">How TUVO is reached</h2>
           <p className="hint">
             Both modes keep the server and its library on your own hardware. Mesh mode uses your Tailscale network;
             direct mode uses a domain and a reverse proxy you control.
@@ -490,12 +490,12 @@ function RemoteAccessSettings() {
           {mode === "mesh" && (
             <div className="feature-form">
               <p className="hint">
-                Install Tailscale on this server and on each remote device. Miru joins your tailnet; clients reach it
+                Install Tailscale on this server and on each remote device. TUVO joins your tailnet; clients reach it
                 by its Tailscale name with no port forwarding.
               </p>
               <label>
                 Tailscale hostname
-                <input value={hostname} onChange={(event) => setHostname(event.target.value)} placeholder="miru-server" />
+                <input value={hostname} onChange={(event) => setHostname(event.target.value)} placeholder="tuvo-server" />
               </label>
               <div className="feature-row">
                 <span>
@@ -539,7 +539,7 @@ function RemoteAccessSettings() {
                 />
               </label>
               <p className="hint">
-                Automatic TLS is provided by Tailscale certificates or by the reverse proxy in front of Miru. Point the
+                Automatic TLS is provided by Tailscale certificates or by the reverse proxy in front of TUVO. Point the
                 proxy at this server's HTTP port and keep the public URL here so invitations use it.
               </p>
             </div>
@@ -797,7 +797,7 @@ function SharingSettings() {
         <div className="settings-block">
           <SettingsRow
             title="Write the owner's rating to .nfo"
-            hint="Optional. Miru updates only <userrating>; the critic <rating> is never changed."
+            hint="Optional. TUVO updates only <userrating>; the critic <rating> is never changed."
           >
             <Switch
               label="Write owner ratings to NFO"

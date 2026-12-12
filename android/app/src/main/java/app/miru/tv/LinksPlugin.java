@@ -31,7 +31,7 @@ public class LinksPlugin extends Plugin {
         }
         Context context = getContext();
         if (context == null) {
-            call.reject("Miru cannot open another app right now.");
+            call.reject("TUVO cannot open another app right now.");
             return;
         }
         // The app's own scheme first: it lands on the video itself, with no redirect through

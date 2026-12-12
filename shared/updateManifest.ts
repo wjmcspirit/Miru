@@ -102,9 +102,9 @@ function artifact(value: unknown, extension: ".msi" | ".apk"): UpdateArtifact | 
 }
 
 export function parseUpdateManifest(value: unknown): MiruUpdateManifest {
-  if (!value || typeof value !== "object") throw new Error("Miru's update manifest is not valid JSON.")
+  if (!value || typeof value !== "object") throw new Error("TUVO's update manifest is not valid JSON.")
   const record = value as Record<string, unknown>
-  if (record.schemaVersion !== 1) throw new Error("This Miru update manifest version is not supported.")
+  if (record.schemaVersion !== 1) throw new Error("This TUVO update manifest version is not supported.")
   return {
     schemaVersion: 1,
     server: artifact(record.server, ".msi"),
@@ -120,6 +120,6 @@ export async function fetchUpdateManifest(fetcher: ManifestFetcher = fetch as Ma
     signal: AbortSignal.timeout(15_000),
   })
   if (response.status === 404) return null
-  if (!response.ok) throw new Error(`Miru's update service answered ${response.status}.`)
+  if (!response.ok) throw new Error(`TUVO's update service answered ${response.status}.`)
   return parseUpdateManifest(await response.json())
 }

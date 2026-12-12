@@ -490,9 +490,9 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
   let roots = options.roots ?? defaultLibraryPaths()
   const log = options.log ?? ((message: string) => console.log(message))
   const ffmpeg = resolveFfmpeg(options.ffmpeg)
-  let userName = options.userName || process.env.MIRU_USER || "Miru"
+  let userName = options.userName || process.env.MIRU_USER || "TUVO"
   let password = options.password ?? process.env.MIRU_PASSWORD ?? ""
-  let serverName = options.serverName || process.env.MIRU_SERVER_NAME || "Miru Server"
+  let serverName = options.serverName || process.env.MIRU_SERVER_NAME || "TUVO SERVER"
   const serverId = process.env.MIRU_SERVER_ID || md5(`miru-server:${os.hostname()}`)
   let userId = md5(`miru-user:${userName.toLowerCase()}`)
   const webDir = options.webDir ?? path.join(process.cwd(), "dist")
@@ -2471,7 +2471,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
           return update && isNewerProductVersion(update.version, MIRU_PRODUCT_VERSION) ? update : null
         },
         installUpdate: async (update: UpdateArtifact) => {
-          if (!isInstalledTrayServer()) throw new Error("Windows updates are available from the Miru Server tray build.")
+          if (!isInstalledTrayServer()) throw new Error("Windows updates are available from the TUVO SERVER tray build.")
           const launcher = options.launcher ?? path.join(process.cwd(), "Miru Server.vbs")
           const updater = path.join(path.dirname(launcher), "tray", "miru-update.ps1")
           const child = spawn(
@@ -2518,7 +2518,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         Id: serverId,
         StartupWizardCompleted: options.store ? options.store.config().setupComplete : true,
         OperatingSystem: process.platform,
-        ProductName: "Miru Server",
+        ProductName: "TUVO SERVER",
       })
       return
     }
@@ -3751,7 +3751,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         }
         sendJson(res, 200, { Items: [], TotalRecordCount: 0 })
       } catch (error) {
-        sendJson(res, 502, { Message: error instanceof Error ? error.message : "Miru could not read the Live TV sources." })
+        sendJson(res, 502, { Message: error instanceof Error ? error.message : "TUVO could not read the Live TV sources." })
       }
       return
     }
@@ -3901,7 +3901,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
   const server = http.createServer((req, res) => {
     handle(req, res).catch((error: unknown) => {
       const message = error instanceof Error ? error.message : "The server could not answer."
-      log(`Miru server: ${message}`)
+      log(`TUVO SERVER: ${message}`)
       if (!res.headersSent) sendText(res, 500, message)
       else res.end()
     })
@@ -3998,7 +3998,7 @@ function startDiscovery(serverId: string, serverName: string, port: number, host
           Name: serverName,
           // Says that a reply on the discovery port is Miru's, not another product's that is
           // running on the same computer.
-          ProductName: "Miru Server",
+          ProductName: "TUVO SERVER",
           EndpointAddress: url,
         }),
       )
@@ -4035,7 +4035,7 @@ export async function startFromEnvironment() {
   const port = Number(process.env.MIRU_PORT) || 8096
   const host = process.env.MIRU_HOST || "127.0.0.1"
   const roots = defaultLibraryPaths()
-  console.log(`Miru server: reading ${roots.join(", ")}`)
+  console.log(`TUVO SERVER: reading ${roots.join(", ")}`)
   const started = await createMediaServer({
     roots,
     host,
@@ -4059,7 +4059,7 @@ export async function startFromEnvironment() {
   const info = await fetch(`http://127.0.0.1:${started.port}/System/Info/Public`)
     .then((response) => response.json() as Promise<{ ServerName?: string }>)
     .catch(() => ({ ServerName: undefined }))
-  console.log(`${info.ServerName || "Miru Server"} is serving at ${network[0] || localUrl}`)
+  console.log(`${info.ServerName || "TUVO SERVER"} is serving at ${network[0] || localUrl}`)
   console.log(`Library: ${roots.join(", ")}   (rescan: POST /Library/Refresh)`)
   if (network.length === 0) console.log("For a television on the network, start with MIRU_HOST=0.0.0.0")
 

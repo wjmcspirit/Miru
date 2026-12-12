@@ -243,7 +243,7 @@ export async function handleAdmin(
   if (!isPage && !isApi) return false
 
   if (isPage && method === "GET") {
-    const html = adminPage(bridge.version, bridge.asset("miru-server.png"))
+    const html = adminPage(bridge.version, bridge.asset("tuvo-icon.png"))
     res.writeHead(200, {
       "content-type": "text/html; charset=utf-8",
       "content-length": Buffer.byteLength(html),
@@ -348,7 +348,7 @@ export async function handleAdmin(
     try {
       const update = await bridge.updateAvailable()
       if (!update) {
-        json(res, 409, { error: "No newer Miru Server update is available." })
+        json(res, 409, { error: "No newer TUVO SERVER update is available." })
         return true
       }
       await bridge.installUpdate(update)

@@ -135,10 +135,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          TITLE="Miru development build"
+          TITLE="TUVO development build"
           NOTES="Development build of the master branch at $(git rev-parse --short HEAD).
 
-          This is a **debug-signed** APK: it cannot be installed over a release-signed Miru build, so uninstall the existing app first (app data, including saved server and sign-in, is removed).
+          This is a **debug-signed** APK: it cannot be installed over a release-signed TUVO build, so uninstall the existing app first (app data, including saved server and sign-in, is removed).
 
           The stable download is unchanged: https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/miru.apk"
           if gh release view "$DEV_TAG" >/dev/null 2>&1; then
@@ -151,7 +151,7 @@ jobs:
       - name: Summarize
         run: |
           {
-            echo "### Miru Android debug APK"
+            echo "### TUVO Android debug APK"
             echo ""
             echo "| | |"
             echo "| --- | --- |"

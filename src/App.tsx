@@ -84,7 +84,7 @@ export function App() {
                page of its own now: what happened, why it might have, and the way home. */
             <div className="empty-page">
               <p className="eyebrow">Not here</p>
-              <h1>That page isn't in Miru</h1>
+              <h1>That page isn't in TUVO</h1>
               <p>
                 The link may belong to an older version of the app, or to a title that has since left
                 your library. Everything in your server is still there.
@@ -164,16 +164,16 @@ function ServerDiscovery() {
       navigate("/login")
     } catch (caught) {
       setSwitching(false)
-      setError(caught instanceof Error ? caught.message : "Could not reach that Miru server.")
+      setError(caught instanceof Error ? caught.message : "Could not reach that TUVO server.")
     }
   }
 
   return (
-    <section className="server-suggestion" role="dialog" aria-label="Another Miru server was found">
+    <section className="server-suggestion" role="dialog" aria-label="Another TUVO server was found">
       <p className="eyebrow">Server found</p>
-      <h2>{suggestion.name || "Miru"}</h2>
+      <h2>{suggestion.name || "TUVO SERVER"}</h2>
       <p className="hint">{suggestion.address}</p>
-      <p className="hint">Miru found this server on your network. Switch to it?</p>
+      <p className="hint">TUVO found this server on your network. Switch to it?</p>
       {error && <p className="error">{error}</p>}
       <div className="actions">
         <button className="btn btn-primary" type="button" onClick={() => void switchServer()} disabled={switching}>

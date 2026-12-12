@@ -6,6 +6,6 @@
  * old artwork until the cache expired. The marker is different for every build, so the browser
  * asks for the new file as soon as it is served.
  */
-export const LOGO_SRC = `/miru-logo.png?v=${__BUILD_ID__}`
+export const LOGO_SRC = `/tuvo-lockup.png?v=${__BUILD_ID__}`
 /** The mark alone: the collapsed rail has room for the icon, not the wordmark. */
-export const MARK_SRC = `/miru-mark.png?v=${__BUILD_ID__}`
+export const MARK_SRC = `/tuvo-mark.png?v=${__BUILD_ID__}`

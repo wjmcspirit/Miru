@@ -7,6 +7,7 @@ import { ChevronIcon } from "../components/Icons"
 import { Choice, Pick, SettingsRow, Stepper, Switch, type Option } from "../components/SettingsControls"
 import { SettingsBackdrop } from "../components/SettingsBackdrop"
 import * as api from "../lib/api"
+import { brandServerName } from "../lib/brand"
 import { isPhoneScreen } from "../lib/device"
 import { CARD_SIZES, CARD_STYLES, isLiveTvLibrary, mergeHomeRows } from "../lib/homeLayout"
 import { noteBackKeydown, ownBack, placeFocus } from "../lib/remote"
@@ -150,7 +151,7 @@ export function SettingsPage() {
       const update = await latestRelease()
       if (!update) {
         setAvailable(null)
-        setUpdateStatus("Miru is up to date.")
+        setUpdateStatus("TUVO is up to date.")
       } else {
         setAvailable(update)
         setUpdateStatus(`Version ${update.version} is ready.`)
@@ -224,7 +225,7 @@ export function SettingsPage() {
     setMessage("")
     try {
       const info = await api.publicInfo()
-      setMessage(`Connected to ${info.ServerName || "Miru"}${info.Version ? ` ${info.Version}` : ""}.`)
+      setMessage(`Connected to ${brandServerName(info.ServerName)}${info.Version ? ` ${info.Version}` : ""}.`)
     } catch (caught) {
       setMessage(caught instanceof Error ? caught.message : "The server did not respond.")
     }
@@ -256,7 +257,7 @@ export function SettingsPage() {
       return `${prefs.maxBitrate / 1_000_000} Mbps`
     }
     if (id === "server") {
-      return `${userName ? `Signed in as ${userName}` : serverName || "Miru"}${prefs.signInAutomatically ? "" : " · Asks at launch"}`
+      return `${userName ? `Signed in as ${userName}` : serverName || "TUVO SERVER"}${prefs.signInAutomatically ? "" : " · Asks at launch"}`
     }
     if (id === "metadata") {
       return "Matches, artwork and edits"
@@ -279,7 +280,7 @@ export function SettingsPage() {
         <SettingsBackdrop />
         <header className="settings-head">
           <h1>Settings</h1>
-          <p className="hint">How Miru looks and plays on this device.</p>
+          <p className="hint">How TUVO looks and plays on this device.</p>
         </header>
         <nav className="settings-menu" aria-label="Settings categories">
           {GROUPS.map((group) => (
@@ -348,7 +349,7 @@ export function SettingsPage() {
           <header className="settings-section-head">
             <h2 id="server-heading">This device and your server</h2>
             <p className="hint">
-              Miru is two parts. The server reads the video files on your computer; this app, on the
+              TUVO is two parts. The server reads the video files on your computer; this app, on the
               this app, shows them. Everything on this page belongs to this device. Nothing here deletes a file
               or changes the server's library.
             </p>
@@ -356,7 +357,7 @@ export function SettingsPage() {
           <div className="settings-block">
             <h3>Connected to</h3>
             <p className="settings-connection">
-              <strong>{serverName || "Miru"}</strong>
+              <strong>{serverName || "TUVO SERVER"}</strong>
               {serverVersion ? <span className="hint"> {serverVersion}</span> : null}
               <br />
               <span className="mono">{serverUrl}</span>
@@ -371,10 +372,10 @@ export function SettingsPage() {
           </div>
           <div className="settings-block">
             <h3>Profiles</h3>
-            <p className="hint">Who is signed in on this device, and whether Miru asks at launch.</p>
+            <p className="hint">Who is signed in on this device, and whether TUVO asks at launch.</p>
             <SettingsRow
               title="Sign in automatically"
-              hint="Open the last profile without asking. Turn it off to see the profile picker each time Miru starts."
+              hint="Open the last profile without asking. Turn it off to see the profile picker each time TUVO starts."
             >
               <Switch
                 label="Sign in automatically"
@@ -415,7 +416,7 @@ export function SettingsPage() {
           <header className="settings-section-head">
             <h2 id="about-heading">About</h2>
           </header>
-          <p className="settings-product">Miru</p>
+          <p className="settings-product">TUVO</p>
           <p>Version {APP_VERSION}</p>
           <p className="eyebrow">Beta</p>
           {Capacitor.isNativePlatform() && (
@@ -544,7 +545,7 @@ function AppearanceSection() {
       <section className="settings-section" aria-labelledby="screen-heading">
         <header className="settings-section-head">
           <h2 id="screen-heading">On screen</h2>
-          <p className="hint">What Miru shows while you browse.</p>
+          <p className="hint">What TUVO shows while you browse.</p>
         </header>
         <SettingsRow title="Clock" hint="Show the time in the top bar, beside Search and Settings.">
           <Switch label="Clock" checked={prefs.showClock} onChange={(showClock) => setPrefs({ showClock })} />
@@ -580,7 +581,7 @@ function AppearanceSection() {
         <header className="settings-section-head">
           <h2 id="sound-heading">Sound</h2>
         </header>
-        <SettingsRow title="Theme music" hint="Play a show's or film's theme while its page is open. Off means Miru browses silently.">
+        <SettingsRow title="Theme music" hint="Play a show's or film's theme while its page is open. Off means TUVO browses silently.">
           <Switch label="Theme music" checked={prefs.themeMusic} onChange={(themeMusic) => setPrefs({ themeMusic })} />
         </SettingsRow>
       </section>
@@ -639,7 +640,7 @@ function PlaybackSection() {
         </SettingsRow>
         <div className="settings-block">
           <h3>Skip intros and credits</h3>
-          <p className="hint">Miru's server answers from a file's own chapters, or from an intro and credits range you set for a show in the server settings. A Jellyfin server supplies its own.</p>
+          <p className="hint">TUVO's server answers from a file's own chapters, or from an intro and credits range you set for a show in the server settings. A Jellyfin server supplies its own.</p>
           {SEGMENTS.map((segment) => (
             <SettingsRow key={segment.id} title={segment.label}>
               <Pick

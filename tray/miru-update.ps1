@@ -1,4 +1,4 @@
-# Download, verify and install a Miru Server MSI without stopping the server until it is ready.
+# Download, verify and install a TUVO SERVER MSI without stopping the server until it is ready.
 param(
   [Parameter(Mandatory = $true)][string]$Url,
   [Parameter(Mandatory = $true)][string]$Version,
@@ -31,8 +31,8 @@ function Notify-Error([string]$message) {
   try {
     Add-Type -AssemblyName System.Windows.Forms
     [void][System.Windows.Forms.MessageBox]::Show(
-      $message + "`n`nMiru Server was not changed. See " + (Join-Path $logDir "tray.log"),
-      "Miru Server update",
+      $message + "`n`nTUVO SERVER was not changed. See " + (Join-Path $logDir "tray.log"),
+      "TUVO SERVER update",
       [System.Windows.Forms.MessageBoxButtons]::OK,
       [System.Windows.Forms.MessageBoxIcon]::Warning
     )
@@ -43,7 +43,7 @@ $handoffStarted = $false
 $msi = ""
 try {
   New-Item -ItemType Directory -Force -Path $home_, $logDir, (Join-Path $home_ "updates") | Out-Null
-  if (Test-Path $inProgress) { throw "Another Miru Server update is already in progress." }
+  if (Test-Path $inProgress) { throw "Another TUVO SERVER update is already in progress." }
   if ($Version -notmatch '^\d+(?:\.\d+){1,3}$') { throw "The update version is invalid." }
   if ($Size -le 0 -or $Size -gt 1GB) { throw "The update size is outside the allowed range." }
   if ($Sha256 -notmatch '^(?i:[0-9a-f]{64})$') { throw "The update checksum is invalid." }
@@ -57,7 +57,7 @@ try {
     $uri.Query -or
     $uri.Fragment
   ) {
-    throw "The update address is not a trusted Miru installer URL."
+    throw "The update address is not a trusted TUVO installer URL."
   }
 
   [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -90,7 +90,7 @@ try {
   } catch { }
   $stopUrl = "http://127.0.0.1:$port/admin/api/update-stop"
   $stopResponse = Invoke-WebRequest -Uri $stopUrl -Method Post -Body "{}" -ContentType "application/json" -UseBasicParsing -TimeoutSec 8
-  if ($stopResponse.StatusCode -ne 200) { throw "Miru Server did not accept the safe update handoff." }
+  if ($stopResponse.StatusCode -ne 200) { throw "TUVO SERVER did not accept the safe update handoff." }
 
   $stopped = $false
   for ($attempt = 0; $attempt -lt 90; $attempt++) {
@@ -100,11 +100,11 @@ try {
       if ($health.StatusCode -ne 200) { $stopped = $true; break }
     } catch { $stopped = $true; break }
   }
-  if (-not $stopped) { throw "Miru Server did not close in time. The installer was not started." }
+  if (-not $stopped) { throw "TUVO SERVER did not close in time. The installer was not started." }
 
   $installer = Start-Process -FilePath "msiexec.exe" -ArgumentList @("/i", ('"{0}"' -f $msi), "/passive", "/norestart") -Wait -PassThru
   if ($installer.ExitCode -notin @(0, 3010)) {
-    throw "Windows Installer reported error $($installer.ExitCode). Windows rolled back the update; Miru will restart."
+    throw "Windows Installer reported error $($installer.ExitCode). Windows rolled back the update; TUVO will restart."
   }
   Write-JsonAtomically $completed @{ success = $true; version = $Version; message = "" }
 } catch {

@@ -89,7 +89,7 @@ public class DiscoveryPlugin extends Plugin {
             String id = body.optString("Id", address);
             if (found.containsKey(id)) return;
             JSObject server = new JSObject();
-            server.put("name", body.optString("Name", "Miru"));
+            server.put("name", body.optString("Name", "TUVO SERVER"));
             server.put("address", address);
             server.put("id", id);
             found.put(id, server);

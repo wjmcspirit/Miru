@@ -47,7 +47,7 @@ export function PersonPage() {
       .person(id)
       .then((answer) => {
         if (cancel) return
-        if (answer.person?.name) document.title = `${answer.person.name} · Miru`
+        if (answer.person?.name) document.title = `${answer.person.name} · TUVO`
         setState({ status: "ready", person: answer.person, library: answer.library || [], configured: answer.configured })
       })
       .catch(() => {
@@ -55,7 +55,7 @@ export function PersonPage() {
       })
     return () => {
       cancel = true
-      document.title = "Miru"
+      document.title = "TUVO"
     }
   }, [id])
 
@@ -76,7 +76,7 @@ export function PersonPage() {
           <p className="hint">
             {state.configured
               ? "The metadata provider has nothing for this person, or could not be reached."
-              : "Person biographies need a TMDb API key on the Miru server. Everything from your own files is still here."}
+              : "Person biographies need a TMDb API key on the TUVO server. Everything from your own files is still here."}
           </p>
           <Link className="btn" to="/">
             Back to Home
@@ -162,7 +162,7 @@ function LibraryRow({
     return (
       <section className="person-library-empty">
         <h2>In your library</h2>
-        <p className="hint">None of {name || "this person"}'s films or shows are in your Miru library.</p>
+        <p className="hint">None of {name || "this person"}'s films or shows are in your TUVO library.</p>
       </section>
     )
   }

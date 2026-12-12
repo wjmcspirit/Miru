@@ -1,16 +1,16 @@
 import type { CapacitorConfig } from "@capacitor/cli"
 
 const config: CapacitorConfig = {
-  // The Miru ID: it is what the installed television app already runs under, so a release
-  // updates that app instead of installing a second one beside it.
+  // The TUVO app keeps the existing package ID: it is what the installed television app
+  // already runs under, so a release updates that app instead of installing a second one.
   appId: "app.miru.tv",
-  appName: "Miru",
+  appName: "TUVO",
   webDir: "dist",
   android: {
     allowMixedContent: true,
-    // Miru's shell is dark: painting the WebView black removes the white flash the
-    // WebView shows while the first page loads.
-    backgroundColor: "#000000",
+    // TUVO's shell is midnight navy: painting the WebView the same colour removes the white
+    // flash the WebView shows while the first page loads.
+    backgroundColor: "#0B0F19",
   },
   server: {
     androidScheme: "http",

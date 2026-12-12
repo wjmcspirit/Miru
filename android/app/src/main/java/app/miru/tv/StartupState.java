@@ -139,8 +139,8 @@ final class StartupState {
         log(context, everything ? "reset all app data after " + failures + " failed launches" : "cleared the WebView store after a failed launch");
         String cause = prefs.getString(REASON, "");
         String healed = everything
-            ? "Miru reset all of its app data after " + failures + " failed launches."
-            : "Miru cleared the WebView store after " + failures + " failed launch" + (failures == 1 ? "" : "es") + ".";
+            ? "TUVO reset all of its app data after " + failures + " failed launches."
+            : "TUVO cleared the WebView store after " + failures + " failed launch" + (failures == 1 ? "" : "es") + ".";
         prefs.edit()
             .putBoolean(RECOVERED, true)
             // The mark is cleared here: the caller marks the launch it is about to make, and
@@ -310,7 +310,7 @@ final class StartupState {
             case ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE:
                 return "Android ended the last run: it used too much memory";
             case ApplicationExitInfo.REASON_EXIT_SELF:
-                return "Miru closed the last run itself";
+                return "TUVO closed the last run itself";
             case ApplicationExitInfo.REASON_USER_REQUESTED:
                 return "The last run was closed by hand";
             default:

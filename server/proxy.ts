@@ -56,7 +56,7 @@ export function jellyfinProxy(req: IncomingMessage, res: ServerResponse, next: (
   if (!server) {
     res.statusCode = 400
     res.setHeader("content-type", "text/plain; charset=utf-8")
-    res.end("Miru does not have a Jellyfin server yet.")
+    res.end("TUVO does not have a Jellyfin server yet.")
     return
   }
 
@@ -122,7 +122,7 @@ export function jellyfinProxy(req: IncomingMessage, res: ServerResponse, next: (
   upstream.setTimeout(0)
   upstream.on("error", (error: Error & { code?: string }) => {
     const message = failureMessage(error.code, `Could not reach Jellyfin (${error.message}).`)
-    console.error(`Miru proxy: ${message}`)
+    console.error(`TUVO proxy: ${message}`)
     if (!res.headersSent) {
       res.statusCode = 502
       res.setHeader("content-type", "text/plain; charset=utf-8")

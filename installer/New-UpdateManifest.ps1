@@ -37,7 +37,7 @@ function New-Artifact([string]$file, [string]$url, [string]$extension) {
     $parsed.Query -or
     $parsed.Fragment
   ) {
-    throw "Download URL is not the stable HTTPS Miru release asset address: $url"
+    throw "Download URL is not the stable HTTPS TUVO release asset address: $url"
   }
   $item = Get-Item -LiteralPath $file
   if ($item.Length -le 0) { throw "Artifact is empty: $file" }

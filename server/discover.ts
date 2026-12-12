@@ -67,7 +67,7 @@ function probeAddress(address: string): Promise<DiscoveredServer | null> {
             Id?: string
           }
           resolve({
-            name: info.ServerName || "Miru",
+            name: info.ServerName || "TUVO SERVER",
             address,
             id: info.Id || address,
             product: info.ProductName || "",
@@ -145,7 +145,7 @@ export async function discoverServers(timeoutMs = 1800) {
   for (const server of network) remember(found, server)
   // A broadcast reply carries only a name and an address, so every server found is asked what it
   // is. A Jellyfin that shares the discovery port answers in its place and is never offered as a
-  // Miru server - its sign-in would refuse the Miru password.
+  // TUVO server - its sign-in would refuse the TUVO password.
   const verified = await Promise.all(
     [...found.values()].map(async (server) => {
       const info = await probeAddress(server.address)

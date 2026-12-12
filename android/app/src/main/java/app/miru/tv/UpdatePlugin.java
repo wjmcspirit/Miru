@@ -111,14 +111,14 @@ public class UpdatePlugin extends Plugin {
             return;
         }
         if (getContext() == null) {
-            call.reject("Miru cannot install an update right now.");
+            call.reject("TUVO cannot install an update right now.");
             return;
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !getContext().getPackageManager().canRequestPackageInstalls()) {
             Intent settings = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getContext().getPackageName()));
             settings.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             getContext().startActivity(settings);
-            call.reject("Allow Miru to install updates, then choose Install update again.");
+            call.reject("Allow TUVO to install updates, then choose Install update again.");
             return;
         }
 
@@ -129,7 +129,7 @@ public class UpdatePlugin extends Plugin {
             connection.setInstanceFollowRedirects(true);
             connection.setConnectTimeout(20000);
             connection.setReadTimeout(120000);
-            connection.setRequestProperty("User-Agent", "Miru");
+            connection.setRequestProperty("User-Agent", "TUVO");
             connection.connect();
             int status = connection.getResponseCode();
             if (status < 200 || status >= 300) {
@@ -142,7 +142,7 @@ public class UpdatePlugin extends Plugin {
             }
             // A half-written copy from an earlier attempt would be installed as-is.
             if (file.exists() && !file.delete()) {
-                call.reject("Miru could not clear the previous update download.");
+                call.reject("TUVO could not clear the previous update download.");
                 return;
             }
             long length = connection.getContentLengthLong();

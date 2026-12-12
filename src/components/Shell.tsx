@@ -63,7 +63,7 @@ export function Shell() {
   // under the mark; Settings, the profile and the clock are the rail's own bottom group. The top of
   // the screen carries no bar at all.
   const rail = useMemo(() => railEntries(libraries, prefs.navItems), [libraries, prefs.navItems])
-  const profileName = userName || "Miru"
+  const profileName = userName || "TUVO"
   // The phone's fixed destinations are the five the shell promises, not the rail's saved order:
   // the rail can grow with a server's libraries, while the bottom bar stays thumb-sized. A server
   // that does not report one of them keeps a disabled tab in its place.
@@ -190,7 +190,7 @@ export function Shell() {
           to the wider screens: the rail stays in the DOM for the television and the desktop, but
           this compact chrome is the only navigation the phone draws. */}
       <header className="mobile-topbar">
-        <Link to="/" className="mobile-brand" aria-label="Miru home">
+        <Link to="/" className="mobile-brand" aria-label="TUVO home">
           <img src={LOGO_SRC} alt="" aria-hidden="true" />
         </Link>
         <div className="mobile-top-actions">
@@ -209,7 +209,7 @@ export function Shell() {
             <SettingsIcon size={20} />
           </Link>
           <Link className="mobile-avatar" to="/profiles" aria-label={`Profile: ${profileName}`} title={`Profile: ${profileName}`}>
-            <span aria-hidden="true">M</span>
+            <img src={MARK_SRC} alt="" aria-hidden="true" />
           </Link>
         </div>
       </header>
@@ -220,7 +220,7 @@ export function Shell() {
       <nav className="rail" aria-label="Main">
         {/* The mark is the rail's own: the icon alone at 64, the lockup with the wordmark once
             the drawer opens. The picture is the approved artwork, not a redrawn copy of it. */}
-        <Link to="/" className="rail-brand" aria-label="Miru home">
+        <Link to="/" className="rail-brand" aria-label="TUVO home">
           <img className="rail-mark" src={MARK_SRC} alt="" aria-hidden="true" />
           <img className="rail-lockup" src={LOGO_SRC} alt="" aria-hidden="true" />
         </Link>

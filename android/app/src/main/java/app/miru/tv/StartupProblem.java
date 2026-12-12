@@ -69,7 +69,7 @@ final class StartupProblem {
     private static String device(Activity activity) {
         String webView = StartupState.webView(activity);
         StringBuilder text = new StringBuilder();
-        text.append("Miru ").append(versionName(activity));
+        text.append("TUVO ").append(versionName(activity));
         text.append("\nAndroid ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(")");
         text.append("\n").append(Build.MANUFACTURER).append(' ').append(Build.MODEL);
         text.append("\nWeb view: ").append(webView.isEmpty() ? "unknown" : webView);

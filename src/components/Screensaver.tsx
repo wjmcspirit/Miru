@@ -8,6 +8,7 @@ export function Screensaver() {
   const { prefs } = usePrefs()
   const { userId } = useSession()
   const [active, setActive] = useState(false)
+  const [closing, setClosing] = useState(false)
   const [images, setImages] = useState<string[]>([])
   const [index, setIndex] = useState(0)
   const [now, setNow] = useState(() => new Date())
@@ -19,14 +20,28 @@ export function Screensaver() {
   useEffect(() => {
     if (phone || prefs.screensaverMinutes <= 0) return
     let timer = window.setTimeout(() => setActive(true), prefs.screensaverMinutes * 60_000)
+    let fade = 0
+    let fading = false
     const wake = () => {
       if (Date.now() < hold.current) return
       window.clearTimeout(timer)
-      setActive(false)
       timer = window.setTimeout(() => setActive(true), prefs.screensaverMinutes * 60_000)
+      // A pointer that keeps moving must not restart the fade on every event: the overlay leaves
+      // once, over the same 280ms the stylesheet uses, and the page is back under it.
+      if (fading) return
+      fading = true
+      setClosing(true)
+      fade = window.setTimeout(() => {
+        setActive(false)
+        setClosing(false)
+        fading = false
+      }, 280)
     }
     const preview = () => {
       hold.current = Date.now() + 1500
+      window.clearTimeout(fade)
+      fading = false
+      setClosing(false)
       setActive(true)
     }
     window.addEventListener("pointermove", wake)
@@ -34,6 +49,7 @@ export function Screensaver() {
     window.addEventListener("miru-screensaver", preview)
     return () => {
       window.clearTimeout(timer)
+      window.clearTimeout(fade)
       window.removeEventListener("pointermove", wake)
       window.removeEventListener("keydown", wake)
       window.removeEventListener("miru-screensaver", preview)
@@ -73,7 +89,7 @@ export function Screensaver() {
   const src = images[index % images.length]
 
   return (
-    <div className="screensaver" role="presentation">
+    <div className={closing ? "screensaver is-closing" : "screensaver"} role="presentation">
       <div className="screensaver-art" style={{ backgroundImage: `url("${src}")` }} />
       {prefs.showClock && (
         <p className="screensaver-clock">{now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</p>

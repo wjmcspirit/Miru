@@ -13,15 +13,16 @@ export function adminPage(version: string, mark: string) {
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Miru Server</title>
+<title>TUVO SERVER</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600&display=swap" rel="stylesheet" />
 <style>
 :root {
-  --bg: #08090c; --surface: #0e1017; --surface-2: #141721; --line: #212533; --line-soft: #191c27;
-  --text: #e9ecf3; --muted: #8b93a7; --quiet: #5d6478;
-  --accent: #00b7ff; --accent-ink: #06121a; --accent-soft: rgba(0, 183, 255, .12);
+  --bg: #0A0D14; --surface: #0B0F19; --surface-2: #121A26; --line: #243048; --line-soft: #1A2232;
+  --text: #F5F7FA; --muted: #9AA6B8; --quiet: #6B7788;
+  --accent: #FF6B00; --accent-ink: #FFFFFF; --accent-soft: rgba(255, 107, 0, .12);
+  --focus: #00E5FF; --focus-soft: rgba(0, 229, 255, .18); --blue: #0077FF;
   --ok: #4ecb8f; --bad: #ef6b6b;
 }
 * { box-sizing: border-box; }
@@ -30,17 +31,17 @@ body {
   margin: 0; min-height: 100vh; color: var(--text);
   font: 15px/1.55 "Outfit", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   background:
-    radial-gradient(1100px 520px at 12% -12%, rgba(0, 183, 255, .13) 0%, transparent 65%),
-    radial-gradient(900px 460px at 100% 0%, rgba(255, 138, 0, .05) 0%, transparent 60%),
+    radial-gradient(1100px 520px at 12% -12%, rgba(0, 229, 255, .13) 0%, transparent 65%),
+    radial-gradient(900px 460px at 100% 0%, rgba(255, 107, 0, .06) 0%, transparent 60%),
     var(--bg);
   -webkit-font-smoothing: antialiased;
 }
-a { color: var(--accent); text-decoration: none; }
-a:hover { text-decoration: underline; }
+a { color: var(--focus); text-decoration: none; }
+a:hover { color: var(--blue); text-decoration: underline; }
 
 .top {
   display: flex; align-items: center; gap: 14px; padding: 16px 28px;
-  border-bottom: 1px solid var(--line-soft); background: rgba(8, 9, 12, .72);
+  border-bottom: 1px solid var(--line-soft); background: rgba(11, 15, 25, .82);
   backdrop-filter: blur(10px); position: sticky; top: 0; z-index: 5;
 }
 .mark { width: 34px; height: 34px; border-radius: 10px; display: block; object-fit: cover; }
@@ -75,7 +76,7 @@ a:hover { text-decoration: underline; }
   background: linear-gradient(180deg, var(--surface-2), var(--surface));
   transition: border-color .15s ease, background .15s ease;
 }
-.settings-card:hover { text-decoration: none; border-color: #2e3547; background: #161a25; }
+.settings-card:hover { text-decoration: none; border-color: #2E3B52; background: #121A26; }
 .settings-card-copy { display: grid; gap: 2px; flex: 1; min-width: 0; }
 .settings-card-name { font-size: 17px; font-weight: 550; letter-spacing: -.1px; }
 .settings-card .hint { margin: 0; font-size: 13px; }
@@ -113,7 +114,8 @@ p.lead { color: var(--muted); margin: 0; max-width: 60ch; font-size: 14px; }
 }
 .btn:hover { border-color: #333a4d; background: #1b1f2c; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
-.btn.primary:hover { background: #33c9ff; }
+.btn.primary:hover { background: #FF8533; }
+.btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 .btn.ghost { background: transparent; }
 .btn.small { padding: 6px 11px; font-size: 12.5px; border-radius: 8px; }
 .btn:disabled { opacity: .5; cursor: default; }
@@ -124,9 +126,9 @@ p.lead { color: var(--muted); margin: 0; max-width: 60ch; font-size: 14px; }
 label { font-size: 12px; color: var(--muted); letter-spacing: .06em; text-transform: uppercase; }
 input[type=text], input[type=password], input[type=url], input[type=number], select {
   width: 100%; padding: 11px 13px; border-radius: 11px; border: 1px solid var(--line);
-  background: #0a0c12; color: var(--text); font: inherit; font-size: 14px;
+  background: #0A0D14; color: var(--text); font: inherit; font-size: 14px;
 }
-input:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+input:focus, select:focus { outline: none; border-color: var(--focus); box-shadow: 0 0 0 3px var(--focus-soft); }
 input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); }
 .key-row { display: flex; gap: 8px; align-items: center; }
 .key-row input { flex: 1; min-width: 0; }
@@ -139,7 +141,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); }
 
 .pill { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 10px rgba(78, 203, 143, .7); }
-.dot.busy { background: var(--accent); box-shadow: 0 0 10px rgba(0, 183, 255, .7); animation: pulse 1.1s infinite ease-in-out; }
+.dot.busy { background: var(--focus); box-shadow: 0 0 10px rgba(0, 229, 255, .7); animation: pulse 1.1s infinite ease-in-out; }
 @keyframes pulse { 50% { opacity: .35; } }
 
 .scan-panel { border: 0; padding: 0; margin: 0; }
@@ -148,7 +150,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); }
 .scan-title { font-size: 13.5px; font-weight: 600; }
 .scan-count { color: var(--muted); font-size: 12.5px; margin-left: auto; text-align: right; }
 .bar { height: 6px; border-radius: 999px; background: #1a1e2b; overflow: hidden; margin: 10px 0 2px; }
-.bar span { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), #ff8a00); border-radius: 999px; transition: width .4s ease; }
+.bar span { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--focus)); border-radius: 999px; transition: width .4s ease; }
 .bar.unknown span { width: 35%; animation: scan-slide 1.4s infinite ease-in-out; }
 @keyframes scan-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
 .scan-file { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -171,20 +173,20 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); }
 .steps li.now { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); font-weight: 600; }
 .steps li.done { color: var(--text); border-color: #3a4257; }
 
-.note { border-left: 3px solid var(--accent); padding: 10px 14px; background: var(--accent-soft); border-radius: 0 10px 10px 0; color: #d8f2ff; font-size: 13.5px; }
+.note { border-left: 3px solid var(--focus); padding: 10px 14px; background: rgba(0, 229, 255, .10); border-radius: 0 10px 10px 0; color: #D8F7FF; font-size: 13.5px; }
 .error { color: #ffb4b4; font-size: 13.5px; margin-top: 10px; }
 footer { color: var(--quiet); font-size: 12px; margin-top: 34px; text-align: center; }
 
-.modal { position: fixed; inset: 0; background: rgba(3, 4, 7, .72); display: none; align-items: center; justify-content: center; padding: 24px; z-index: 20; }
+.modal { position: fixed; inset: 0; background: rgba(3, 6, 12, .78); display: none; align-items: center; justify-content: center; padding: 24px; z-index: 20; }
 .modal.open { display: flex; }
 .sheet { width: min(680px, 100%); background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 20px; }
 .crumbs { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
-.list { max-height: 320px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: #0a0c12; }
+.list { max-height: 320px; overflow: auto; border: 1px solid var(--line); border-radius: 12px; background: #0A0D14; }
 .list button {
   display: flex; width: 100%; text-align: left; gap: 10px; align-items: center; padding: 10px 13px;
-  background: none; border: 0; border-bottom: 1px solid #171a24; color: var(--text); font: inherit; cursor: pointer;
+  background: none; border: 0; border-bottom: 1px solid #1A2232; color: var(--text); font: inherit; cursor: pointer;
 }
-.list button:hover { background: #141826; }
+.list button:hover { background: #121A26; }
 .list .empty { padding: 16px; color: var(--muted); font-size: 13.5px; }
 
 @media (max-width: 720px) {
@@ -197,10 +199,10 @@ footer { color: var(--quiet); font-size: 12px; margin-top: 34px; text-align: cen
 </head>
 <body>
 <div class="top">
-  <img class="mark" src="${mark}" alt="Miru" />
-  <div class="brand"><b id="brand-name">Miru Server</b><span>Server ${version}</span></div>
+  <img class="mark" src="${mark}" alt="TUVO" />
+  <div class="brand"><b id="brand-name">TUVO SERVER</b><span>POWERED BY YOU · SERVER ${version}</span></div>
   <div class="spacer"></div>
-  <a class="btn ghost" id="open-app" href="/" target="_blank" rel="noreferrer">Open Miru</a>
+  <a class="btn ghost" id="open-app" href="/" target="_blank" rel="noreferrer">Open TUVO</a>
   <button class="btn ghost" id="sign-out" hidden>Sign out</button>
 </div>
 <main class="wrap" id="root">
@@ -262,9 +264,9 @@ function statusLine() {
 
 function tmdbLine() {
   const tmdb = (state && state.tmdb) || {};
-  if (tmdb.fromEnvironment) return 'A key is set by the environment (MIRU_TMDB_KEY or TMDB_API_KEY). It is used instead of a key saved here.';
+  if (tmdb.fromEnvironment) return 'A key is set by the environment. It is used instead of a key saved here.';
   if (tmdb.saved) return 'A key is saved. It is never shown again; type a new one to replace it.';
-  return 'No key is saved yet. Miru works without one, using only what your files say.';
+  return 'No key is saved yet. TUVO works without one, using only what your files say.';
 }
 
 function tmdbValue() {
@@ -377,7 +379,7 @@ function renderSetup() {
     body =
       '<div class="card"><header><h2>Add your folders</h2><span class="spacer"></span><button class="btn small" id="add-folder">+ Add folder</button></header>' +
       (folders.length === 0
-        ? '<p class="hint">Point Miru at the folders that hold your films and shows. Each one is scanned once and kept up to date.</p>'
+        ? '<p class="hint">Point TUVO at the folders that hold your films and shows. Each one is scanned once and kept up to date.</p>'
         : folders.map((folder) => '<div class="folder"><span class="path mono">' + esc(folder.path) + '</span><span class="count">' + esc(countLine(folder)) + '</span><button class="btn small ghost" data-remove="' + esc(folder.path) + '">Remove</button></div>').join('')) +
       '<div class="actions"><button class="btn ghost" id="back">Back</button><span class="spacer"></span><button class="btn primary" id="finish"' + (folders.length === 0 ? ' disabled' : '') + '>Finish setup</button></div><div class="error" id="err"></div></div>';
   } else {
@@ -388,7 +390,7 @@ function renderSetup() {
   }
 
   root.innerHTML =
-    '<header class="settings-head"><h1>Set up Miru Server</h1><p class="hint">A server of your own, on your own machine. It reads the video files you already have and serves them to the Miru app on your TV, Firestick, phone or this computer.</p></header>' +
+    '<header class="settings-head"><h1>Set up TUVO SERVER</h1><p class="hint">A server of your own, on your own machine. It reads the video files you already have and serves them to the TUVO app on your TV, Firestick, phone or this computer.</p></header>' +
     '<ul class="steps"><li class="' + (step === 1 ? 'now' : 'done') + '">1 · Server</li><li class="' + (step === 2 ? 'now' : step > 2 ? 'done' : '') + '">2 · Folders</li><li class="' + (step === 3 ? 'now' : '') + '">3 · Scan</li></ul>' +
     body;
 
@@ -468,14 +470,14 @@ function skippedFiles() {
 
 /** Which page of the dashboard is open: the landing page, or one category behind a hash. */
 const SECTIONS = {
-  library: { name: 'Library', hint: 'The folders Miru reads, the scan that keeps them in step, and any file it could not place.' },
+  library: { name: 'Library', hint: 'The folders TUVO reads, the scan that keeps them in step, and any file it could not place.' },
   skipping: { name: 'Skipping', hint: 'Where intros and credits are, for the shows your files do not describe themselves.' },
   addresses: { name: 'Addresses', hint: 'Where a TV, phone or Firestick finds this server on your network.' },
   startup: { name: 'Startup', hint: 'Whether the server is already running when you sign in to Windows.' },
-  updates: { name: 'Updates', hint: 'Check for a newer Miru Server version and install it safely.' },
+  updates: { name: 'Updates', hint: 'Check for a newer TUVO SERVER version and install it safely.' },
   account: { name: 'Account', hint: 'The name and password every device signs in with.' },
   metadata: { name: 'Metadata', hint: 'The Movie Database key that adds synopses, cast and extra artwork.' },
-  live: { name: 'Live TV', hint: 'A Tunarr channel playlist and guide, shown as Live TV in Miru.' },
+  live: { name: 'Live TV', hint: 'A Tunarr channel playlist and guide, shown as Live TV in TUVO.' },
 };
 
 function currentView() {
@@ -510,7 +512,7 @@ function renderLanding() {
     ? 'Scanning…'
     : state.status.items.toLocaleString() + ' titles · ' + countText(folders.length, 'folder', 'folders');
   root.innerHTML =
-    '<header class="settings-head"><h1>Server settings</h1><p class="hint">Miru on this computer. Choose a category; nothing changes until you save it there.</p></header>' +
+    '<header class="settings-head"><h1>Server settings</h1><p class="hint">TUVO on this computer. Choose a category; nothing changes until you save it there.</p></header>' +
     '<nav class="settings-menu" aria-label="Server settings">' +
       '<section class="settings-group"><h2 class="settings-group-name">Your library</h2><div class="settings-cards">' +
         cardRow(
@@ -524,9 +526,9 @@ function renderLanding() {
         cardRow('skipping', 'Skipping', 'Intro and credits points for shows your files do not describe.', state.skips ? countText(state.skips, 'show set', 'shows set') : 'Not set') +
       '</div></section>' +
       '<section class="settings-group"><h2 class="settings-group-name">This server</h2><div class="settings-cards">' +
-        cardRow('addresses', 'Addresses', 'Where your TV, phone or Firestick finds Miru.', countText(urls.length, 'address', 'addresses')) +
+        cardRow('addresses', 'Addresses', 'Where your TV, phone or Firestick finds TUVO.', countText(urls.length, 'address', 'addresses')) +
         cardRow('startup', 'Startup', 'Keep the server running in the background.', state.startAtLogin ? 'Starts with Windows' : 'Started by hand') +
-        cardRow('updates', 'Updates', 'Check for a newer Miru Server version.', updatesValue) +
+        cardRow('updates', 'Updates', 'Check for a newer TUVO SERVER version.', updatesValue) +
       '</div></section>' +
       '<section class="settings-group"><h2 class="settings-group-name">Account</h2><div class="settings-cards">' +
         cardRow('account', 'Account', 'The name and password every device signs in with.', esc(state.userName) + (state.hasPassword ? ' · password set' : ' · no password')) +
@@ -536,7 +538,7 @@ function renderLanding() {
         cardRow('live', 'Live TV', 'Channels and guide from your Tunarr server.', state.tunarrPlaylistUrl ? 'Connected' : 'Not set') +
       '</div></section>' +
     '</nav>' +
-      '<footer>Miru Server · ' + state.status.items.toLocaleString() + ' titles</footer>';
+      '<footer>TUVO SERVER · ' + state.status.items.toLocaleString() + ' titles</footer>';
   if (!updateChecked && !updateBusy) void checkServerUpdate();
 }
 
@@ -573,8 +575,8 @@ function renderUpdateSection() {
         '<p class="hint">Released ' + esc(new Date(updateInfo.releaseDate).toLocaleDateString()) +
         ' · ' + (updateInfo.size / (1024 * 1024)).toFixed(1) + ' MB · SHA-256 verified before installation.</p>' +
         (updateInfo.releaseNotes ? '<p class="hint">' + esc(updateInfo.releaseNotes) + '</p>' : '')
-      : '<p class="hint">' + esc(updateNote || 'Miru Server is up to date.') + '</p>';
-  return '<section class="settings-section"><div class="block"><h3>Miru Server updates</h3>' +
+      : '<p class="hint">' + esc(updateNote || 'TUVO SERVER is up to date.') + '</p>';
+  return '<section class="settings-section"><div class="block"><h3>TUVO SERVER updates</h3>' +
     '<p class="hint">The server downloads the signed release over HTTPS, verifies its size and SHA-256, then closes gracefully while Windows Installer updates the program. Your library, settings and watch history stay in your user data folder.</p>' +
     content +
     '<div class="actions"><button class="btn" id="update-check"' + (updateBusy ? ' disabled' : '') + '>Check again</button>' +
@@ -624,7 +626,7 @@ function renderAddressesSection() {
     '<div class="block"><h3>On your network</h3>' +
       (lan.length > 0
         ? lan.map((url) => '<div class="address"><span class="mono">' + esc(url) + '</span><button class="btn small ghost" data-copy="' + esc(url) + '">Copy</button></div>').join('')
-        : '<p class="hint">Miru is listening only on this computer, so a TV or phone cannot reach it. This address works in a browser here.</p>') +
+        : '<p class="hint">TUVO is listening only on this computer, so a TV or phone cannot reach it. This address works in a browser here.</p>') +
       '<p class="hint">Use a 192.168 address on your TV, Firestick or phone. The app finds this server on its own when it is on the same network.</p>' +
       (lan.length > 0 ? '<div class="actions"><button class="btn ghost" id="copy-all">Copy all addresses</button></div>' : '') +
     '</div></section>';
@@ -632,9 +634,9 @@ function renderAddressesSection() {
 
 function renderStartupSection() {
   return '<section class="settings-section"><div class="block">' +
-    '<div class="setting"><div class="setting-copy"><span class="setting-name">Start Miru when I sign in to Windows</span>' +
+    '<div class="setting"><div class="setting-copy"><span class="setting-name">Start TUVO when I sign in to Windows</span>' +
       '<span class="hint">The tray app keeps the server running in the background. Use the tray menu to open it, restart it or quit.</span></div>' +
-      '<input type="checkbox" id="startup"' + (state.startAtLogin ? ' checked' : '') + ' aria-label="Start Miru when I sign in to Windows" /></div>' +
+      '<input type="checkbox" id="startup"' + (state.startAtLogin ? ' checked' : '') + ' aria-label="Start TUVO when I sign in to Windows" /></div>' +
     '</div></section>';
 }
 
@@ -698,14 +700,14 @@ function renderSkippingSection() {
     '</div>' +
     '<div class="block"><h3>From the files themselves</h3>' +
       '<p class="hint">A file whose own chapters are named “Intro”, “Opening”, “End Credits” or “Outro” already offers a skip without anything set here. A range set above wins over the chapter for the same type.</p>' +
-      '<p class="hint">When a file has neither, Miru asks TheIntroDB — a community list of intro, recap and credits times — once per episode and keeps the answer, so a show nobody has timed simply plays without a skip.</p>' +
+      '<p class="hint">When a file has neither, TUVO asks TheIntroDB — a community list of intro, recap and credits times — once per episode and keeps the answer, so a show nobody has timed simply plays without a skip.</p>' +
     '</div>' +
   '</section>';
 }
 
 function renderMetadataSection() {
   return '<section class="settings-section"><div class="block"><h3>The Movie Database</h3>' +
-    '<p class="hint">Synopses, cast and extra artwork come from The Movie Database. Miru works without a key; a free key from your TMDb account turns the extra details on.</p>' +
+    '<p class="hint">Synopses, cast and extra artwork come from The Movie Database. TUVO works without a key; a free key from your TMDb account turns the extra details on.</p>' +
     '<div class="field"><label for="tmdb-key">TMDb API key</label>' +
       '<div class="key-row"><input id="tmdb-key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your API key" /><button class="btn small ghost" id="tmdb-reveal" type="button">Show</button></div></div>' +
     '<p class="hint" id="tmdb-state">' + esc(tmdbLine()) + '</p>' +
@@ -716,7 +718,7 @@ function renderMetadataSection() {
 
 function renderLiveSection() {
   return '<section class="settings-section"><div class="block"><h3>Tunarr</h3>' +
-    '<p class="hint">Connect Miru directly to Tunarr. Enter the channel playlist and XMLTV guide URLs. This connection does not use Jellyfin or Plex.</p>' +
+    '<p class="hint">Connect TUVO directly to Tunarr. Enter the channel playlist and XMLTV guide URLs. This connection does not use Jellyfin or Plex.</p>' +
     '<div class="field"><label for="tunarr-playlist">M3U playlist URL</label><input id="tunarr-playlist" type="url" value="' + esc(state.tunarrPlaylistUrl || '') + '" placeholder="http://192.168.1.x:8000/api/channels.m3u" /></div>' +
     '<div class="field"><label for="tunarr-xmltv">XMLTV guide URL</label><input id="tunarr-xmltv" type="url" value="' + esc(state.tunarrXmltvUrl || '') + '" placeholder="http://192.168.1.x:8000/api/xmltv.xml" /></div>' +
     '<div class="actions"><span class="spacer"></span><button class="btn primary" id="tunarr-save" type="button">Save Tunarr settings</button></div>' +
@@ -827,13 +829,13 @@ function wire(view) {
     if (checkButton) checkButton.onclick = () => void checkServerUpdate();
     const installButton = document.getElementById('update-install');
     if (installButton) installButton.onclick = async () => {
-      if (updateBusy || !confirm('Download and install Miru Server ' + updateInfo.version + '? The server will pause briefly. Your library and settings will be kept.')) return;
+      if (updateBusy || !confirm('Download and install TUVO SERVER ' + updateInfo.version + '? The server will pause briefly. Your library and settings will be kept.')) return;
       updateBusy = true;
       updateNote = 'Preparing the verified installer…';
       show();
       try {
         const result = await api('/update', { method: 'POST', body: '{}' });
-        updateNote = 'Version ' + result.version + ' is downloading. Miru Server will restart after Windows finishes the update.';
+        updateNote = 'Version ' + result.version + ' is downloading. TUVO SERVER will restart after Windows finishes the update.';
         updateInfo = null;
       } catch (error) {
         updateNote = error.message || 'The update could not be started.';
@@ -949,7 +951,7 @@ function wire(view) {
       }) });
       await load();
       const saved = document.getElementById('tunarr-note');
-      if (saved) saved.textContent = 'Tunarr settings saved. The Live TV library is now available in Miru.';
+      if (saved) saved.textContent = 'Tunarr settings saved. The Live TV library is now available in TUVO.';
     } catch (error) {
       target.textContent = error.message;
       tunarrSave.disabled = false;
@@ -996,7 +998,7 @@ async function load(quiet) {
   if (quiet && signature === shownSignature) return;
   shownSignature = signature;
   state = data;
-  document.getElementById('brand-name').textContent = data.serverName;
+  document.getElementById('brand-name').textContent = 'TUVO SERVER';
   document.getElementById('sign-out').hidden = !data.hasPassword;
   document.getElementById('open-app').href = data.localUrl || '/';
   if (!data.setupComplete && location.pathname.indexOf('setup') === -1) {

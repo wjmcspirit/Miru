@@ -62,7 +62,7 @@ export function ItemPage() {
         if (cancel) return
         setItem(next)
         setStatus("ready")
-        document.title = `${next.Name || "Title"} · Miru`
+        document.title = `${next.Name || "Title"} · TUVO`
       })
       .catch((caught: unknown) => {
         if (cancel) return
@@ -71,7 +71,7 @@ export function ItemPage() {
       })
     return () => {
       cancel = true
-      document.title = "Miru"
+      document.title = "TUVO"
     }
   }, [id, userId])
 
@@ -204,6 +204,11 @@ export function ItemPage() {
   if (!item || (status === "loading" && !keepsFrame)) return <Loading label="Loading title" />
 
   const episode = item.Type === "Episode"
+  // A film's or a collection's head is a landscape frame on a phone: the backdrop is the
+  // picture the page already stands on, and a portrait poster spends the first screen on one
+  // object. Only the item types whose page draws that head from a poster are changed; a
+  // person's head is a portrait by design, and an episode's is already 16:9.
+  const wideHead = !episode && (item.Type === "Movie" || item.Type === "BoxSet")
   // A series and a season are the two pages that browse a season: they draw the season's own
   // episodes as a row under the cinematic banner that describes the episode the remote is on,
   // and carry the title's own actions under the row rather than under a portrait. See
@@ -359,8 +364,17 @@ export function ItemPage() {
       {!browsePage && (
         <header className="detail-hero stage-copy">
           <div className={layout}>
-            <div className={episode ? "still-lg" : "poster-lg"}>
+            <div className={episode ? "still-lg" : wideHead ? "poster-lg has-phone-wide" : "poster-lg"}>
               <MediaImage src={panelArt} alt="" label={episode ? item.Name : undefined} />
+              {wideHead && (
+                <MediaImage
+                  className="phone-wide-art"
+                  src={wideBackdrop(stageItem || item)}
+                  fallback={panelArt}
+                  alt=""
+                  label={item.Name}
+                />
+              )}
               {episode && isInProgress(item) && (
                 <span className="progress" aria-hidden="true">
                   <span style={{ width: `${progress}%` }} />
@@ -1017,6 +1031,13 @@ function SeasonPoster({ season, series }: { season: Item; series: Item | null })
         alt=""
         label={title}
       />
+      <MediaImage
+        className="phone-wide-art"
+        src={wideBackdrop(series) || wideBackdrop(season)}
+        fallback={seasonArtSrc(season, series, FEATURED_ART_WIDTH) || (series ? primarySrc(series, FEATURED_ART_WIDTH) : null)}
+        alt=""
+        label={title}
+      />
     </span>
   )
 }
@@ -1105,6 +1126,13 @@ function SeriesBody({
             <span className="series-poster poster-lg">
               <MediaImage
                 src={primarySrc(series, FEATURED_ART_WIDTH)}
+                alt=""
+                label={series.Name || "Series"}
+              />
+              <MediaImage
+                className="phone-wide-art"
+                src={wideBackdrop(series)}
+                fallback={primarySrc(series, FEATURED_ART_WIDTH)}
                 alt=""
                 label={series.Name || "Series"}
               />
@@ -2432,7 +2460,7 @@ function Similar({ item }: { item: Item }) {
 
   if (items.length === 0) return null
   return (
-    <Row title={`If you liked ${liked}`} className={`size-${prefs.posterSize}`}>
+    <Row title={`If you liked ${liked}`} shelf="similar" className={`size-${prefs.posterSize}`}>
       {items.map((entry) => (
         <PosterCard key={entry.Id} item={entry} layout={prefs.libraryStyle === "landscape" ? "wide" : "poster"} size={prefs.posterSize} href={itemCardHref(entry)} />
       ))}

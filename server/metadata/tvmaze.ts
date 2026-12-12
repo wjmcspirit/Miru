@@ -542,7 +542,7 @@ function providerIdsOf(item: MetaItem): Record<string, string> {
 }
 
 function userAgent() {
-  return process.env.MIRU_TVMAZE_USER_AGENT || "Miru/0.2.4 (local media library; TVmaze shadow metadata)"
+  return process.env.MIRU_TVMAZE_USER_AGENT || "TUVO/0.2.4 (local media library; TVmaze shadow metadata)"
 }
 
 export function createTvmazeProvider(options: MetadataProviderOptions): MetadataProvider {
@@ -786,7 +786,7 @@ export function createTvmazeProvider(options: MetadataProviderOptions): Metadata
       name: "TVmaze",
       url: "https://www.tvmaze.com/",
       notice:
-        "Metadata from TVmaze. Image URLs reported by this provider are not licensed for reuse here: MIRU does not download, cache or display TVmaze artwork, and no image is claimed to be CC0 or public domain.",
+        "Metadata from TVmaze. Image URLs reported by this provider are not licensed for reuse here: TUVO does not download, cache or display TVmaze artwork, and no image is claimed to be CC0 or public domain.",
       termsUrl: "https://www.tvmaze.com/api",
     },
     capabilities: makeCapabilities(TVMAZE_CAPABILITIES),

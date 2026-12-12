@@ -150,7 +150,7 @@ public class NativePlayerPlugin extends Plugin {
         JSObject headers = call.getObject("headers", new JSObject());
         Activity activity = getActivity();
         if (activity == null) {
-            call.reject("Miru is not on screen.");
+            call.reject("TUVO is not on screen.");
             return;
         }
         activity.runOnUiThread(() -> {
@@ -167,7 +167,7 @@ public class NativePlayerPlugin extends Plugin {
                 }
                 DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory();
                 http.setAllowCrossProtocolRedirects(true);
-                http.setUserAgent("Miru");
+                http.setUserAgent("TUVO");
                 http.setDefaultRequestProperties(headerMap);
                 DefaultDataSource.Factory data = new DefaultDataSource.Factory(activity, http);
                 DefaultExtractorsFactory extractors = new DefaultExtractorsFactory()
@@ -499,7 +499,7 @@ public class NativePlayerPlugin extends Plugin {
         }
         WebView webView = getBridge() == null ? null : getBridge().getWebView();
         if (webView == null || !(webView.getParent() instanceof ViewGroup)) {
-            throw new IllegalStateException("Miru is not on screen.");
+            throw new IllegalStateException("TUVO is not on screen.");
         }
         ViewGroup parent = (ViewGroup) webView.getParent();
         PlayerView created = (PlayerView) activity.getLayoutInflater().inflate(R.layout.native_player, parent, false);
