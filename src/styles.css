@@ -511,6 +511,118 @@ h1, h2, h3 {
 .star {
   color: var(--star);
 }
+
+/* Ratings are three separate facts: the external score, this viewer's score and the server mean.
+   The external star stays gold; only the personal pill uses the brand blue. */
+.rating-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.rating-external {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.rating-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.78em;
+  font-weight: 600;
+  line-height: 1.55;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+}
+.rating-you {
+  color: #00b7ff;
+  background: rgba(0, 183, 255, 0.13);
+  border: 1px solid rgba(0, 183, 255, 0.45);
+}
+.rating-server {
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.rating-count {
+  color: var(--faint);
+  font-size: 0.88em;
+  font-weight: 500;
+}
+.rating-pop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+.rating-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(3, 6, 10, 0.72);
+  backdrop-filter: blur(6px);
+}
+.rating-dialog {
+  position: relative;
+  width: min(560px, 100%);
+  padding: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 18px;
+  background: #111821;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55);
+  color: var(--ink);
+}
+.rating-dialog h2 { margin: 4px 0 6px; font-size: 22px; }
+.rating-dialog .kicker { margin: 0; color: #00b7ff; }
+.rating-current { margin: 0 0 18px; color: var(--muted); font-size: 14px; }
+.rating-stars {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 9px;
+}
+.rating-star {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 64px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.rating-star:hover,
+.rating-star:focus-visible {
+  border-color: #00b7ff;
+  color: #fff;
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+/* A chosen score is said by the stars themselves. The buttons and their numbers keep the
+   ordinary controls' colour, so a rated title does not turn the whole picker gold. */
+.rating-star .star { color: var(--faint); }
+.rating-star.on .star,
+.rating-star:hover .star { color: var(--star); }
+.rating-star:disabled { opacity: 0.55; cursor: default; }
+.rating-error { margin: 12px 0 0; color: #ff8a7a; }
+.rating-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+@media (max-width: 640px) {
+  .rating-dialog { padding: 18px; }
+  .rating-star { min-height: 54px; }
+}
+
 .search-body > .status { justify-content: center; }
 .search-body > .problem { justify-items: center; text-align: center; }
 .error { color: var(--danger); margin: 0; }
@@ -1207,18 +1319,6 @@ html.handheld .nav-mark { display: none; }
    those parts is what it needs to be and no more. It is scoped to Home: every other page keeps
    the rhythm it has. */
 .home .row { margin-top: 0; }
-/* The opening screen is the feature and one shelf. At 1080p the first shelf is drawn at the small
-   card size - the size the design's reference uses - so the whole row and its captions clear the
-   bottom edge. Every later row keeps the size the viewer chose for it. */
-html:not(.handheld) .home > .row.home-first-row {
-  --poster-w: 120px;
-  --card-w-wide: calc(var(--poster-w) * 1.78);
-}
-/* A narrow card's detail can wrap; the first shelf holds it to one line, as the reference's
-   shelf does, so a long episode code cannot put its last line under the screen's edge. */
-html:not(.handheld) .home > .row.home-first-row .card-sub {
-  -webkit-line-clamp: 1;
-}
 .home .row-head { margin-bottom: 8px; }
 .home .row .scroller {
   padding-top: 16px;
@@ -2471,6 +2571,9 @@ html.remote .card { transition: none; }
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.32);
 }
 .card.wide .card-art, .episode-art, .still-lg { aspect-ratio: 16 / 9; }
+/* A Home landscape row states its one card height, so every wide card in it is the same rectangle
+   even if its row is the first on the screen. */
+.card.wide .card-art { height: var(--card-h-wide, auto); }
 .card-art img, .card-art .ph, .poster-lg img, .poster-lg .ph, .episode-art img, .episode-art .ph, .photo-frame img, .still-lg img, .still-lg .ph {
   width: 100%;
   height: 100%;
@@ -2744,41 +2847,86 @@ html.remote .card { transition: none; }
   border-radius: 14px;
   background: rgba(9, 9, 11, 0.62);
 }
-/* A row of filters is the same pill bar a letter row is, with room for a word rather than a
-   letter. It sits under the heading it narrows, on the same content edge, and the chosen one is
-   marked the way every pressed control in the app is - so the remote can see which filter is on
-   from the couch. */
+/* A row of filters is one dark segmented track, with room for a word rather than a letter. The
+   Favorites categories and Worth watching's two kinds share it, so the same choice looks the same
+   on both screens. The chosen pill is marked the way every pressed control in the app is, and the
+   remote or the keyboard draws the ring - a mouse click keeps the pill's own fill. */
 .filter-row {
   display: flex;
   flex-wrap: wrap;
   gap: 2px;
+  min-width: 0;
+  max-width: 100%;
   margin: 0;
-  padding: 6px;
-  border-radius: 14px;
-  background: rgba(9, 9, 11, 0.62);
+  padding: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 999px;
+  background: #18181b;
 }
 .filter-row button {
   border: 0;
   background: transparent;
-  color: #f2f5fb;
+  color: var(--brand-white);
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1;
-  height: 32px;
-  padding: 0 14px;
-  border-radius: 8px;
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 999px;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, color 0.16s ease;
 }
-.filter-row button:hover,
-.filter-row button:focus,
-.filter-row button:focus-visible,
-.filter-row button.dpad-focus {
-  color: #fff;
-  background: rgba(var(--brand-blue-rgb), 0.34);
+.filter-row button:hover {
+  color: var(--brand-white);
+  background: rgba(255, 255, 255, 0.06);
   outline: none;
   transform: none;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.7);
+  box-shadow: none;
 }
-.filter-row button[aria-pressed="true"] { color: var(--accent); background: rgba(var(--brand-blue-rgb), 0.12); }
+.filter-row button[aria-pressed="true"],
+.filter-row button[aria-pressed="true"]:hover {
+  color: var(--brand-blue);
+  background: rgba(var(--brand-blue-rgb), 0.16);
+}
+.filter-row button:focus {
+  outline: none;
+  box-shadow: none;
+  transform: none;
+}
+.filter-row button:focus-visible,
+.filter-row button.dpad-focus {
+  outline: 2px solid var(--brand-blue);
+  outline-offset: 1px;
+  color: var(--brand-white);
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: none;
+  transform: none;
+}
+.filter-row button[aria-pressed="true"]:focus-visible,
+.filter-row button[aria-pressed="true"].dpad-focus {
+  color: var(--brand-blue);
+  background: rgba(var(--brand-blue-rgb), 0.16);
+}
+.worth-head { gap: 20px; }
+.worth-head > div { min-width: 0; }
+.filter-row.segmented-pills {
+  display: inline-flex;
+  flex: 0 0 auto;
+  margin: 0 0 0 auto;
+}
+.filter-row.worth-filter { flex-wrap: nowrap; }
+@media (max-width: 720px) {
+  .favorites-head { flex-wrap: wrap; row-gap: 12px; }
+  .favorites-head .filter-row { margin-left: auto; border-radius: 24px; }
+}
+@media (max-width: 440px) {
+  .worth-head { flex-wrap: wrap; column-gap: 8px; row-gap: 12px; }
+  /* The phone track keeps the same 4dp inset as every other segmented row. The buttons give back
+     the width that adds, so the bar stays on the heading's row at 390px without shrinking the
+     button's height or its touch area. */
+  .worth-head .segmented-pills { margin-left: auto; gap: 1px; }
+  .worth-head .segmented-pills button { height: 32px; padding: 0 7px; font-size: 13px; }
+}
 .letter-row button {
   border: 0;
   background: transparent;
@@ -4016,6 +4164,53 @@ select {
   justify-items: start;
 }
 .settings .hint { font-size: 16px; line-height: 1.45; }
+/* Settings: the server capability panels (Live TV, Remote Access, Users & Sharing). */
+.feature-form { display: grid; gap: 14px; margin-top: 14px; }
+.feature-form > label { display: grid; gap: 7px; color: var(--muted-strong); font-size: 13px; }
+.feature-form input,
+.feature-form select,
+.feature-invite-link input,
+.feature-pin {
+  width: 100%; min-height: 42px; padding: 10px 12px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--raise-2); color: var(--text);
+  font: inherit; font-size: 14px;
+}
+.feature-form input:focus-visible,
+.feature-form select:focus-visible,
+.feature-invite-link input:focus-visible,
+.feature-pin:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.feature-grid > .settings-row { grid-column: 1 / -1; }
+.feature-list { display: grid; gap: 8px; margin-top: 14px; }
+.feature-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--raise);
+}
+.feature-row > span:first-child { display: grid; gap: 3px; min-width: 0; }
+.feature-row strong { font-weight: 550; overflow-wrap: anywhere; }
+.feature-row .hint { margin: 0; font-size: 12.5px; }
+.feature-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.feature-channel { min-width: 0; }
+.feature-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.feature-badge {
+  padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line);
+  color: var(--faint); font-size: 12px; letter-spacing: .02em;
+}
+.feature-badge.on { color: var(--text); border-color: rgba(0, 183, 255, .45); background: rgba(0, 183, 255, .1); }
+.feature-permissions { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; }
+.feature-permissions > strong { font-size: 13px; color: var(--muted-strong); }
+.feature-check { display: flex; align-items: center; gap: 9px; color: var(--text); font-size: 14px; }
+.feature-check input { width: 18px; min-height: 18px; accent-color: var(--accent); }
+.feature-invite-link { display: flex; gap: 8px; align-items: center; margin-top: 14px; }
+.feature-invite-link input { flex: 1; min-width: 0; }
+.feature-pin { width: 92px; min-height: 34px; padding: 6px 9px; }
+.settings-error { color: var(--danger); }
+@media (max-width: 720px) {
+  .feature-grid { grid-template-columns: 1fr; }
+  .feature-row { align-items: flex-start; flex-direction: column; }
+  .feature-actions { justify-content: flex-start; }
+  .feature-invite-link { align-items: stretch; flex-direction: column; }
+}
 .settings-section {
   display: grid;
   gap: 4px;
@@ -5767,7 +5962,7 @@ h3 {
 .photo-frame,
 .still-lg,
 .season-poster {
-  border-radius: 8px;
+  border-radius: var(--card-radius, 8px);
   background: #101216;
 }
 .card .card-art {
@@ -5817,7 +6012,7 @@ h3 {
   background: rgba(11, 12, 14, 0.8);
 }
 .scroller {
-  gap: 12px;
+  gap: var(--card-gap, 12px);
   padding: 20px var(--strip-pad) 26px;
 }
 /* Poster sizing is stated once, near the top of this stylesheet: `.size-small`, `.size-medium`
@@ -6463,6 +6658,75 @@ body { background: var(--bg); }
   background: none;
   border: 1px solid var(--line);
   color: var(--muted);
+}
+/* A film's and a show's controls are Home's action row, moved into the copy column: one orange
+   Play pill and a line of 44 circles under the synopsis and studio badge. The poster on the left
+   stays clean, and Cast follows the controls rather than the head's outer edge. */
+.detail-copy-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 2px;
+}
+/* The banner's action row is a single line on Home; a title's copy column is narrower, so its
+   row wraps instead of clipping when the five circles and the Play pill no longer fit. */
+.hero.stage-copy .detail-copy-actions { flex-wrap: wrap; }
+.detail .detail-copy-actions .btn.btn-primary {
+  height: 44px;
+  min-height: 44px;
+  padding: 0 22px;
+  border: 1px solid #ff8a00;
+  border-radius: 999px;
+  background: #ff8a00;
+  background-image: none;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  box-shadow: none;
+}
+.detail .detail-copy-actions .btn.btn-primary:hover { filter: brightness(1.06); }
+.detail .detail-copy-actions .btn.btn-primary svg { width: 18px; height: 18px; }
+.detail .detail-copy-actions .btn.action-circle {
+  position: relative;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  transform-origin: center;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.16s ease, color 0.16s ease;
+}
+.detail .detail-copy-actions .btn.action-circle svg { width: 20px; height: 20px; }
+.detail .detail-copy-actions .btn.action-circle:hover,
+.detail .detail-copy-actions .btn.action-circle:focus-visible,
+.detail .detail-copy-actions .btn.action-circle.dpad-focus {
+  border-color: #00b7ff;
+  background: rgba(0, 183, 255, 0.10);
+  transform: scale(1.06);
+}
+.detail .detail-copy-actions .favorite-action.on {
+  border-color: rgba(255, 138, 0, 0.65);
+  background: rgba(255, 138, 0, 0.16);
+  color: #ff8a00;
+}
+.detail .detail-copy-actions .favorite-action.on svg path { fill: currentColor; }
+.detail .detail-copy-actions .watched-action.on {
+  border-color: rgba(0, 183, 255, 0.65);
+  background: rgba(0, 183, 255, 0.16);
+  color: #00b7ff;
+}
+.detail .detail-copy-actions .watched-action.on svg path { fill: none; }
+.detail .detail-copy-actions .action-circle:disabled { opacity: 0.55; }
+.detail-copy-actions .action-circle:hover .action-tooltip,
+.detail-copy-actions .action-circle:focus-visible .action-tooltip,
+.detail-copy-actions .action-circle.dpad-focus .action-tooltip {
+  opacity: 1;
+  transform: translate(-50%, 0);
 }
 /* The feature is as tall as its copy needs and no taller: 42% of the panel holds the reserved
    title box, the facts, two lines of description and one row of actions with room to spare, and
@@ -9326,8 +9590,18 @@ html.television .shell > .rail:focus-within {
   height: 48px;
   margin: 0 6px;
   padding: 0;
+  border: 0;
   border-radius: 10px;
+  background: transparent;
   color: #fff;
+  text-decoration: none;
+  cursor: pointer;
+}
+.shell > .rail .rail-profile:focus,
+.shell > .rail .rail-profile:focus-visible,
+.shell > .rail .rail-profile.dpad-focus {
+  outline: 2px solid var(--focus);
+  outline-offset: -3px;
 }
 .shell > .rail .rail-avatar {
   width: 34px;
@@ -9350,6 +9624,20 @@ html.television .shell > .rail:focus-within {
 .shell > .rail:focus-within .rail-profile-name { display: block; }
 .shell > .rail:hover .rail-clock,
 .shell > .rail:focus-within .rail-clock { display: block; }
+/* A pointer left resting on the rail is not a focus. Once the remote is in use, the drawer follows
+   the focus: Back or Right out of it returns the rail to 64 even if the pointer is still over it (a
+   touchscreen or a hover-capable panel can leave it there). */
+html.remote .shell > .rail:hover:not(:focus-within) {
+  width: var(--rail-rest);
+  box-shadow: none;
+}
+html.remote .shell > .rail:hover:not(:focus-within) .nav-label,
+html.remote .shell > .rail:hover:not(:focus-within) .rail-profile-name,
+html.remote .shell > .rail:hover:not(:focus-within) .rail-clock { display: none; }
+html.remote .shell > .rail:hover:not(:focus-within) .rail-brand { justify-content: center; padding: 0; }
+html.remote .shell > .rail:hover:not(:focus-within) .rail-mark { display: block; }
+html.remote .shell > .rail:hover:not(:focus-within) .rail-lockup { display: none; }
+html.remote .shell > .rail:hover:not(:focus-within) .rail-profile { justify-content: center; gap: 0; padding: 0; }
 .shell > .rail .nav {
   position: relative;
   flex: 0 0 48px;
@@ -9844,10 +10132,21 @@ html.television .shell .live-guide-cell span { display: none; }
 
 /* ---- Small panels: the same two columns become one, copy under its picture -----------------
 
-   The breakpoint is the handheld width, not the viewport of a television: a 1080p panel reports
-   960 CSS pixels here, and the old 1180 rule stacked the two columns on the television itself.
-   The feature is side by side on every television and only a handheld stacks it. */
-@media (max-width: 899px) {
+   The portrait phone's shape is owned by the phone-portrait class index.html writes (the layout
+   viewport, portrait or square). The first branch stacks that shape and every other portrait
+   panel up to the small-panel width.
+
+   The landscape branches are separate choices for landscape panels: a panel below 600 stacks its
+   feature; in the 600-899 range a fine pointer or a taller panel stacks, while a short coarse
+   panel keeps the base split. The 842 short-copy rule starts there and the copy fits by 844; the
+   600-841 strip and the short-copy edge below 844 still clip, as before. These landscape rules
+   depend on the panel they describe, not on the portrait-phone class; a landscape device is never
+   phone-portrait, so the class and these branches cannot both claim it. The 842 is the short-copy
+   rule's start, not a second phone breakpoint. */
+@media (max-width: 899px) and (orientation: portrait),
+  (max-width: 599px) and (orientation: landscape),
+  (min-width: 600px) and (max-width: 899px) and (orientation: landscape) and (pointer: fine),
+  (min-width: 600px) and (max-width: 899px) and (orientation: landscape) and (min-height: 501px) {
   /* One card above the copy: there is no second column to give way, so the card is measured
      against the widest state the drawer can take. It is the same rectangle whether the rail is
      out or not, and the open drawer cannot cut its right edge off. A touch screen has no drawer,
@@ -9879,6 +10178,19 @@ html.television .shell .live-guide-cell span { display: none; }
   .shell .live-hero-copy { grid-row: 2; }
 }
 
+/* A landscape phone shorter than the stacking breakpoint keeps the split feature. Only from the
+   width where its copy column can hold the shortest complete copy does the frame fit one action
+   row and the title, facts, two-line description and pager inside it; below this the base layout
+   is left alone rather than given a rule that cannot fit. The action row stays on one line and
+   the shorter copy gives the frame the height it needs. */
+@media (min-width: 842px) and (max-width: 899px) and (orientation: landscape) and (pointer: coarse) and (max-height: 500px) {
+  .shell .hero.plex .hero-copy { gap: 8px; }
+  .shell .hero.plex .actions { flex-wrap: nowrap; gap: 8px; }
+  .shell .hero.plex .hero-title { height: 68px; }
+  .shell .hero.plex .hero-title .logo-title { max-height: 68px; }
+  .shell .hero.plex .overview { -webkit-line-clamp: 2; min-height: 2.9em; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .shell,
   .shell > .rail,
@@ -9895,4 +10207,687 @@ html.handheld .shell > .main,
 html.handheld .shell.full-bleed > .main {
   padding-top: calc(24px + env(safe-area-inset-top, 0px));
   padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+}
+
+/* ============================================================================================
+   PORTRAIT PHONE — a dedicated shell
+
+   The phone is the one compact, upright screen. It gives the rail back to the wider panels and
+   replaces it with a 56dp frosted top bar and a solid five-tab bottom bar; the page column fills
+   the width between them. The class is set before the first paint by index.html (width < 600 and
+   height > width), and the wider layouts never see any of this.
+   ============================================================================================ */
+.mobile-topbar,
+.mobile-bottom-nav,
+.mobile-more-layer { display: none; }
+.eyebrow-mobile-type { display: none; }
+
+html.phone-portrait body { overflow: hidden; }
+html.phone-portrait #root { height: 100dvh; min-height: 100dvh; }
+
+html.phone-portrait .shell,
+html.phone-portrait.handheld .shell,
+html.phone-portrait .shell.full-bleed,
+html.phone-portrait.handheld .shell.full-bleed {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100dvh;
+  max-height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  background: #121212;
+}
+
+/* The rail is kept for landscape phones, tablets, desktops and televisions. In portrait it is
+   removed from layout and from the focus order rather than shrunk to a strip. */
+html.phone-portrait .shell > .rail,
+html.phone-portrait .shell.full-bleed > .rail,
+html.phone-portrait.handheld .shell > .rail,
+html.phone-portrait.handheld .shell.full-bleed > .rail { display: none; }
+
+/* The wash stays behind the upper screen and ends in the ink before the shelves. The hero itself
+   is transparent, so the blurred picture is seen around the card rather than blocked by it. */
+html.phone-portrait .shell::before {
+  inset: 0 0 auto;
+  height: 72vh;
+  background-position: center 16%;
+  opacity: 0.28;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 38%, rgba(0, 0, 0, 0.78) 60%, rgba(0, 0, 0, 0.36) 82%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 38%, rgba(0, 0, 0, 0.78) 60%, rgba(0, 0, 0, 0.36) 82%, transparent 100%);
+}
+
+/* ---- Top bar: the lockup at the start, three compact utilities at the end ------------------ */
+html.phone-portrait .mobile-topbar {
+  position: relative;
+  z-index: 60;
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: calc(56px + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) 16px 0;
+  border: 0;
+  background: rgba(18, 18, 18, 0.56);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+  backdrop-filter: blur(20px) saturate(1.2);
+}
+html.phone-portrait .mobile-brand {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0;
+  border-radius: 8px;
+}
+html.phone-portrait .mobile-brand img { width: auto; height: 24px; max-width: 150px; }
+html.phone-portrait .mobile-brand:focus-visible { outline: 2px solid var(--ds-blue); outline-offset: 4px; }
+html.phone-portrait .mobile-top-actions { display: flex; align-items: center; gap: 2px; }
+html.phone-portrait .mobile-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #fff;
+  -webkit-tap-highlight-color: transparent;
+}
+html.phone-portrait .mobile-icon-btn:hover,
+html.phone-portrait .mobile-icon-btn.active { color: var(--ds-blue); background: rgba(255, 255, 255, 0.07); }
+html.phone-portrait .mobile-icon-btn:focus-visible { outline: 2px solid var(--ds-blue); outline-offset: 1px; }
+html.phone-portrait .mobile-avatar {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  margin-left: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.10);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  -webkit-tap-highlight-color: transparent;
+}
+html.phone-portrait .mobile-avatar:focus-visible { outline: 2px solid var(--ds-blue); outline-offset: 2px; }
+
+/* ---- The column between the bars ---------------------------------------------------------- */
+html.phone-portrait.handheld .shell > .main,
+html.phone-portrait.handheld .shell.full-bleed > .main,
+html.phone-portrait.handheld .shell > .main.live-main {
+  grid-column: 1;
+  grid-row: 2;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 0 16px 24px;
+  --strip-pad: 0px;
+  --content-pad: 16px;
+  background: transparent;
+}
+html.phone-portrait.handheld .shell:not(.full-bleed) > .main { padding-top: 16px; }
+
+/* Settings on a phone: one category per row. The two-column landing measured every card
+   against a category column, so the name broke one word to a line and the current value
+   sat in a column of its own. The phone gives the copy the full width and puts the
+   current value under it, with the chevron beside both. */
+html.phone-portrait .settings-menu {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+}
+html.phone-portrait .settings-card {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  align-items: start;
+  gap: 5px 12px;
+  min-height: 0;
+  padding: 14px 16px;
+  border-radius: 14px;
+}
+html.phone-portrait .settings-card-copy {
+  grid-column: 1;
+  grid-row: 1;
+  gap: 3px;
+}
+html.phone-portrait .settings-card-name {
+  font-size: 18px;
+  line-height: 1.25;
+}
+html.phone-portrait .settings-card .hint {
+  font-size: 14px;
+  line-height: 1.4;
+}
+html.phone-portrait .settings-card-value {
+  grid-column: 1;
+  grid-row: 2;
+  max-width: none;
+  color: var(--accent);
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+html.phone-portrait .settings-card > svg {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+}
+
+/* ---- Bottom bar: five equal tabs on the ink ----------------------------------------------- */
+html.phone-portrait .mobile-bottom-nav {
+  position: relative;
+  z-index: 60;
+  grid-column: 1;
+  grid-row: 3;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: stretch;
+  height: calc(64px + env(safe-area-inset-bottom, 0px));
+  padding: 0 4px env(safe-area-inset-bottom, 0px);
+  border-top: 1px solid rgba(255, 255, 255, 0.10);
+  background: #121212;
+}
+html.phone-portrait .mobile-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  height: 64px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #8e949e;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+html.phone-portrait .mobile-tab svg { flex: 0 0 22px; width: 22px; height: 22px; color: currentColor; }
+html.phone-portrait .mobile-tab span { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
+html.phone-portrait .mobile-tab.active { color: var(--ds-blue); }
+html.phone-portrait .mobile-tab.is-disabled { opacity: 0.3; pointer-events: none; }
+html.phone-portrait .mobile-tab:focus-visible { outline: 2px solid var(--ds-blue); outline-offset: -4px; }
+
+/* ---- The portrait feature: card first, copy under it, one line of controls ------------------ */
+html.phone-portrait.handheld .home > .hero.plex,
+html.phone-portrait.handheld .shell .hero.plex {
+  height: auto;
+  min-height: 0;
+  /* The carousel gives the page's gutter back so the card's 16 is measured from the screen,
+     not from the column inside the gutter. */
+  margin: 0 calc(-1 * var(--page-pad)) 8px;
+  background: transparent;
+  overflow: hidden;
+}
+html.phone-portrait.handheld .shell .hero.plex .carousel-viewport {
+  position: static;
+  height: auto;
+  overflow: hidden;
+}
+html.phone-portrait.handheld .shell .hero.plex .carousel-track { height: auto; }
+html.phone-portrait.handheld .shell .hero.plex .carousel-slide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-items: start;
+  gap: 16px;
+  height: auto;
+  padding: 16px;
+  overflow: hidden;
+}
+html.phone-portrait.handheld .shell .hero.plex .plex-art-stage {
+  position: relative;
+  grid-column: 1;
+  grid-row: 1;
+  width: 100%;
+  height: auto;
+  padding: 0;
+}
+html.phone-portrait.handheld .shell .hero.plex .plex-art-window {
+  position: relative;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 20px;
+  box-shadow:
+    0 0 14px 0 rgba(var(--hero-glow, 0, 183, 255), 0.48),
+    0 0 6px 0 rgba(var(--hero-glow, 0, 183, 255), 0.32),
+    0 0 12px rgba(0, 0, 0, 0.38);
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+html.phone-portrait.handheld .shell .hero.plex .hero-copy {
+  grid-column: 1;
+  grid-row: 2;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  text-shadow: none;
+}
+html.phone-portrait .eyebrow-mobile-type { display: inline; }
+html.phone-portrait.handheld .shell .hero.plex .eyebrow {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ds-blue);
+  -webkit-text-fill-color: var(--ds-blue);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+html.phone-portrait.handheld .shell .hero.plex .hero-title {
+  display: flex;
+  align-items: center;
+  height: auto;
+  min-height: 58px;
+  margin: 0;
+  padding: 0;
+}
+html.phone-portrait.handheld .shell .hero.plex .hero-title h1 {
+  margin: 0;
+  color: #fff;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.06;
+  letter-spacing: -0.022em;
+  -webkit-line-clamp: 2;
+}
+html.phone-portrait.handheld .shell .hero.plex .hero-title .logo-title {
+  width: auto;
+  max-width: 100%;
+  max-height: 64px;
+}
+html.phone-portrait.handheld .shell .hero.plex .hero-split-meta {
+  width: 100%;
+  min-height: 0;
+  margin: 0;
+  overflow: hidden;
+  color: #9ca3af;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html.phone-portrait.handheld .shell .hero.plex .overview {
+  display: -webkit-box;
+  max-width: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: hidden;
+  color: #d1d5db;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.5;
+  text-align: left;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+html.phone-portrait.handheld .shell .hero.plex .actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 4px;
+}
+html.phone-portrait.handheld .shell .hero.plex .actions .btn {
+  height: 40px;
+  min-height: 40px;
+  padding: 0 12px;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+html.phone-portrait.handheld .shell .hero.plex .actions .btn svg { flex: 0 0 16px; width: 16px; height: 16px; }
+html.phone-portrait.handheld .shell .hero.plex .actions .btn-primary {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 0 14px;
+  border-color: #ff8a00;
+  background: #ff8a00;
+  background-image: none;
+  color: #fff;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html.phone-portrait.handheld .shell .hero.plex .actions .action-circle {
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+}
+html.phone-portrait.handheld .shell .hero.plex .actions .action-circle svg { width: 18px; height: 18px; }
+/* The design's one row has four circles: Details, Favorite, Watched and Trailer. The star is a
+   fifth, so it stays on the title's own page rather than pushing the row into a second line. */
+html.phone-portrait.handheld .shell .hero.plex .actions .rating-action { display: none; }
+/* A series' primary action already opens its page; the phone still shows the four-circle row,
+   while the wider layouts keep the duplicate stop out. */
+html:not(.phone-portrait) .shell .hero.plex .actions .hero-info-mobile { display: none; }
+/* On the narrowest phone the four 40dp circles leave too little room for a series' "View
+   series". Four 6dp gaps leave 104 for the primary pill, and its 6dp inset and 4dp icon gap fit
+   the label with room to spare - even when the system font replaces Outfit. The circles keep their
+   size and the row stays on one line. This holds up to the width where the roomier 8dp gaps and
+   14dp pill fit the whole row again. */
+@media (max-width: 342px) {
+  html.phone-portrait.handheld .shell .hero.plex .actions { gap: 6px; }
+  html.phone-portrait.handheld .shell .hero.plex .actions .btn-primary { padding: 0 6px; gap: 4px; }
+}
+html.phone-portrait.handheld .shell .hero.plex .hero-copy .plex-pager {
+  gap: 6px;
+  margin: 8px 0 0;
+}
+html.phone-portrait.handheld .shell .hero.plex .carousel-dot { width: 6px; height: 6px; }
+html.phone-portrait.handheld .shell .hero.plex .carousel-dot.on { width: 18px; height: 6px; }
+
+/* Live TV keeps the same card-first shape on a phone: its own hero has no carousel, so it takes
+   the same inset and stacking without borrowing the feature's action rules. */
+html.phone-portrait.handheld .shell .live-hero {
+  --live-card-w: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  gap: 16px;
+  height: auto;
+  min-height: 0;
+  padding: 16px 0 0;
+  background: transparent;
+  overflow: hidden;
+}
+html.phone-portrait.handheld .shell .live-hero-art {
+  grid-column: 1;
+  grid-row: 1;
+  width: 100%;
+  justify-self: stretch;
+  border-radius: 20px;
+  box-shadow: 0 0 14px 0 rgba(var(--hero-glow, 0, 183, 255), 0.46), 0 0 12px rgba(0, 0, 0, 0.38);
+}
+html.phone-portrait.handheld .shell .live-hero-copy {
+  grid-column: 1;
+  grid-row: 2;
+  gap: 8px;
+  max-width: 100%;
+  padding: 0;
+}
+html.phone-portrait.handheld .shell .live-hero h1 { font-size: 28px; line-height: 1.08; }
+html.phone-portrait.handheld .shell .live-hero-meta { color: #9ca3af; font-size: 13px; }
+html.phone-portrait.handheld .shell .live-hero-overview {
+  max-width: 100%;
+  color: #d1d5db;
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-line-clamp: 2;
+}
+html.phone-portrait.handheld .shell .live-hero-actions { flex-wrap: nowrap; gap: 8px; }
+html.phone-portrait.handheld .shell .live-hero-actions .btn { height: 40px; min-height: 40px; padding: 0 14px; font-size: 13px; }
+html.phone-portrait.handheld .shell .live-hero-actions .btn svg { width: 16px; height: 16px; }
+html.phone-portrait.handheld .shell .live-hero-actions .action-circle { flex: 0 0 40px; width: 40px; height: 40px; min-height: 40px; }
+html.phone-portrait.handheld .shell .live-hero-actions .action-circle svg { width: 18px; height: 18px; }
+
+/* ---- Shelves: true 16:9 and true 2:3, never a stretched rectangle ------------------------- */
+html.phone-portrait .home .row .card.wide,
+html.phone-portrait .home .row .card.resume,
+html.phone-portrait .home .row .card.live-channel { width: 220px; }
+html.phone-portrait .home .row .card.wide .card-art,
+html.phone-portrait .home .row .card.resume .card-art,
+html.phone-portrait .home .row .card.live-channel .card-art {
+  width: 220px;
+  height: 124px;
+  aspect-ratio: 16 / 9;
+}
+html.phone-portrait .home .row .card:not(.wide):not(.resume):not(.live-channel) { width: 124px; }
+html.phone-portrait .home .row .card:not(.wide):not(.resume):not(.live-channel) .card-art {
+  width: 124px;
+  height: auto;
+  aspect-ratio: 2 / 3;
+}
+/* Worth watching is a poster shelf on the phone even when its desktop row was saved in landscape. */
+html.phone-portrait .home .row[data-shelf="worth"] .card { width: 124px; }
+html.phone-portrait .home .row[data-shelf="worth"] .card .card-art {
+  width: 124px;
+  height: auto;
+  aspect-ratio: 2 / 3;
+}
+/* A library, Favorites and a collection use the same grid as the television, whose
+   168px minimum leaves only two oversized poster columns on a phone. Three posters
+   (or two 16:9 cards) read as a phone shelf instead of a tablet one. */
+html.phone-portrait .grid.poster,
+html.phone-portrait .card-board {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px 10px;
+  justify-content: normal;
+}
+html.phone-portrait .grid.landscape,
+html.phone-portrait .wide-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 10px;
+  justify-content: normal;
+}
+/* A show or a season opens on its poster beside the copy on a television. On a phone
+   the 220 poster plus a copy that carries the title, synopsis, facts and actions did
+   not fit: the copy ran past the right edge. The poster stands above the copy here
+   and the copy takes the full width. */
+html.phone-portrait .browse-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+  height: auto;
+  min-height: 0;
+  padding: 16px 0 8px;
+}
+html.phone-portrait .browse-hero > .series-poster,
+html.phone-portrait .browse-hero > .season-poster {
+  width: min(170px, 44vw);
+  margin: 0 0 0 var(--page-pad);
+}
+html.phone-portrait .browse-hero .hero-copy {
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  padding: 0 var(--page-pad) 8px;
+}
+/* The title page copy is drawn a step inside the television's poster grid. On a phone
+   that inset put the title 34px to the right of its own poster; the copy now starts on
+   the same edge, and a logo title keeps a phone-sized height instead of filling the
+   screen with the wordmark. */
+html.phone-portrait .detail-copy {
+  padding: 0;
+  max-width: none;
+}
+html.phone-portrait .detail-copy .logo-title,
+html.phone-portrait .browse-hero .hero-copy .logo-title {
+  width: auto;
+  max-width: min(320px, 82%);
+  max-height: 64px;
+}
+/* Search suggestions and results are posters in a shelf, so the phone gives them the
+   same three columns as the library instead of two oversized ones. */
+html.phone-portrait .search-picks,
+html.phone-portrait .search-hits {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px 10px;
+  justify-content: normal;
+}
+html.phone-portrait .search-picks .card,
+html.phone-portrait .search-hits .card { width: auto; min-width: 0; }
+html.phone-portrait .search-picks.landscape,
+html.phone-portrait .search-hits.landscape {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* Home & layout: each row gives its name the full width and its controls the line under it.
+   The television rows put the shape, arrows and switch on one line; on a phone that line's
+   min-content width was wider than the screen, which also made the tab panel and its hints
+   overflow. Wrapping the tools is what lets every line wrap normally again. */
+html.phone-portrait .layout-settings,
+html.phone-portrait .layout-settings .settings-panel,
+html.phone-portrait .layout-settings .settings-section,
+html.phone-portrait .layout-settings .settings-block,
+html.phone-portrait .layout-settings .row-list { min-width: 0; }
+html.phone-portrait .layout-settings .settings-tabs {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+html.phone-portrait .layout-settings .settings-tabs::-webkit-scrollbar { display: none; }
+/* Keep the saved word: a change on this page is immediate, but the confirmation is the only
+   thing that says the tap reached the store. It is compact enough to share the tab's line. */
+html.phone-portrait .layout-settings .settings-saved {
+  min-width: 3em;
+  padding: 0 4px;
+  font-size: 10.5px;
+}
+html.phone-portrait .layout-settings .row-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  min-height: 0;
+  padding: 10px 12px;
+}
+html.phone-portrait .layout-settings .row-item-name {
+  flex: none;
+  min-width: 0;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  font-size: 15px;
+  line-height: 1.3;
+}
+html.phone-portrait .layout-settings .row-item-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+html.phone-portrait .layout-settings .row-item-tools > .settings-choice { min-width: 0; }
+html.phone-portrait .layout-settings .row-item .settings-move,
+html.phone-portrait .layout-settings .row-item .switch { flex: 0 0 auto; }
+
+/* ---- More: a bottom sheet over the ink ---------------------------------------------------- */
+html.phone-portrait .mobile-more-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: block;
+}
+html.phone-portrait .mobile-sheet-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: rgba(0, 0, 0, 0.58);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+html.phone-portrait .mobile-more-sheet {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  z-index: 1;
+  width: min(560px, 100%);
+  padding: 8px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-bottom: 0;
+  border-radius: 22px 22px 0 0;
+  background: #17171b;
+  box-shadow: 0 -24px 70px rgba(0, 0, 0, 0.62);
+  transform: translateX(-50%);
+  animation: mobile-sheet-in 0.2s ease-out;
+}
+html.phone-portrait .mobile-sheet-handle {
+  display: block;
+  width: 36px;
+  height: 4px;
+  margin: 0 auto 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+}
+html.phone-portrait .mobile-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 4px 10px;
+}
+html.phone-portrait .mobile-sheet-head h2 { margin: 0; color: #fff; font-size: 20px; line-height: 1.2; }
+html.phone-portrait .mobile-sheet-done {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--ds-blue);
+  font-size: 13px;
+  font-weight: 700;
+}
+html.phone-portrait .mobile-sheet-done:focus-visible { outline: 2px solid var(--ds-blue); outline-offset: 2px; }
+html.phone-portrait .mobile-sheet-rows { display: grid; gap: 6px; }
+html.phone-portrait .mobile-sheet-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.045);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+}
+html.phone-portrait .mobile-sheet-row svg { flex: 0 0 auto; color: var(--ds-blue); }
+html.phone-portrait .mobile-sheet-row svg:last-child { margin-left: auto; color: #6b7280; }
+html.phone-portrait .mobile-sheet-row:hover,
+html.phone-portrait .mobile-sheet-row:focus-visible { background: rgba(0, 183, 255, 0.11); outline: none; }
+html.phone-portrait .mobile-sheet-row:focus-visible { outline: 2px solid var(--ds-blue); outline-offset: -2px; }
+html.phone-portrait .mobile-sheet-row.active { color: var(--ds-blue); }
+html.phone-portrait .mobile-sheet-row.is-disabled { opacity: 0.4; pointer-events: none; }
+@keyframes mobile-sheet-in {
+  from { opacity: 0; transform: translate(-50%, 14px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.phone-portrait .mobile-more-sheet { animation: none; }
 }

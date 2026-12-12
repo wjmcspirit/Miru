@@ -2,6 +2,8 @@ package app.miru.tv;
 
 import android.app.Activity;
 import android.graphics.Color;
+import android.media.MediaCodecInfo;
+import android.media.MediaCodecList;
 import android.util.Log;
 import android.util.TypedValue;
 import android.os.Handler;
@@ -398,6 +400,30 @@ public class NativePlayerPlugin extends Plugin {
     public void selectText(PluginCall call) {
         int ordinal = call.getInt("ordinal", -1);
         selectTrack(call, C.TRACK_TYPE_TEXT, ordinal);
+    }
+
+    /** Whether a hardware or software decoder on this device advertises H.265 (video/hevc). */
+    @PluginMethod
+    public void hevcSupported(PluginCall call) {
+        boolean supported = false;
+        try {
+            MediaCodecList codecs = new MediaCodecList(MediaCodecList.REGULAR_CODECS);
+            for (MediaCodecInfo codec : codecs.getCodecInfos()) {
+                if (codec.isEncoder()) continue;
+                for (String type : codec.getSupportedTypes()) {
+                    if ("video/hevc".equalsIgnoreCase(type)) {
+                        supported = true;
+                        break;
+                    }
+                }
+                if (supported) break;
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not read the device's HEVC decoders", error);
+        }
+        JSObject result = new JSObject();
+        result.put("supported", supported);
+        call.resolve(result);
     }
 
     @PluginMethod

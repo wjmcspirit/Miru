@@ -2,6 +2,7 @@ import { Capacitor } from "@capacitor/core"
 import { useEffect, useRef, useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
 import { LayoutSettings } from "../components/HomeEditor"
+import { FeatureSettings } from "../components/FeatureSettings"
 import { ChevronIcon } from "../components/Icons"
 import { Choice, Pick, SettingsRow, Stepper, Switch, type Option } from "../components/SettingsControls"
 import { SettingsBackdrop } from "../components/SettingsBackdrop"
@@ -17,9 +18,10 @@ import { usePrefs, useSession } from "../session"
 /**
  * Settings is a landing page of categories, each opening its own section.
  *
- * The remote's model is the same at every level: Up/Down moves between rows, Left/Right
- * moves the value of the control that holds focus, OK activates it, and Back goes up one
- * level - a section returns to the category it was opened from, with focus back on it.
+ * The remote's model is the same at every level: Up/Down moves between rows, Left/Right walks
+ * the controls in a row, Right also changes a switch or picker in place, Left at the row's edge
+ * opens the navigation, OK changes the focused control, and Back goes up one level - a section
+ * returns to the category it was opened from, with focus back on it.
  */
 
 const SEGMENTS: { id: SegmentType; label: string }[] = [
@@ -42,6 +44,12 @@ const SCREENSAVERS: Option<number>[] = [
   { value: 5, label: "After 5 minutes" },
   { value: 10, label: "After 10 minutes" },
   { value: 20, label: "After 20 minutes" },
+]
+
+const TRANSCODE_CODECS: Option<Preferences["transcodeCodec"]>[] = [
+  { value: "auto", label: "Auto" },
+  { value: "hevc", label: "H.265 (HEVC)" },
+  { value: "h264", label: "H.264 (AVC)" },
 ]
 
 const RATINGS: Option<Preferences["ratings"]>[] = [
@@ -72,7 +80,7 @@ const SUBTITLE_POSITIONS: Option<number>[] = [
   { value: 24, label: "Clear of the controls" },
 ]
 
-type SectionId = "customize" | "appearance" | "playback" | "server" | "metadata" | "about"
+type SectionId = "customize" | "appearance" | "playback" | "server" | "metadata" | "live" | "remote" | "sharing" | "about"
 
 /**
  * Four categories, not six. The pages are unchanged and every route still opens its own page;
@@ -90,9 +98,12 @@ const GROUPS: { id: SectionGroup; name: string }[] = [
 
 const SECTIONS: { id: SectionId; name: string; hint: string; group: SectionGroup }[] = [
   { id: "customize", name: "Home & layout", hint: "Home's featured title and rows, the poster size every screen draws with, and the top bar.", group: "home" },
-  { id: "playback", name: "Playback", hint: "What plays next, how the remote skips, subtitles and picture quality.", group: "playback" },
+  { id: "playback", name: "Playback & transcoding", hint: "What plays next, how the remote skips, subtitles, picture quality and the codec a conversion uses.", group: "playback" },
   { id: "appearance", name: "Screen & sound", hint: "Titles under posters, logo artwork on heroes and title pages, scores, the clock, the screensaver and theme music.", group: "appearance" },
-  { id: "server", name: "This TV and your server", hint: "The server this TV is connected to, and the profiles on it.", group: "system" },
+  { id: "server", name: "This device and your server", hint: "The server this device is connected to, and the profiles on it.", group: "system" },
+  { id: "live", name: "Live TV & DVR", hint: "HDHomeRun tuners, M3U and XMLTV sources, the channel mapper and scheduled recordings.", group: "system" },
+  { id: "remote", name: "Remote Access", hint: "Reach this server away from home over Tailscale, or through your own HTTPS domain.", group: "system" },
+  { id: "sharing", name: "Users & Sharing", hint: "Invite friends by email, set library permissions and keep every watch history separate.", group: "system" },
   { id: "metadata", name: "Titles and artwork", hint: "Match a title to its real name, and choose its poster or backdrop.", group: "system" },
   { id: "about", name: "About", hint: "Version, updates and diagnostics.", group: "system" },
 ]
@@ -237,6 +248,15 @@ export function SettingsPage() {
     if (id === "metadata") {
       return "Matches, artwork and edits"
     }
+    if (id === "live") {
+      return "Tuners, playlists and DVR"
+    }
+    if (id === "remote") {
+      return "Tailscale or direct HTTPS"
+    }
+    if (id === "sharing") {
+      return "Invites and local accounts"
+    }
     return `Version ${APP_VERSION}${available ? ` · ${available.version} ready` : ""}`
   }
 
@@ -246,7 +266,7 @@ export function SettingsPage() {
         <SettingsBackdrop />
         <header className="settings-head">
           <h1>Settings</h1>
-          <p className="hint">How Miru looks and plays on this TV.</p>
+          <p className="hint">How Miru looks and plays on this device.</p>
         </header>
         <nav className="settings-menu" aria-label="Settings categories">
           {GROUPS.map((group) => (
@@ -307,13 +327,16 @@ export function SettingsPage() {
       {active.id === "customize" && <CustomizeSection />}
       {active.id === "appearance" && <AppearanceSection />}
       {active.id === "playback" && <PlaybackSection />}
+      {active.id === "live" && <FeatureSettings kind="live" />}
+      {active.id === "remote" && <FeatureSettings kind="remote" />}
+      {active.id === "sharing" && <FeatureSettings kind="sharing" />}
       {active.id === "server" && (
         <section className="settings-section" aria-labelledby="server-heading">
           <header className="settings-section-head">
-            <h2 id="server-heading">This TV and your server</h2>
+            <h2 id="server-heading">This device and your server</h2>
             <p className="hint">
               Miru is two parts. The server reads the video files on your computer; this app, on the
-              TV, shows them. Everything on this page belongs to this TV. Nothing here deletes a file
+              this app, shows them. Everything on this page belongs to this device. Nothing here deletes a file
               or changes the server's library.
             </p>
           </header>
@@ -335,7 +358,7 @@ export function SettingsPage() {
           </div>
           <div className="settings-block">
             <h3>Profiles</h3>
-            <p className="hint">Who is signed in on this TV, and whether Miru asks at launch.</p>
+            <p className="hint">Who is signed in on this device, and whether Miru asks at launch.</p>
             <SettingsRow
               title="Sign in automatically"
               hint="Open the last profile without asking. Turn it off to see the profile picker each time Miru starts."
@@ -365,7 +388,7 @@ export function SettingsPage() {
             </SettingsRow>
             <SettingsRow
               title="Forget server"
-              hint="Remove this server's address from this TV. You will type it in again to reconnect; no file or setting on the server is touched."
+              hint="Remove this server's address from this device. You will type it in again to reconnect; no file or setting on the server is touched."
             >
               <button className="btn" type="button" onClick={disconnect}>
                 Forget server
@@ -555,7 +578,7 @@ function PlaybackSection() {
     <>
       <section className="settings-section" aria-labelledby="playback-heading">
         <header className="settings-section-head">
-          <h2 id="playback-heading">Playback</h2>
+          <h2 id="playback-heading">Playback & transcoding</h2>
         </header>
         <SettingsRow title="Cinema mode" hint="Play the title's trailer before the film or episode starts, when the server has one.">
           <Switch label="Cinema mode" checked={prefs.cinemaMode} onChange={(cinemaMode) => setPrefs({ cinemaMode })} />
@@ -626,13 +649,34 @@ function PlaybackSection() {
 
       <section className="settings-section" aria-labelledby="quality-heading">
         <header className="settings-section-head">
-          <h2 id="quality-heading">Quality</h2>
+          <h2 id="quality-heading">Quality & transcoding</h2>
         </header>
         <SettingsRow
           title="Transcode quality"
           hint="The ceiling used when the server has to convert a file to play it here. Auto sends a compatible file directly, at its own quality; a lower value caps the conversion."
         >
           <Pick label="Transcode quality" value={prefs.maxBitrate} options={QUALITY_CHOICES} onChange={(maxBitrate) => setPrefs({ maxBitrate })} />
+        </SettingsRow>
+        <SettingsRow
+          title="Preferred Transcode Codec"
+          hint="The video codec a conversion uses. Auto keeps direct play untouched and uses H.265 only when this device can decode it. H.264 is the most compatible choice."
+        >
+          <Pick
+            label="Preferred Transcode Codec"
+            value={prefs.transcodeCodec}
+            options={TRANSCODE_CODECS}
+            onChange={(transcodeCodec) => setPrefs({ transcodeCodec })}
+          />
+        </SettingsRow>
+        <SettingsRow
+          title="Use H.265 for Remote / Bandwidth Saving"
+          hint="Let Auto send H.265 on a remote or cellular connection, where its smaller stream saves data. Direct play on the local network is never changed."
+        >
+          <Switch
+            label="Use H.265 for Remote / Bandwidth Saving"
+            checked={prefs.remoteHevc}
+            onChange={(remoteHevc) => setPrefs({ remoteHevc })}
+          />
         </SettingsRow>
       </section>
     </>

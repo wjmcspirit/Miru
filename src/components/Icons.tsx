@@ -38,6 +38,20 @@ export function HeartIcon(props: IconProps) {
   )
 }
 
+export function StarIcon({ size = 18, className }: IconProps & { className?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" className={className}>
+      <path
+        d="m12 3.2 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"
+        fill="currentColor"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
 export function WorthIcon(props: IconProps) {
   return (
     <Base {...props}>
@@ -143,6 +157,17 @@ export function SeasonIcon(props: IconProps) {
       <rect x="4" y="4" width="16" height="4.5" rx="1" />
       <rect x="4" y="10" width="16" height="4.5" rx="1" />
       <rect x="4" y="16" width="10" height="4.5" rx="1" />
+    </Base>
+  )
+}
+
+/** The extra destinations on a phone, where the bottom bar has room for one More tab. */
+export function MoreIcon(props: IconProps) {
+  return (
+    <Base {...props}>
+      <circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
+      <circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none" />
     </Base>
   )
 }

@@ -913,7 +913,17 @@ export function LibraryPage() {
                   saveView({ order: nextOrder })
                 }}
               >
-                {sort === "SortName" ? (order === "Ascending" ? "A–Z" : "Z–A") : order === "Ascending" ? "Oldest" : "Newest"}
+                {sort === "SortName"
+                  ? order === "Ascending"
+                    ? "A–Z"
+                    : "Z–A"
+                  : sort === "UserRating" || sort === "ServerRating" || sort === "CommunityRating"
+                    ? order === "Ascending"
+                      ? "Lowest"
+                      : "Highest"
+                    : order === "Ascending"
+                      ? "Oldest"
+                      : "Newest"}
               </button>
             </ToolMenu>
             <ToolMenu label="Filter" icon={<FilterIcon size={22} />} open={menu === "filter"} active={filterOn} onToggle={() => setMenu(menu === "filter" ? null : "filter")} onClose={() => setMenu(null)} onStep={(dir) => stepMenu("filter", dir)}>

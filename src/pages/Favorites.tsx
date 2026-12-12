@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useLocation, useNavigate, useParams } from "react-router-dom"
 import { PosterCard } from "../components/Cards"
 import { HeroCarousel } from "../components/HeroCarousel"
+import { SegmentedPills } from "../components/SegmentedPills"
 import { Loading, Problem } from "../components/Status"
 import { useCinemaStage, usePinnedArt, useStageActions } from "../components/Stage"
 import * as api from "../lib/api"
@@ -268,13 +269,14 @@ export function FavoritesPage() {
             the poster row no height at all. The row is deliberately not a `data-nav-flow="stack"`:
             Down from a category is the viewer asking for the posters under it, and Up from the
             first poster row comes back to the category they left - see `remote.ts`. */}
-        <div className="filter-row" role="group" aria-label="Favorite categories" ref={row}>
-          {categories.map((option) => (
-            <button key={option.id} type="button" aria-pressed={category === option.id} onClick={() => choose(option.id)}>
-              {option.label}
-            </button>
-          ))}
-        </div>
+        <SegmentedPills
+          className="favorites-filter"
+          options={categories}
+          value={category}
+          onChange={choose}
+          label="Favorite categories"
+          rowRef={row}
+        />
       </header>
       {shown.length === 0 ? (
         // A category holding nothing says so in two words, whatever the shelf behind it holds. Only

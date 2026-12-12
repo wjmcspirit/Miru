@@ -59,9 +59,20 @@
         var height = window.innerHeight
         if (width < 200 || height < 200) return
         var nativeApp = Boolean(capacitor && typeof capacitor.isNativePlatform === "function" && capacitor.isNativePlatform())
-        var handheld = nativeApp ? width < 900 : width < 600
+        // Read the layout viewport, the width the stylesheet's media queries see. A mobile browser
+        // that fits a wider page can report a larger window.innerWidth than this viewport.
+        var viewportWidth = document.documentElement.clientWidth || width
+        var viewportHeight = document.documentElement.clientHeight || height
+        var handheld = nativeApp ? viewportWidth < 900 : viewportWidth < 600
+        // The dedicated phone shell is for a compact viewport whose shape is portrait or square,
+        // the same reading the stylesheet's orientation media query uses. A landscape phone, a
+        // tablet, a desktop and a television keep the rail and their own feature layout. This width
+        // is the phone shape's breakpoint: the stylesheet reads this class for the phone shell,
+        // and its landscape branches are landscape-only, so a landscape device never gets it.
+        var portraitPhone = viewportWidth < 600 && viewportHeight >= viewportWidth
         var root = document.documentElement
         root.classList.toggle("handheld", handheld)
+        root.classList.toggle("phone-portrait", portraitPhone)
         root.classList.toggle("television", nativeApp && !handheld)
         // Phones and narrow browser windows use the document's real viewport and responsive
         // layout. Only a native television uses the 1500-unit canvas below.

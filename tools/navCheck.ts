@@ -25,6 +25,8 @@ import {
   ownArrows,
   ownBack,
   placeFocus as placeFocusOn,
+  railBack,
+  railFocused,
   resetFocusState,
   restoreRemoteFocus,
   restoreSeat,
@@ -449,13 +451,20 @@ function scrollPage(main: El, amount: number) {
   })
 }
 
-/** A home row: a heading, a sideways strip of posters. */
-function row(main: El, title: string, hrefs: string[]) {
+/** A home row: a heading, a sideways strip of posters, and optionally its See all link. */
+function row(main: El, title: string, hrefs: string[], seeAllHref?: string) {
   const section = new El("section", "row size-medium")
   const head = new El("div", "row-head")
   const h2 = new El("h2")
   h2.text = title
   head.add(h2)
+  const seeAll = seeAllHref ? new El("a", "see-all").attr("href", seeAllHref) : null
+  if (seeAll) {
+    seeAll.text = "See all"
+    // The heading sits above the strip: the link is not one of the pictures.
+    seeAll.place(0, 1800, 80, 24)
+    head.add(seeAll)
+  }
   const scroller = new El("div", "scroller")
   scroller.place(400, 0, 1600, 400)
   scroller.clientWidth = 1600
@@ -468,7 +477,7 @@ function row(main: El, title: string, hrefs: string[]) {
   })
   section.add(head, scroller)
   main.add(section)
-  return { section, scroller, cards }
+  return { section, scroller, cards, seeAll }
 }
 
 /** Home's hero: its own "Details" link goes to the same title a row card does. */
@@ -738,7 +747,7 @@ function inWindow(scroller: El, card: El) {
 function testHeroAndFirstRow() {
   clearSeats()
   resetFocusState()
-  const { main } = shell()
+  const { main, rail } = shell()
   const spot = hero(main, "/item/MOVIE")
   const first = row(main, "Continue watching", ["/item/R1", "/item/R2", "/item/R3"])
   noteRoute("/")
@@ -752,6 +761,445 @@ function testHeroAndFirstRow() {
 
   moveFocus("ArrowUp")
   check("Up comes back to the hero's actions", active === spot.details, label(active))
+
+  // A column remembered from the row must not drag Down back into the middle of the shelf.
+  moveFocus("ArrowDown")
+  moveFocus("ArrowRight")
+  moveFocus("ArrowRight")
+  moveFocus("ArrowUp")
+  moveFocus("ArrowDown")
+  check("Down from the hero enters the shelf at its first visible card", active === first.cards[0], label(active))
+
+  placeFocus(spot.details)
+  moveFocus("ArrowLeft")
+  check("Left from the hero's first action enters the rail", active === rail, label(active))
+}
+
+/**
+ * A shelf's See all is the row's own action, but it sits in the heading rather than in the strip.
+ * The remote walks the shelf to its last card, then Right steps onto See all; Down returns to the
+ * first card and Up leaves for the hero or the row above. The hero -> first card -> hero loop must
+ * keep its direct Up, because the link is not inserted into that vertical path.
+ */
+function testShelfSeeAll() {
+  clearSeats()
+  resetFocusState()
+  const { main } = shell()
+  const spot = hero(main, "/item/MOVIE")
+  const first = row(main, "Continue watching", ["/item/R1", "/item/R2", "/item/R3"], "/library/1")
+  const second = row(main, "Worth watching", ["/item/R4", "/item/R5"], "/library/2")
+  const single = row(main, "Recently added", ["/item/R6"], "/library/3")
+  noteRoute("/")
+
+  // The loop the new stop must not disturb: Down from the hero lands on the first card, and Up
+  // from that card returns to the hero rather than to the row's heading.
+  placeFocus(spot.details)
+  moveFocus("ArrowDown")
+  check("Down still enters the shelf at its first card", active === first.cards[0], label(active))
+  moveFocus("ArrowUp")
+  check("Up from the first card still returns to the hero", active === spot.details, label(active))
+
+  // The row is walked to its end, where Right steps off the strip and onto its See all.
+  placeFocus(first.cards[0])
+  moveFocus("ArrowRight")
+  moveFocus("ArrowRight")
+  check("Right walks the shelf to its last card", active === first.cards[2], label(active))
+  moveFocus("ArrowRight")
+  check("Right from the last card reaches the row's See all", active === first.seeAll, label(active))
+
+  moveFocus("ArrowDown")
+  check("Down from See all returns to the first card", active === first.cards[0], label(active))
+
+  placeFocus(first.seeAll)
+  moveFocus("ArrowUp")
+  check("Up from See all returns to the hero", active === spot.details, label(active))
+
+  placeFocus(first.seeAll)
+  moveFocus("ArrowLeft")
+  check("Left from See all returns to the last card", active === first.cards[2], label(active))
+
+  // Every shelf has its own link, and the link above a lower shelf still leaves upwards to the row
+  // above it rather than to the rail.
+  placeFocus(second.cards[0])
+  moveFocus("ArrowRight")
+  check("Right walks the lower shelf to its last card", active === second.cards[1], label(active))
+  moveFocus("ArrowRight")
+  check("a lower shelf reaches its own See all", active === second.seeAll, label(active))
+  moveFocus("ArrowUp")
+  check(
+    "Up from a lower shelf's See all reaches a card in the row above",
+    active !== null && first.cards.includes(active as El),
+    label(active),
+  )
+
+  // A one-card shelf has no walk to its end: Right from its only card is already the edge.
+  placeFocus(single.cards[0])
+  moveFocus("ArrowRight")
+  check("a one-card shelf reaches See all in one press", active === single.seeAll, label(active))
+  moveFocus("ArrowDown")
+  check("and Down returns to its only card", active === single.cards[0], label(active))
+
+  // The new stop must not disturb the ordinary vertical walk between rows. Clear the remembered
+  // column first, so the check measures the rows rather than the lane the See all walk left.
+  resetFocusState()
+  placeFocus(first.cards[0])
+  moveFocus("ArrowDown")
+  check("Down from a shelf still enters the next row", active === second.cards[0], label(active))
+  moveFocus("ArrowUp")
+  check("Up from the next row still reaches the shelf above", active === first.cards[0], label(active))
+}
+
+/**
+ * The rail's two ends, and the way out of it: Up stops on Search, Down stops on Profile, and Back
+ * or Right returns to the exact card the viewer left. None of these presses may leave the page.
+ */
+function testRailClampAndBack() {
+  clearSeats()
+  resetFocusState()
+  const page = shell()
+  const nav = page.rail.parent as El
+  const search = new El("a", "nav").attr("href", "/search")
+  search.text = "Search"
+  search.place(12, 24, 48, 48)
+  nav.children.unshift(search)
+  search.parent = nav
+  // The profile is a real destination at the bottom of the rail, not a label beside the gear.
+  const profile = new El("a", "rail-profile").attr("href", "/profiles")
+  profile.text = "Miru"
+  profile.place(156, 24, 48, 48)
+  nav.add(profile)
+  const first = row(page.main, "Continue watching", ["/item/R1", "/item/R2", "/item/R3"])
+  noteRoute("/")
+
+  placeFocus(first.cards[0])
+  moveFocus("ArrowLeft")
+  check("Left from the first card enters the rail on the active destination", active === page.rail, label(active))
+
+  moveFocus("ArrowUp")
+  check("Up reaches the rail's first destination, Search", active === search, label(active))
+  moveFocus("ArrowUp")
+  check("Up at Search is clamped", active === search, label(active))
+
+  moveFocus("ArrowDown")
+  moveFocus("ArrowDown")
+  check("Down reaches the rail's last destination, Profile", active === profile, label(active))
+  moveFocus("ArrowDown")
+  check("Down at Profile is clamped", active === profile, label(active))
+
+  check("Back in the rail returns to the card", railBack() && active === first.cards[0], label(active))
+  check("and the rail no longer holds the remote", !railFocused())
+
+  placeFocus(page.rail)
+  moveFocus("ArrowRight")
+  check("Right from the rail returns to the same card", active === first.cards[0], label(active))
+}
+
+/** One slide of a feature: its description above its action row, as the app draws them. */
+function featureSlide(href: string) {
+  const slide = new El("article", "carousel-slide")
+  const copy = new El("div", "hero-copy hero-copy-plain")
+  const synopsis = new El("button", "overview clamp synopsis-control")
+  synopsis.text = "Description"
+  synopsis.place(300, 60, 300, 40)
+  const actions = new El("div", "actions")
+  const play = new El("a", "btn btn-primary").attr("href", href)
+  play.text = "Play"
+  play.place(360, 60, 140, 44)
+  actions.add(play)
+  copy.add(synopsis, actions)
+  slide.add(copy)
+  return { slide, synopsis, actions, play }
+}
+
+/** A feature holding one slide, laid out in the page's own column. */
+function feature(main: El) {
+  const section = new El("section", "hero hero-carousel stage-copy cinema")
+  const viewport = new El("div", "carousel-viewport")
+  const track = new El("div", "carousel-track")
+  viewport.add(track)
+  section.add(viewport)
+  main.add(section)
+  return { section, track }
+}
+
+/** Remove a slide and everything it held, the way the browser disconnects a removed subtree. */
+function removeSlide(track: El, slide: El) {
+  visit(slide, (node) => {
+    node.connected = false
+  })
+  slide.connected = false
+  track.children = []
+}
+
+/**
+ * A feature that turns while the rail holds the remote: the Play the viewer left went with its
+ * slide, and Back must land on the live slide's own action - never on the copy's description.
+ */
+function testRailBackAfterHeroTurn() {
+  // The beat turns the slide while the rail holds the remote, and the old slide is replaced.
+  clearSeats()
+  resetFocusState()
+  const page = shell()
+  const pageFeature = feature(page.main)
+  const first = featureSlide("/play/ONE?resume=1")
+  first.slide.attr("aria-hidden", "false")
+  pageFeature.track.add(first.slide)
+  noteRoute("/")
+
+  placeFocus(first.play)
+  moveFocus("ArrowLeft")
+  check("Left from the feature's Play enters the rail", active === page.rail, label(active))
+
+  const second = featureSlide("/play/TWO?resume=1")
+  second.slide.attr("aria-hidden", "false")
+  removeSlide(pageFeature.track, first.slide)
+  pageFeature.track.add(second.slide)
+
+  check("Back from the rail lands on the live slide's Play", railBack() && active === second.play, label(active))
+  check("and never on the copy's description", active !== second.synopsis, label(active))
+
+  // The seat is cleared on mount (the profile effect), and the feature turns after it: the rail
+  // must still read the control it came from, not the description.
+  clearSeats()
+  resetFocusState()
+  const wiped = shell()
+  const wipedFeature = feature(wiped.main)
+  const wipedFirst = featureSlide("/play/ONE?resume=1")
+  wipedFirst.slide.attr("aria-hidden", "false")
+  wipedFeature.track.add(wipedFirst.slide)
+  noteRoute("/")
+  placeFocus(wipedFirst.play)
+  clearSeats()
+  moveFocus("ArrowLeft")
+  const wipedSecond = featureSlide("/play/TWO?resume=1")
+  wipedSecond.slide.attr("aria-hidden", "false")
+  removeSlide(wipedFeature.track, wipedFirst.slide)
+  wipedFeature.track.add(wipedSecond.slide)
+  check("Back lands on the live Play even after the seat was cleared", railBack() && active === wipedSecond.play, label(active))
+  check("and the description is still not the answer", active !== wipedSecond.synopsis, label(active))
+
+  // The turn has only started: the outgoing slide is still mounted, marked hidden, travelling out
+  // of the picture. Back must read the live slide, not the control on its way off screen.
+  clearSeats()
+  resetFocusState()
+  const mid = shell()
+  const midFeature = feature(mid.main)
+  const midFirst = featureSlide("/play/ONE?resume=1")
+  midFirst.slide.attr("aria-hidden", "false")
+  midFeature.track.add(midFirst.slide)
+  noteRoute("/")
+  placeFocus(midFirst.play)
+  moveFocus("ArrowLeft")
+  midFirst.slide.attr("aria-hidden", "true")
+  midFirst.play.place(360, -2000, 140, 44)
+  midFirst.synopsis.place(300, -2000, 300, 40)
+  const midSecond = featureSlide("/play/TWO?resume=1")
+  midSecond.slide.attr("aria-hidden", "false")
+  midFeature.track.add(midSecond.slide)
+  check("Back mid-slide lands on the live Play", railBack() && active === midSecond.play, label(active))
+  check("and not on the leaving slide's Play", active !== midFirst.play, label(active))
+}
+
+/**
+ * A library's hero, its View/Sort/Filter toolbar and its first poster are walked in both
+ * directions. Down from the hero reaches the toolbar, Down again reaches the first poster, and Up
+ * from that poster returns directly to the hero action row. The toolbar stays on the way down, so
+ * it is still reachable.
+ */
+function testLibraryHeroToolbar() {
+  clearSeats()
+  resetFocusState()
+  const page = shell()
+  const spot = hero(page.main, "/play/MOVIE")
+  // The real library draws its hero inside `.library-hero`, under the page's own `.library-page`
+  // marker; Favorites shares `.library-hero` but not the library page marker.
+  const pageRoot = new El("div", "library-page")
+  pageRoot.place(0, 0, 1920, 1080)
+  page.main.add(pageRoot)
+  const heroWrap = new El("div", "library-hero")
+  page.main.children = page.main.children.filter((child) => child !== spot.section)
+  pageRoot.add(heroWrap)
+  heroWrap.add(spot.section)
+  const icons = new El("div", "library-icons")
+  icons.place(300, 1200, 250, 44)
+  const view = new El("button", "tool-btn")
+  view.text = "View"
+  view.place(300, 1200, 44, 44)
+  const sort = new El("button", "tool-btn")
+  sort.text = "Sort"
+  sort.place(300, 1260, 44, 44)
+  const filter = new El("button", "tool-btn")
+  filter.text = "Filter"
+  filter.place(300, 1320, 44, 44)
+  icons.add(view, sort, filter)
+  const board = new El("div", "grid poster size-medium")
+  board.place(400, 0, 1920, 600)
+  const first = new El("a", "card poster").attr("href", "/item/A")
+  first.place(400, 0, 168, 252)
+  board.add(first)
+  pageRoot.add(icons, board)
+  noteRoute("/library/1")
+
+  // Down from the hero now reaches the toolbar, and Down again reaches the work. Both controls
+  // stay on the D-pad path, while the poster's Up is the direct return to the hero.
+  placeFocus(spot.details)
+  moveFocus("ArrowDown")
+  check("Down from a library hero reaches the toolbar", active === view, label(active))
+  moveFocus("ArrowRight")
+  check("Right walks the toolbar to Sort", active === sort, label(active))
+  moveFocus("ArrowRight")
+  check("and on to Filter", active === filter, label(active))
+  moveFocus("ArrowDown")
+  check("Down from the toolbar reaches the first poster", active === first, label(active))
+  moveFocus("ArrowUp")
+  check("Up from the first poster returns directly to the hero action", active === spot.details, label(active))
+}
+
+/**
+ * A library whose first content is a row above its grid - Collections. The toolbar is still a
+ * deliberate stop on the way down, but the first poster is the row's first card, not the grid's:
+ * Up from it returns directly to the hero. The grid below is not the first poster, so its Up
+ * returns to the row above and leaves the toolbar reachable from the hero.
+ */
+function testLibraryHeroRowAboveGrid() {
+  clearSeats()
+  resetFocusState()
+  const page = shell()
+  const spot = hero(page.main, "/play/MOVIE")
+  const pageRoot = new El("div", "library-page")
+  pageRoot.place(0, 0, 1920, 1080)
+  page.main.add(pageRoot)
+  const heroWrap = new El("div", "library-hero")
+  page.main.children = page.main.children.filter((child) => child !== spot.section)
+  pageRoot.add(heroWrap)
+  heroWrap.add(spot.section)
+  const icons = new El("div", "library-icons")
+  icons.place(300, 1200, 250, 44)
+  const view = new El("button", "tool-btn")
+  view.text = "View"
+  view.place(300, 1200, 44, 44)
+  const sort = new El("button", "tool-btn")
+  sort.text = "Sort"
+  sort.place(300, 1260, 44, 44)
+  const filter = new El("button", "tool-btn")
+  filter.text = "Filter"
+  filter.place(300, 1320, 44, 44)
+  icons.add(view, sort, filter)
+  pageRoot.add(icons)
+  const recent = row(pageRoot, "Recently added collections", ["/item/C1", "/item/C2"])
+  const board = new El("div", "grid poster size-medium")
+  board.place(700, 0, 1920, 600)
+  const first = new El("a", "card poster").attr("href", "/item/A")
+  first.place(700, 0, 168, 252)
+  const second = new El("a", "card poster").attr("href", "/item/B")
+  second.place(700, 200, 168, 252)
+  board.add(first, second)
+  pageRoot.add(board)
+  noteRoute("/library/collections")
+
+  // The toolbar is still a stop on the way down, and Down from its first control reaches the row's
+  // first poster. Both directions are measured: the hero reaches the toolbar, and the row's first
+  // poster returns to the hero.
+  placeFocus(spot.details)
+  moveFocus("ArrowDown")
+  check("Down from the hero still reaches the toolbar", active === view, label(active))
+  moveFocus("ArrowRight")
+  check("Right still walks the toolbar to Sort", active === sort, label(active))
+  moveFocus("ArrowRight")
+  check("and on to Filter", active === filter, label(active))
+  moveFocus("ArrowDown")
+  check("Down from Filter reaches the first poster in the row", active === recent.cards[0], label(active))
+
+  moveFocus("ArrowUp")
+  check("Up from the first row poster returns directly to the hero action", active === spot.details, label(active))
+
+  // The direct Up did not remove the toolbar: it is still one press under the hero.
+  moveFocus("ArrowDown")
+  check("the toolbar is still the next stop under the hero", active === view, label(active))
+  moveFocus("ArrowDown")
+  check("and the row's first poster is still on the way down", active === recent.cards[0], label(active))
+
+  // The grid below the row is not the first poster: its first card returns to the row, not the hero.
+  moveFocus("ArrowDown")
+  check("Down from the row enters the grid", active === first, label(active))
+  moveFocus("ArrowUp")
+  check("Up from the grid's first card returns to the row above, not to the hero", active === recent.cards[0], label(active))
+
+  // A later row card is not the first poster: Up from it returns to the toolbar column it came
+  // from, never straight to the hero.
+  placeFocus(recent.cards[1])
+  moveFocus("ArrowUp")
+  check("Up from a later row poster reaches the toolbar, not the hero", active === sort, label(active))
+}
+
+/**
+ * A library feature with two slides, both still mounted: the outgoing one is hidden and its copy
+ * still sits in the picture while the incoming one is live. Up from the first poster is the live
+ * slide's action row - not the row of the slide that is leaving, which is first in the track.
+ */
+function testLibraryHeroAfterSlideTurn() {
+  clearSeats()
+  resetFocusState()
+  const page = shell()
+  const pageRoot = new El("div", "library-page")
+  pageRoot.place(0, 0, 1920, 1080)
+  page.main.add(pageRoot)
+  const body = new El("div", "library-body")
+  pageRoot.add(body)
+  const heroWrap = new El("div", "library-hero")
+  body.add(heroWrap)
+  const stage = feature(heroWrap)
+  // The library draws its feature as the plex variant; the copy and its action row are the same.
+  stage.section.classList.remove("cinema")
+  stage.section.classList.add("plex")
+  const outgoing = featureSlide("/play/OLD?resume=1")
+  outgoing.slide.attr("aria-hidden", "true")
+  const live = featureSlide("/play/NEW?resume=1")
+  live.slide.attr("aria-hidden", "false")
+  stage.track.add(outgoing.slide)
+  stage.track.add(live.slide)
+  const board = new El("div", "grid poster size-medium")
+  board.place(700, 0, 1920, 600)
+  const first = new El("a", "card poster").attr("href", "/item/A")
+  first.place(700, 0, 168, 252)
+  board.add(first)
+  body.add(board)
+  noteRoute("/library/1")
+
+  check(
+    "the outgoing slide is hidden and the live slide is not",
+    outgoing.slide.getAttribute("aria-hidden") === "true" && live.slide.getAttribute("aria-hidden") === "false",
+  )
+  check(
+    "the fixture is set the way the bug appears: the outgoing slide's row is first in document order",
+    pageRoot.querySelector(".carousel-slide .actions") === outgoing.actions,
+  )
+
+  placeFocus(first)
+  moveFocus("ArrowUp")
+  check("Up from the first poster lands on the live slide's action row", active === live.play, label(active))
+  check("and not on the outgoing slide's row", active !== outgoing.play, label(active))
+  check("the live row is the marked control", live.play.classes.includes("dpad-focus"))
+  check("the outgoing row is not marked", !outgoing.play.classes.includes("dpad-focus"))
+}
+
+/** A library grid is not a trap: its first poster's Left is the way back to the rail. */
+function testGridRailExit() {
+  clearSeats()
+  resetFocusState()
+  const page = shell()
+  const board = grid(page.main, ["/item/A", "/item/B", "/item/C"])
+  noteRoute("/library/movies")
+
+  placeFocus(board.cards[0])
+  moveFocus("ArrowLeft")
+  check(
+    "Left from the first poster of a library grid enters the rail",
+    active !== null && Boolean(active.closest(".rail")),
+    label(active),
+  )
+  moveFocus("ArrowRight")
+  check("Right returns to that poster", active === board.cards[0], label(active))
 }
 
 /** A Home row poster -> details -> Back, on the same poster. */
@@ -1320,13 +1768,10 @@ function centre(node: El) {
 }
 
 /**
- * The library toolbar and the grid under it: Down from any of the toolbar's controls enters the
- * grid at its first poster, and Up comes back to the control the viewer left.
- *
- * The viewer's complaint was that Down from the toolbar - the poster-size control, the sort
- * control, the filter control or A-Z - put the remote on a title at the far right of the first
- * row instead of the first title on the left, which is what happens when the press is answered
- * by the item nearest the control it left rather than by the beginning of the grid.
+ * The library toolbar and the grid under it, without the hero marker: Down from any of the
+ * toolbar's controls enters the grid at its first poster, and Up comes back to the control the
+ * viewer left. The page with the hero is `testLibraryHeroToolbar`; this fixture keeps the
+ * toolbar-to-grid path honest when the page has no featured title above it.
  */
 function testLibraryToolbar() {
   clearSeats()
@@ -1614,7 +2059,14 @@ function favoritesPage(main: El, columns = 6, rows = 3, cardWidth = 168) {
   })
   copy.add(actions)
   heroSection.add(copy)
-  main.add(heroSection)
+  // The real Favorites page owns `.favorites-page`, and its hero sits in the shared
+  // `.library-hero` wrapper. The library-page Up rule must not answer this page.
+  const pageRoot = new El("div", "favorites-page")
+  pageRoot.place(0, 0, 1920, 1080)
+  main.add(pageRoot)
+  const heroWrap = new El("div", "library-hero")
+  pageRoot.add(heroWrap)
+  heroWrap.add(heroSection)
 
   const head = new El("header", "page-head favorites-head")
   head.place(600, 0, 1920, 96)
@@ -1628,7 +2080,7 @@ function favoritesPage(main: El, columns = 6, rows = 3, cardWidth = 168) {
     return button
   })
   head.add(filterRow)
-  main.add(head)
+  pageRoot.add(head)
 
   const board = new El("div", "card-board size-medium")
   board.place(700, 0, 1920, rows * (cardHeight + 28))
@@ -1640,7 +2092,7 @@ function favoritesPage(main: El, columns = 6, rows = 3, cardWidth = 168) {
     board.add(card)
     return card
   })
-  main.add(board)
+  pageRoot.add(board)
   return { heroSection, actions, controls, head, filterRow, filters, board, cards }
 }
 
@@ -1775,6 +2227,115 @@ function testFavoritesWalk() {
   check("and Up from it returns to the category the viewer left", active === lower.filters[2], label(active))
 }
 
+/**
+ * The Worth watching page as the app draws it: the hero at the top, the heading beside its two type
+ * pills, and the filtered poster grid under both.
+ *
+ * The pills are a deliberate stop between the hero and the cards. The hero's actions are one row,
+ * not a stack, and the page owns `.favorites-page`, so the remote's usual shortcut from a hero
+ * action to the first card has to be stopped by `data-nav-stop` before it can skip the pills. The
+ * row is entered on the pill in force, so the page opens on the type the viewer chose.
+ */
+function worthPage(main: El, kind: "movies" | "shows") {
+  const pageRoot = new El("div", "favorites-page worth-page")
+  pageRoot.place(0, 0, 1920, 1080)
+  main.add(pageRoot)
+
+  const heroWrap = new El("div", "library-hero")
+  pageRoot.add(heroWrap)
+  const heroSection = new El("section", "hero stage-copy")
+  heroSection.place(40, 0, 1920, 520)
+  heroWrap.add(heroSection)
+  const copy = new El("div", "hero-copy")
+  const actions = new El("div", "actions")
+  actions.place(520, 0, 1920, 48)
+  const heroId = kind === "movies" ? "M1" : "S1"
+  const controls = ["Play", "Details", "Favorite", "Trailers"].map((label, index) => {
+    const control = label === "Favorite" || label === "Trailers" ? new El("button", "btn icon-btn") : new El("a", "btn")
+    control.text = label
+    if (label === "Play") {
+      control.className = "btn btn-primary"
+      control.attr("href", `/play/${heroId}?resume=1`)
+    } else if (label === "Details") {
+      control.attr("href", `/item/${heroId}`)
+    }
+    control.place(522, 48 + index * 160, 140, 48)
+    actions.add(control)
+    return control
+  })
+  copy.add(actions)
+  heroSection.add(copy)
+
+  const head = new El("header", "page-head library-head worth-head")
+  head.place(600, 0, 1920, 100)
+  const filterRow = new El("div", "filter-row segmented-pills worth-filter")
+    .attr("role", "group")
+    .attr("aria-label", "Worth watching filter")
+    .attr("data-nav-stop", "true")
+    .attr("data-nav-enter", "active")
+  filterRow.place(600, 1000, 300, 44)
+  const movies = new El("button").attr("aria-pressed", kind === "movies" ? "true" : "false")
+  movies.text = "Movies"
+  movies.place(604, 1004, 120, 34)
+  const shows = new El("button").attr("aria-pressed", kind === "shows" ? "true" : "false")
+  shows.text = "TV Shows"
+  shows.place(604, 1136, 120, 34)
+  filterRow.add(movies, shows)
+  head.add(filterRow)
+  pageRoot.add(head)
+
+  const board = new El("div", "grid poster size-medium")
+  board.place(700, 0, 1920, 3 * (252 + 26))
+  const cards = Array.from({ length: 18 }, (_, index) => {
+    const column = index % 6
+    const row = Math.floor(index / 6)
+    const card = new El("a", "card poster").attr("href", `/item/${kind === "movies" ? "M" : "S"}${index + 1}`)
+    card.place(700 + row * (252 + 26), 32 + column * (168 + 16), 168, 252)
+    board.add(card)
+    return card
+  })
+  pageRoot.add(board)
+  return { controls, movies, shows, cards }
+}
+
+/**
+ * Worth watching's two presses: the hero action reaches the type pills even though the cards are
+ * the next band, and the pill reaches the first card of its filtered grid.
+ *
+ * The page with TV Shows in force matters most: its pill is the second button, so an arrival that
+ * answers with the row's first pill would put the viewer on Movies while the page shows TV Shows -
+ * and the grid under it would not be the grid the pill chose.
+ */
+function testWorthFilterWalk() {
+  for (const kind of ["movies", "shows"] as const) {
+    const name = kind === "movies" ? "Movies" : "TV Shows"
+    const otherName = kind === "movies" ? "TV Shows" : "Movies"
+    clearSeats()
+    resetFocusState()
+    const page = shell()
+    const worth = worthPage(page.main, kind)
+    noteRoute("/worth-watching")
+    const [play, , , trailers] = worth.controls
+    const pill = kind === "movies" ? worth.movies : worth.shows
+    const other = kind === "movies" ? worth.shows : worth.movies
+    const first = worth.cards[0]
+
+    // The first and the last action of the row are both on the way down: the stop must answer the
+    // same from either end of the row, whatever column the remote remembers there.
+    for (const [where, control] of [
+      ["first", play],
+      ["last", trailers],
+    ] as [string, El][]) {
+      placeFocus(control)
+      moveFocus("ArrowDown")
+      check(`Down from the ${where} hero action lands on the active ${name} pill`, active === pill, label(active))
+      check(`and not on the ${otherName} pill`, active !== other, label(active))
+      moveFocus("ArrowDown")
+      check(`Down from the ${where} hero action's pill lands on the first filtered poster`, active === first, label(active))
+    }
+  }
+}
+
 
 /**
  * The player's subtitle popup as it is drawn: a capped, scrolling `.pop-menu` above the transport,
@@ -1866,7 +2427,7 @@ function testPlayerPopup() {
   )
   check(
     "Back closes the popup before the player is left",
-    /if \(menuOpen\.current\) \{\s*closeMenu\(\)\s*return\s*\}\s*leave\(\)/.test(player),
+    /if \(menuOpen\.current\) \{\s*closeMenu\(\)\s*return\s*\}[\s\S]{0,600}?leave\(\)/.test(player),
     "Player.tsx",
   )
   check(
@@ -1878,7 +2439,7 @@ function testPlayerPopup() {
   )
   check(
     "and OK cannot activate a control behind the popup when focus is lost",
-    /if \(!focusedMenuOption\(options\)\) \{\s*event\.preventDefault\(\)/.test(player),
+    /\/\/ OK activates the row itself[\s\S]{0,700}?const current = focusedMenuOption\(options\)[\s\S]{0,120}?if \(current\) current\.click\(\)\s*else \{[\s\S]{0,120}?menuStart\(options\)/.test(player),
     "Player.tsx",
   )
   check(
@@ -1901,7 +2462,7 @@ function testPlayerPopup() {
   )
   check(
     "choosing a row applies the subtitle and closes the popup",
-    /function chooseSubtitle\(index: number \| null, burn: boolean\)[\s\S]{0,400}?setSubtitleIndex\(index\)[\s\S]{0,80}?closeMenu\(\)/.test(player) &&
+    /function chooseSubtitle\(index: number \| null, burn: boolean\)[\s\S]{0,400}?setSubtitleIndex\(index\)[\s\S]{0,80}?closeMenus?\(\)/.test(player) &&
       /onClick=\{\(\) => chooseSubtitle\(option\.index, option\.burn\)\}/.test(player),
     "Player.tsx",
   )
@@ -1912,7 +2473,7 @@ function testPlayerPopup() {
   )
   check(
     "audio selection still closes and reports to the native player",
-    /function chooseAudio\(index: number\)[\s\S]{0,200}?closeMenu\(\)/.test(player) && /nativePlayer\.selectAudio\(\{ ordinal \}\)/.test(player),
+    /function chooseAudio\(index: number\)[\s\S]{0,200}?closeMenus?\(\)/.test(player) && /nativePlayer\s*\.\s*selectAudio\(\{ ordinal \}\)/.test(player),
     "Player.tsx",
   )
   check(
@@ -2064,6 +2625,7 @@ function testSettingsNavigation() {
   resetFocusState()
   const page = shell()
   const main = page.main
+  main.classList.add("settings")
   const state = {
     hero: true,
     libraryShape: "Poster",
@@ -2267,10 +2829,16 @@ function testSettingsNavigation() {
   for (let press = 0; press < 5; press += 1) step("ArrowLeft")
   check("Left walks the row back to its first control", active === a.visible[0], label(active))
 
-  // Up from the first row reaches the section's Back chip, and Down comes back to the row.
+  // Up from the first row reaches the section's Back chip, and Down comes back to the row. The
+  // Back chip is also the section's way out to the rail; the settings rows above keep their Left
+  // for their own values.
   focus(heroSwitch)
   step("ArrowUp")
   check("Up from the first row reaches the Back chip", active === back, label(active))
+  step("ArrowLeft")
+  check("Left from the Back chip reaches the rail", active === page.rail, label(active))
+  step("ArrowRight")
+  check("Right from the rail returns to the Back chip", active === back, label(active))
   step("ArrowDown")
   check("and Down comes back to the first row", active === heroSwitch, label(active))
 
@@ -2346,6 +2914,26 @@ function testSettingsNavigation() {
   check("OK steps the value", state.rewind === beforeRewind + 1, String(state.rewind))
   check("and keeps the increase button focused", active === rewind.plus, label(active))
 
+  // A picker alone on its row leaves Left to the row walk and the rail; Right still steps it.
+  let picked = 0
+  const releasePick = ownArrows(ratingsPick, (key) => {
+    if (key !== "ArrowRight") return false
+    picked += 1
+    return true
+  })
+  focus(ratingsPick)
+  step("ArrowLeft")
+  check("Left from a picker at the edge of its row enters the rail", active === page.rail, label(active))
+  step("ArrowRight")
+  check("Right from the rail returns to the picker", active === ratingsPick, label(active))
+  step("ArrowRight")
+  check(
+    "and Right still steps the picker",
+    active === ratingsPick && picked === 1,
+    `${label(active)}, ${picked} step(s)`,
+  )
+  releasePick()
+
   // A move button is reached with Left/Right and applied with OK; the row does not jump while
   // the viewer is walking to it.
   focus(a.down)
@@ -2413,6 +3001,14 @@ function testSettingsNavigation() {
     (controls.match(/useArrows</g) || []).length === 3,
     `${(controls.match(/useArrows</g) || []).length} registrations`,
   )
+  const switchBody = controls.slice(controls.indexOf("export function Switch"), controls.indexOf("export function Choice"))
+  const pickBody = controls.slice(controls.indexOf("export function Pick"), controls.indexOf("export function MoveControl"))
+  check(
+    "a switch and a picker leave Left to the row walk",
+    /if \(key !== "ArrowRight"\) return false/.test(switchBody) &&
+      /if \(key !== "ArrowRight"\) return false/.test(pickBody),
+    "SettingsControls.tsx",
+  )
   check(
     "a moved row hands the remote back to the same button",
     /function move\(button: HTMLButtonElement, delta: number\)[\s\S]{0,220}?placeFocus\(button\)/.test(controls),
@@ -2468,6 +3064,7 @@ function testSettingsNavigation() {
 
 /** The Settings landing page: one card per category, in a list the remote walks. */
 function settingsCards(main: El) {
+  main.classList.add("settings")
   const menu = new El("nav", "settings-menu")
   const names = ["Customize", "Appearance", "Playback", "Server", "About"]
   const cards = names.map((name, index) => {
@@ -2495,7 +3092,8 @@ function settingsCards(main: El) {
 function testCompactLayoutWalk() {
   clearSeats()
   resetFocusState()
-  const main = shell().main
+  const { main, rail } = shell()
+  main.classList.add("settings")
 
   /** A control's own name, so a failure says which control the remote actually landed on. */
   const named = (node: El | null) => (node ? node.getAttribute("data-name") || label(node) : "nothing")
@@ -2621,7 +3219,9 @@ function testCompactLayoutWalk() {
   moveFocus("ArrowLeft")
   check("to the first section", active === homeTab, named(active))
   moveFocus("ArrowLeft")
-  check("and the first tab spends the press too", active === homeTab, named(active))
+  check("Left at the first tab enters the rail", active === rail, named(active))
+  moveFocus("ArrowRight")
+  check("Right returns to that tab", active === homeTab, named(active))
 
   // ------------------------------------------------------- settings rows and compact rows
   moveFocus("ArrowDown")
@@ -2677,7 +3277,9 @@ function testCompactLayoutWalk() {
     leftWalk.join(" → "),
   )
   moveFocus("ArrowLeft")
-  check("the first control of a line spends the press where the viewer is", active === episodes.poster, named(active))
+  check("Left at the first control of a line enters the rail", active === rail, named(active))
+  moveFocus("ArrowRight")
+  check("and Right returns to that control", active === episodes.poster, named(active))
 
   // A switch registers its own Left/Right - Left is off, Right is on. On a compact row that would
   // take the press away from the line: the viewer could walk right onto it and never walk back.
@@ -2702,20 +3304,44 @@ function testCompactLayoutWalk() {
   )
   releaseRow()
 
-  // A switch alone on its settings row keeps the shortcut: there is nothing beside it to walk to.
+  // A switch alone on its settings row: Left is the row's way out to the navigation; Right still
+  // flips it in place.
   let lone = 0
-  const releaseLone = ownArrows(featuredFace, () => {
+  const releaseLone = ownArrows(featuredFace, (key) => {
+    if (key !== "ArrowRight") return false
     lone += 1
     return true
   })
   placeFocus(featuredSwitch)
+  moveFocus("ArrowLeft")
+  check("Left from a switch alone on its row enters the rail", active === rail, named(active))
+  moveFocus("ArrowRight")
+  check("Right from the rail returns to the switch", active === featuredSwitch, named(active))
   moveFocus("ArrowRight")
   check(
-    "while a switch alone on its row still answers Left and Right itself",
+    "and Right still flips the switch itself",
     active === featuredSwitch && lone === 1,
     `${named(active)}, ${lone} toggle(s)`,
   )
   releaseLone()
+}
+
+/**
+ * The Settings landing is a menu of destinations, not a settings line: Left from its first card
+ * reaches the navigation, and Right from the rail returns to that card. The viewer must not need
+ * a trip Back to the landing to reach the rail.
+ */
+function testSettingsLandingRail() {
+  clearSeats()
+  resetFocusState()
+  const page = shell()
+  const cards = settingsCards(page.main)
+  noteRoute("/settings")
+  placeFocus(cards[0])
+  moveFocus("ArrowLeft")
+  check("Left from the first Settings card reaches the rail", active === page.rail, label(active))
+  moveFocus("ArrowRight")
+  check("Right from the rail returns to that Settings card", active === cards[0], label(active))
 }
 
 /**
@@ -2738,6 +3364,7 @@ function testSettingsBack() {
   activate(cards[0])
 
   const section = shell()
+  section.main.classList.add("settings")
   const line = settingsLine(section.main, "featured", 120)
   settingsSwitch(line, "hero")
   noteRoute("/settings/customize")
@@ -4248,6 +4875,7 @@ trackSeats()
 testLandingPolicy()
 testHomeRow()
 testHeroAndFirstRow()
+testShelfSeeAll()
 testActorCarousel()
 testLibraryGrid()
 testSearchConsole()
@@ -4267,10 +4895,12 @@ testLibraryToolbarShapes()
 testManageGrid()
 testManageList()
 testFavoritesWalk()
+testWorthFilterWalk()
 testPlayerPopup()
 testSettingsNavigation()
 testCompactLayoutWalk()
 testSettingsBack()
+testSettingsLandingRail()
 testEpisodeRowScroll()
 testEpisodeRowPlays()
 testSeasonBack()
@@ -4368,6 +4998,12 @@ function testArtworkDialog() {
   check("and it lands on the tab in force, not on the first control", active === backdropsTab, label(active))
 }
 
+testRailClampAndBack()
+testRailBackAfterHeroTurn()
+testLibraryHeroToolbar()
+testLibraryHeroRowAboveGrid()
+testLibraryHeroAfterSlideTurn()
+testGridRailExit()
 testDetailDestinations()
 testArtworkDialog()
 console.log(failures === 0 ? "\nAll navigation checks passed." : `\n${failures} navigation check(s) failed.`)

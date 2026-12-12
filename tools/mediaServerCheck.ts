@@ -881,6 +881,49 @@ async function main() {
       `${segmentBytes.byteLength} bytes`,
     )
 
+    // A device that advertises HEVC gets a fragmented MP4 stream, and its init and media segments
+    // are served from the same cache folder as the H.264 transport stream.
+    const hevcPlayback = await json(`/Items/${filmId}/PlaybackInfo?userId=${userId}`, {
+      method: "POST",
+      body: JSON.stringify({
+        UserId: userId,
+        StartTimeTicks: 0,
+        MaxStreamingBitrate: 2_000_000,
+        EnableDirectPlay: true,
+        EnableTranscoding: true,
+        SupportsHevc: true,
+      }),
+    })
+    const hevcUrl = (hevcPlayback.body as unknown as { MediaSources: { TranscodingUrl?: string }[] }).MediaSources?.[0]?.TranscodingUrl || ""
+    check("an HEVC-capable client is sent an HEVC transcode URL", new URL(hevcUrl, base).searchParams.get("VideoCodec") === "hevc", hevcUrl.slice(0, 80))
+    check("and asked for fragmented MP4 segments", new URL(hevcUrl, base).searchParams.get("SegmentContainer") === "mp4")
+
+    const hevcPlaylistResponse = await call(hevcUrl)
+    const hevcPlaylist = await hevcPlaylistResponse.text()
+    check(
+      "the HEVC playlist is fragmented MP4 with an init segment",
+      hevcPlaylistResponse.status === 200 && hevcPlaylist.includes("#EXT-X-MAP:") && /hls\/[0-9a-f]{32}\/init\.mp4/.test(hevcPlaylist),
+      hevcPlaylist.slice(0, 200),
+    )
+    check("ffmpeg produced HEVC media segments", /hls\/[0-9a-f]{32}\/seg00000\.m4s/.test(hevcPlaylist), hevcPlaylist.slice(0, 240))
+    const mapLine = hevcPlaylist.split("\n").find((line) => line.startsWith("#EXT-X-MAP:")) || ""
+    const initUrl = /URI="([^"]+)"/.exec(mapLine)?.[1] || ""
+    const init = await call(new URL(initUrl, `${base}${hevcUrl}`).pathname)
+    const initBytes = await init.arrayBuffer()
+    check(
+      "the fMP4 init segment is served as MP4",
+      init.status === 200 && init.headers.get("content-type") === "video/mp4" && initBytes.byteLength > 100,
+      `${init.status} ${initBytes.byteLength} bytes`,
+    )
+    const hevcSegmentLine = hevcPlaylist.split("\n").find((line) => line.trim() && !line.startsWith("#")) || ""
+    const hevcSegment = await call(new URL(hevcSegmentLine, `${base}${hevcUrl}`).pathname)
+    const hevcSegmentBytes = await hevcSegment.arrayBuffer()
+    check(
+      "an fMP4 media segment is served",
+      hevcSegment.status === 200 && hevcSegment.headers.get("content-type") === "video/iso.segment" && hevcSegmentBytes.byteLength > 1000,
+      `${hevcSegment.headers.get("content-type")} ${hevcSegmentBytes.byteLength} bytes`,
+    )
+
     const detail = await json(`/Users/${userId}/Items/${filmId}?Fields=MediaSources`)
     const detailSources = (detail.body as unknown as { MediaSources: { Id: string; MediaStreams: { Index: number; Type: string }[] }[] })
       .MediaSources

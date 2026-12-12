@@ -6,6 +6,7 @@ import type { MetaCandidate, MetaKind, MetaResult, MetaTrailer } from "./meta"
 import type { PersonLibraryEntry, PersonProfile } from "./people"
 import type { ManageArtwork, ManageEditView, ManageFilter, ManageJob, ManageOverview, ManagePage } from "./manage"
 import { getDeviceId, getToken, getUserId, loadPrefs } from "./storage"
+import { hevcSupported, isRemoteServer, usesHevcForTranscode } from "./transcode"
 import { APP_VERSION } from "./version"
 
 export class ApiError extends Error {
@@ -195,7 +196,7 @@ const ITEM_FIELDS = [
   "IndexNumber",
 ].join(",")
 
-const CARD_FIELDS = "PrimaryImageAspectRatio,ProductionYear,Overview,ParentId,UserData,ImageTags,RunTimeTicks,RemoteTrailers,CriticRating"
+const CARD_FIELDS = "PrimaryImageAspectRatio,ProductionYear,Overview,ParentId,UserData,ImageTags,RunTimeTicks,RemoteTrailers,CriticRating,CommunityRating,UserRating,ServerAverageRating,ServerRatingCount"
 const CARD_IMAGES = "Primary,Backdrop,Thumb,Logo"
 
 /**
@@ -1196,6 +1197,50 @@ export function setPlayed(userId: string, itemId: string, played: boolean) {
   return jf(`/Users/${userId}/PlayedItems/${itemId}`, { method: played ? "POST" : "DELETE" })
 }
 
+/** One personal rating the app has just written. */
+export interface RatingChange {
+  userId: string
+  itemId: string
+  rating: number | null
+  average?: number
+  count: number
+}
+
+const ratingWatchers = new Set<(change: RatingChange) => void>()
+
+/** Watch every rating the app writes, so a badge on another screen follows the press. */
+export function watchRatings(watcher: (change: RatingChange) => void) {
+  ratingWatchers.add(watcher)
+  return () => {
+    ratingWatchers.delete(watcher)
+  }
+}
+
+/**
+ * Write or clear this account's own score. The critic score is never part of this request: the
+ * answer carries the separate server mean, which is what the optional Server badge reads.
+ */
+export async function setRating(userId: string, itemId: string, rating: number | null) {
+  const path =
+    rating === null
+      ? `/Users/${encodeURIComponent(userId)}/Items/${encodeURIComponent(itemId)}/Rating`
+      : `/Users/${encodeURIComponent(userId)}/Items/${encodeURIComponent(itemId)}/Rating?rating=${encodeURIComponent(String(rating))}`
+  const result = await jf<{ UserRating?: number; ServerAverageRating?: number; ServerRatingCount?: number }>(path, {
+    method: rating === null ? "DELETE" : "POST",
+  })
+  queueMicrotask(() => {
+    const change: RatingChange = {
+      userId,
+      itemId,
+      rating,
+      average: result?.ServerAverageRating,
+      count: result?.ServerRatingCount || 0,
+    }
+    for (const watcher of ratingWatchers) watcher(change)
+  })
+  return result
+}
+
 interface PlaybackRequest {
   itemId: string
   userId: string
@@ -1212,9 +1257,13 @@ interface PlaybackRequest {
   directOnly?: boolean
   /** Live TV retry (native): HLS transcode only (no direct tuner MPEG-TS). */
   transcodeOnly?: boolean
+  /** This device can decode HEVC in fragmented MP4, so a transcode may produce it. */
+  hevc?: boolean
+  /** The device's decoder list, which decides whether an HEVC file may play directly. */
+  hevcCapable?: boolean
 }
 
-function deviceProfile(maxBitrate: number, burnSubtitle: boolean, native: boolean) {
+function deviceProfile(maxBitrate: number, burnSubtitle: boolean, native: boolean, hevc = false, hevcCapable = true) {
   const subtitles = burnSubtitle
     ? [
         { Format: "srt", Method: "Encode" },
@@ -1253,7 +1302,9 @@ function deviceProfile(maxBitrate: number, burnSubtitle: boolean, native: boolea
         {
           Container: "mkv,mp4,m4v,mov,webm,ts,m2ts,mpegts,hls,avi,mpeg,mpg,wmv,ogv,3gp",
           Type: "Video",
-          VideoCodec: "h264,hevc,vp8,vp9,av1,mpeg2video,mpeg4,vc1,h263",
+          VideoCodec: hevcCapable
+            ? "h264,hevc,vp8,vp9,av1,mpeg2video,mpeg4,vc1,h263"
+            : "h264,vp8,vp9,av1,mpeg2video,mpeg4,vc1,h263",
           AudioCodec: "aac,mp3,mp2,opus,flac,vorbis,ac3,eac3,dts,truehd,mlp,alac,pcm_s16le,pcm_s24le",
         },
         { Container: "mp3", Type: "Audio", AudioCodec: "mp3" },
@@ -1262,7 +1313,12 @@ function deviceProfile(maxBitrate: number, burnSubtitle: boolean, native: boolea
         { Container: "ogg,oga", Type: "Audio", AudioCodec: "opus,vorbis" },
       ]
     : [
-        { Container: "mp4,m4v,mov", Type: "Video", VideoCodec: "h264,hevc,vp9,av1", AudioCodec: "aac,mp3,opus,flac,vorbis" },
+        {
+          Container: "mp4,m4v,mov",
+          Type: "Video",
+          VideoCodec: hevcCapable ? "h264,hevc,vp9,av1" : "h264,vp9,av1",
+          AudioCodec: "aac,mp3,opus,flac,vorbis",
+        },
         { Container: "webm", Type: "Video", VideoCodec: "vp8,vp9,av1", AudioCodec: "vorbis,opus" },
         { Container: "mp3", Type: "Audio", AudioCodec: "mp3" },
         { Container: "aac,m4a", Type: "Audio", AudioCodec: "aac" },
@@ -1277,6 +1333,22 @@ function deviceProfile(maxBitrate: number, burnSubtitle: boolean, native: boolea
     MusicStreamingTranscodingBitrate: 384000,
     DirectPlayProfiles: directPlay,
     TranscodingProfiles: [
+      ...(hevc
+        ? [
+            {
+              Container: "mp4",
+              Type: "Video",
+              AudioCodec: "aac",
+              VideoCodec: "hevc,hvc1",
+              Context: "Streaming",
+              Protocol: "hls",
+              MaxAudioChannels: "2",
+              MinSegments: "1",
+              BreakOnNonKeyFrames: true,
+              EnableSubtitlesInManifest: true,
+            },
+          ]
+        : []),
       {
         Container: "ts",
         Type: "Video",
@@ -1322,7 +1394,9 @@ async function requestPlayback(request: PlaybackRequest) {
   const live = Boolean(request.live)
   const directOnly = Boolean(request.directOnly)
   const transcodeOnly = Boolean(request.transcodeOnly)
-  const profile = deviceProfile(prefsBitrate, Boolean(request.burnSubtitle), request.native)
+  const useHevc = Boolean(request.hevc)
+  const hevcCapable = request.hevcCapable !== false
+  const profile = deviceProfile(prefsBitrate, Boolean(request.burnSubtitle), request.native, useHevc, hevcCapable)
   const body: Record<string, unknown> = {
     UserId: request.userId,
     StartTimeTicks: request.startTicks,
@@ -1334,6 +1408,9 @@ async function requestPlayback(request: PlaybackRequest) {
     EnableTranscoding: live ? !directOnly : true,
     AllowVideoStreamCopy: live ? true : request.direct,
     AllowAudioStreamCopy: live ? true : request.direct,
+    // A Miru server reads this to choose its output codec. Jellyfin ignores it and reads the
+    // transcoding profile above instead.
+    SupportsHevc: useHevc,
     DeviceProfile: profile,
   }
   if (request.audioStreamIndex != null) body.AudioStreamIndex = request.audioStreamIndex
@@ -1356,6 +1433,7 @@ async function openLiveStream(
   maxBitrate: number,
   native: boolean,
   burnSubtitle: boolean,
+  hevcCapable: boolean,
 ) {
   const params = new URLSearchParams({
     UserId: userId,
@@ -1364,7 +1442,7 @@ async function openLiveStream(
     MaxStreamingBitrate: String(maxBitrate),
   })
   if (playSessionId) params.set("PlaySessionId", playSessionId)
-  const profile = deviceProfile(maxBitrate, burnSubtitle, native)
+  const profile = deviceProfile(maxBitrate, burnSubtitle, native, false, hevcCapable)
   return jf<LiveStreamResponse>(`/LiveStreams/Open?${params}`, {
     method: "POST",
     body: JSON.stringify({
@@ -1381,11 +1459,12 @@ async function resolveLiveMediaSource(
   maxBitrate: number,
   native: boolean,
   burnSubtitle: boolean,
+  hevcCapable: boolean,
 ) {
   let source = opened.MediaSources?.[0]
   if (!source) throw new Error("Jellyfin did not return a playable stream for this channel.")
   if (source.RequiresOpening && !source.LiveStreamId) {
-    const live = await openLiveStream(userId, itemId, opened.PlaySessionId, source, maxBitrate, native, burnSubtitle)
+    const live = await openLiveStream(userId, itemId, opened.PlaySessionId, source, maxBitrate, native, burnSubtitle, hevcCapable)
     source = live.MediaSource || source
   }
   if (!source.LiveStreamId && !source.DirectStreamUrl && !source.TranscodingUrl) {
@@ -1400,9 +1479,10 @@ function streamByType(source: MediaSource, type: string, index?: number) {
   return streams[0]
 }
 
-function browserCanPlay(source: MediaSource, audioIndex?: number, native = false) {
+function browserCanPlay(source: MediaSource, audioIndex?: number, native = false, hevcCapable = true) {
   const video = streamByType(source, "Video")
   const audio = streamByType(source, "Audio", audioIndex ?? source.DefaultAudioStreamIndex)
+  if (video && ["hevc", "h265"].includes((video.Codec || "").toLowerCase()) && !hevcCapable) return false
   if (native) return Boolean(video || audio)
   if (!video) {
     const container = (source.Container || "").toLowerCase()
@@ -1619,7 +1699,7 @@ function liveTranscodeStreamUrl(
 function isLiveHls(source: MediaSource, url: string) {
   const sub = (source.TranscodingSubProtocol || "").toUpperCase()
   const container = (source.Container || "").toUpperCase()
-  if (sub === "HLS" || container === "HLS") return true
+  if (sub === "HLS" || container === "HLS" || container === "M3U8") return true
   return url.toLowerCase().includes(".m3u8")
 }
 
@@ -1654,8 +1734,9 @@ function liveDirectPlan(
 ): { url: string; mode: PlaybackPlan["mode"]; mimeType?: string } {
   const url = liveDirectStreamUrl(itemId, source, playSessionId)
   // Tunarr's proxy returns an HLS manifest and rewritten segments even though the proxy URL has
-  // no .m3u8 suffix. Always send it through hls.js / the platform HLS source, not raw video.
-  const mode = source.DirectStreamUrl?.startsWith("/Tunarr/Stream/") ? "hls" : "remux"
+  // no .m3u8 suffix. The unified Live TV proxy does the same for an M3U8 source. Always send
+  // those through hls.js / the platform HLS source, not raw video.
+  const mode = source.DirectStreamUrl?.startsWith("/Tunarr/Stream/") || isLiveHls(source, url) ? "hls" : "remux"
   return { url, mode, mimeType: playbackMimeType(url, mode, source) }
 }
 
@@ -1719,9 +1800,16 @@ export async function openPlayback(options: {
   /** Route flag `live=1` — use Jellyfin live TV playback even if Type is missing. */
   forceLive?: boolean
 }): Promise<PlaybackPlan> {
-  const maxBitrate = options.maxBitrate ?? loadPrefs().maxBitrate
+  const prefs = loadPrefs()
+  const maxBitrate = options.maxBitrate ?? prefs.maxBitrate
   const native = Boolean(options.native)
   const isChannel = Boolean(options.forceLive) || isLiveTvChannel({ Type: options.itemType })
+  // Live TV keeps its MPEG-TS transcode pipeline, but Direct Play still follows this device's
+  // decoder. A title asks whether it can decode H.265 before the server is told which codec to
+  // produce, and the same answer keeps an HEVC file from being offered directly to a device
+  // that cannot show it.
+  const hevcCapable = await hevcSupported()
+  const hevc = isChannel ? false : usesHevcForTranscode(prefs, hevcCapable, isRemoteServer())
   const base = {
     itemId: options.itemId,
     userId: options.userId,
@@ -1731,6 +1819,8 @@ export async function openPlayback(options: {
     subtitleStreamIndex: options.subtitleStreamIndex,
     burnSubtitle: options.burnSubtitle,
     native,
+    hevc,
+    hevcCapable,
   }
 
   if (isChannel) {
@@ -1752,6 +1842,7 @@ export async function openPlayback(options: {
       maxBitrate,
       native,
       Boolean(options.burnSubtitle),
+      hevcCapable,
     )
     const stream = liveChannelPlan(
       options.itemId,
@@ -1788,7 +1879,7 @@ export async function openPlayback(options: {
     })
     const source = probe.MediaSources?.[0]
     if (!source) throw new Error("Jellyfin did not return a playable version of this title.")
-    const friendly = browserCanPlay(source, options.audioStreamIndex, native)
+    const friendly = browserCanPlay(source, options.audioStreamIndex, native, hevcCapable)
     const direct = friendly ? directPlaybackPlan(options.itemId, source, probe.PlaySessionId, native) : null
     if (direct) {
       return {
@@ -1854,6 +1945,7 @@ export async function nextPlaybackPlan(options: {
   maxBitrate?: number
 }): Promise<NextPlaybackPlan | null> {
   const native = Boolean(options.native)
+  const hevcCapable = await hevcSupported()
   const probe = await requestPlayback({
     itemId: options.itemId,
     userId: options.userId,
@@ -1864,10 +1956,11 @@ export async function nextPlaybackPlan(options: {
     autoOpen: false,
     direct: true,
     native,
+    hevcCapable,
   })
   const source = probe.MediaSources?.[0]
   if (!source) return null
-  if (!browserCanPlay(source, options.audioStreamIndex, native)) return null
+  if (!browserCanPlay(source, options.audioStreamIndex, native, hevcCapable)) return null
   const direct = directPlaybackPlan(options.itemId, source, probe.PlaySessionId, native)
   if (!direct) return null
   return {

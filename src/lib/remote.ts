@@ -657,7 +657,7 @@ function stepList(current: FocusItem, items: FocusItem[], key: "ArrowUp" | "Arro
 }
 
 const BAND =
-  ".scroller, .grid, .card-board, .episodes, .library-icons, .letter-row, .filter-row, .actions, .meta-links, .settings-head, .settings-menu, .settings-tabs, .settings-row, .row-item, .choice, .seconds, .search-picks, .search-hits, .search-browse, .search-voice-row, .key-row, .person-filmography, .live-guide-table, .art-tabs, .art-grid, .manage-grid, .manage-toolbar, .manage-filters, .manage-rows, .manage-job-buttons"
+  ".scroller, .grid, .card-board, .episodes, .library-icons, .letter-row, .filter-row, .actions, .synopsis-control, .meta-links, .settings-head, .settings-menu, .settings-tabs, .settings-row, .row-item, .choice, .seconds, .search-picks, .search-hits, .search-browse, .search-voice-row, .key-row, .person-filmography, .live-guide-table, .art-tabs, .art-grid, .manage-grid, .manage-toolbar, .manage-filters, .manage-rows, .manage-job-buttons"
 
 function containerOf(node: HTMLElement) {
   return node.closest<HTMLElement>(BAND)
@@ -696,6 +696,9 @@ function kind(band: HTMLElement): "strip" | "grid" | "list" {
     band.classList.contains("key-row") ||
     band.classList.contains("scroller") ||
     band.classList.contains("actions") ||
+    // The hero's description is a control of its own above the actions: Up from the action row
+    // reaches it, and Down comes back to the row. It is a one-control line, not a grid.
+    band.classList.contains("synopsis-control") ||
     band.classList.contains("filter-row") ||
     band.classList.contains("library-icons") ||
     band.classList.contains("letter-row") ||
@@ -808,9 +811,29 @@ function nearestColumn(items: FocusItem[], from: FocusItem) {
   return best
 }
 
+/** The first control in visual order that the page column is actually showing. */
+function firstShown(items: FocusItem[]): FocusItem | null {
+  const box = (mainColumn() || document.documentElement).getBoundingClientRect()
+  return (
+    items.find((item) => item.rect.right > box.left + 8 && item.rect.left < box.right - 8) ||
+    items[0] ||
+    null
+  )
+}
+
 function landing(band: HTMLElement, items: FocusItem[], from: FocusItem, dir: number) {
   const list = ordered(items)
   if (list.length === 0) return null
+  // A segmented choice is entered on the choice in force. It is a strip, so Down from it still
+  // leaves for the grid under it; only the arrival from above reads the pressed pill. This is
+  // answered before the hero's usual first-card shortcut, or the press would pass the pills.
+  if (dir > 0 && band.getAttribute("data-nav-enter") === "active") {
+    return list.find((item) => item.node.getAttribute("aria-pressed") === "true") || list[0]
+  }
+  // The first row under the hero is entered at the first card the viewer can see. Keeping the
+  // column a previous row was left in (the `lane` below) put the remote part way along the shelf
+  // the viewer had just pressed Down to reach.
+  if (dir > 0 && from.node.closest(".hero .actions, .detail-hero .actions")) return firstShown(list)
   if (kind(band) === "list") return dir < 0 ? list[list.length - 1] : list[0]
   // A stack is entered at the end it is walked from: Down arrives on its first control, Up on its
   // last, so a press never lands in the middle of a row it has not visited yet.
@@ -825,6 +848,10 @@ function landing(band: HTMLElement, items: FocusItem[], from: FocusItem, dir: nu
       return list.find((item) => item.node.getAttribute("aria-selected") === "true") || list[0]
     }
     if (band.classList.contains("settings-row") || band.classList.contains("row-item")) return nearestColumn(list, from)
+    // The library's View/Sort/Filter toolbar is a utility line, not a column of cards: leaving it
+    // Down enters the content at its first poster, just as a grid is entered at its first card.
+    // Keeping the toolbar's column here sent Down from Filter to the row's third poster.
+    if (from.node.closest(".library-icons")) return list[0]
     return list[Math.min(lane, list.length - 1)]
   }
   /* A grid is read from its own beginning. A press of Down from a band above it - a heading, the
@@ -859,7 +886,13 @@ function enterRow(from: FocusItem, items: FocusItem[]) {
   const box = (mainColumn() || document.documentElement).getBoundingClientRect()
   const shown = bands.filter((band) => band.getBoundingClientRect().bottom > box.top + 8)
   const remembered = alive(returnMain) ? bands.find((band) => band.contains(returnMain)) : undefined
-  const band = remembered || shown[0] || bands[bands.length - 1]
+  const chosen = remembered || shown[0] || bands[bands.length - 1]
+  // The copy's description is a stop inside the feature, never the way into the page: entering
+  // from the rail lands on the feature's own action row, not on the text above it.
+  const band =
+    chosen.classList.contains("synopsis-control") && chosen.closest(".hero")
+      ? bands.find((candidate) => candidate.classList.contains("actions") && candidate.closest(".hero")) || chosen
+      : chosen
   const inside = items.filter((item) => band.contains(item.node))
   const pool = inside.length > 0 ? inside : items
   const within = pool.filter((item) => item.rect.right > box.left + 4 && item.rect.left < box.right - 4)
@@ -917,6 +950,8 @@ interface NavSeat {
   band: string
   /** Ordinal among controls in that band that share the same key. */
   seat: number
+  /** Whether the control was on the feature, whose slide can turn while the rail holds the remote. */
+  hero: boolean
   /** Offset of the scrolling column when the viewer left. */
   top: number
   /** Offset of every sideways band, by band identity. */
@@ -1102,6 +1137,7 @@ export function captureSeat(node: HTMLElement): NavSeat | null {
     key,
     band: bandKey(band),
     seat: controlSeat(node, key, band),
+    hero: Boolean(node.closest(".hero")),
     top: main ? main.scrollTop : window.scrollY || 0,
     lanes: laneOffsets(),
   }
@@ -1344,6 +1380,88 @@ function cross(from: HTMLElement, to: HTMLElement) {
   focusNode(to)
 }
 
+/** Is the remote inside the navigation rail? */
+export function railFocused() {
+  const active = document.activeElement
+  return active instanceof HTMLElement && Boolean(active.closest(".rail"))
+}
+
+/**
+ * The live control on the feature's current slide: its first action, the Play it opens on.
+ *
+ * A feature turns under the rail - the beat moves it on, or a shelf reloads its deck - and the
+ * control the viewer left goes with its slide. The incoming slide's own action is the same stop;
+ * the copy's description is not a control the viewer chose, so it is never the answer. The
+ * outgoing slide stays mounted for the length of the slide, so only a control that is on screen
+ * counts: the one travelling out is not.
+ */
+function heroAction(): HTMLElement | null {
+  const hero = document.querySelector<HTMLElement>(".hero")
+  if (!hero) return null
+  // The outgoing slide stays mounted for the length of the slide, and it is already marked
+  // hidden: the active slide is the one to read, so the control travelling out is never it.
+  const slide = hero.querySelector<HTMLElement>('.carousel-slide[aria-hidden="false"]') || hero
+  const actions = slide.querySelector<HTMLElement>(".actions")
+  return actions ? ordered(focusSnapshot(actions))[0]?.node || null : null
+}
+
+/**
+ * The main control the rail should go back to.
+ *
+ * The node the rail was entered from is the first answer, but a hero turn or a reload can replace
+ * it while the drawer is out. The seat kept when it was focused names the same control, and a
+ * page that has lost it offers the first thing it is showing rather than the body.
+ */
+function mainFromRail(from?: FocusItem, items?: FocusItem[]): HTMLElement | null {
+  // The node the rail was entered from is the first answer. A hero that turned keeps its
+  // outgoing copy mounted for the length of the slide, so a control that is still connected may
+  // be travelling off screen: only one on screen counts.
+  const backFromHero = Boolean(returnMain?.closest(".hero"))
+  if (alive(returnMain) && (!backFromHero || onScreen(returnMain))) return returnMain
+  // The seat `focusNode` already files for the route is the node to come back to: it is not
+  // taken when the rail gains focus, and it survives a hero turn or a row that reloads.
+  const remembered = seatRoute ? seats.get(seatRoute) : null
+  const exact = remembered ? seatTarget(remembered) : null
+  // A feature that turned under the rail took the control the seat names with its slide. Its
+  // live slide's first action is the same stop - the Play the viewer left - and the copy's
+  // description, which is not a control they chose, is never the answer. A control still
+  // mounted but travelling out with its slide is not on screen, so it does not count either.
+  if ((backFromHero || remembered?.hero) && (!exact || !onScreen(exact))) {
+    const live = heroAction()
+    if (live) return live
+  }
+  if (exact) return exact
+  const all = items || focusSnapshot()
+  // With no place remembered yet, enter the page the way Right always has: its first band on
+  // screen, at the column the press came from - the hero's Play rather than its description.
+  if (from) {
+    const entered = enterRow(from, all)
+    if (entered) return entered.node
+  }
+  return contentAnchor(all)
+}
+
+/**
+ * Back while the rail holds the remote: close the drawer and return to the page, never leave it.
+ *
+ * The rail is one press away from the page, not a place Back unwinds through. Moving the focus
+ * back to the last main control collapses the 220 drawer (it opens on `:focus-within`) and puts
+ * the ring exactly where the viewer left it.
+ */
+export function railBack(): boolean {
+  const active = document.activeElement
+  if (!(active instanceof HTMLElement) || !active.closest(".rail")) return false
+  const all = focusSnapshot()
+  const from = all.find((item) => item.node === active) || null
+  const target = mainFromRail(from || undefined, all)
+  if (target) {
+    cross(active, target)
+    return true
+  }
+  active.blur()
+  return true
+}
+
 /**
  * Where a press lands when nothing measurable is focused. Focus sits on <body>
  * whenever the control the viewer was using unmounts (a closing overlay, a hero
@@ -1382,6 +1500,68 @@ function sidewaysScope(key: string, active: HTMLElement | null) {
   if (!band) return undefined
   const sort = kind(band)
   return sort === "strip" || sort === "grid" ? band : undefined
+}
+
+/**
+ * The See all link above a shelf, when that shelf has one.
+ *
+ * The link is in the row's heading rather than in its strip, so the ordinary sideways search never
+ * reaches it. It is still the row's own action, and the end of the shelf is the one place the
+ * remote can step off the strip and onto it without putting a stop between the hero and the first
+ * card.
+ */
+function rowSeeAll(node: HTMLElement): HTMLElement | null {
+  const row = node.closest<HTMLElement>(".row")
+  const link = row?.querySelector<HTMLElement>(".row-head .see-all")
+  return link && visible(link) ? link : null
+}
+
+function rowScroller(node: HTMLElement): HTMLElement | null {
+  return node.closest<HTMLElement>(".row")?.querySelector<HTMLElement>(".scroller") || null
+}
+
+function rowCards(node: HTMLElement): FocusItem[] {
+  const scroller = rowScroller(node)
+  return scroller ? ordered(focusSnapshot(scroller)) : []
+}
+
+/**
+ * The hero action row above a library grid, when this card belongs to a library page.
+ *
+ * The grid is under the toolbar rather than under the hero, so the library's own hero cannot be
+ * found by walking up from a poster. It is found by the page marker instead: `.library-page` is
+ * the library's own page, and `.library-hero` alone is shared with Favorites. A carousel keeps its
+ * outgoing copy mounted during a slide, so the active slide's actions are the row Up returns to.
+ */
+function libraryHeroAction(node: HTMLElement): HTMLElement | null {
+  const page = node.closest<HTMLElement>(".library-page")
+  const active = page?.querySelector<HTMLElement>(".carousel-slide[aria-hidden=\"false\"] .actions")
+  const actions = active || page?.querySelector<HTMLElement>(".hero .actions, .detail-hero .actions")
+  return actions ? ordered(focusSnapshot(actions))[0]?.node || null : null
+}
+
+/**
+ * Whether this card is the first poster of a library page.
+ *
+ * The library's toolbar stands between the hero and the content, and the first card the viewer
+ * meets under it is the page's first poster. Collections draws a "Recently added collections" row
+ * above its grid, so its first poster is a row card; every other library draws the grid first.
+ * Only the first card of the first band of cards is the first poster. A card in the grid below the
+ * row, or in a second row, keeps the ordinary Up to the band above.
+ */
+function libraryFirstPoster(node: HTMLElement): boolean {
+  const page = node.closest<HTMLElement>(".library-page")
+  if (!page) return false
+  const band = containerOf(node)
+  if (!band) return false
+  const bands = [...page.querySelectorAll<HTMLElement>(".row .scroller, .grid, .card-board")].filter(
+    (candidate) => visible(candidate) && Boolean(candidate.querySelector(".card")),
+  )
+  if (bands.length === 0) return false
+  bands.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
+  if (bands[0] !== band) return false
+  const first = ordered(focusSnapshot(band))[0]
+  return first?.node === node
 }
 
 export function moveFocus(key: string) {
@@ -1459,6 +1639,48 @@ export function moveFocus(key: string) {
     if (nav && key !== "ArrowDown") focusNode(nav.node)
     return
   }
+  // The See all link is the row's own action: Down returns to the shelf's first card, Left to the
+  // last card the viewer can walk to, and Up leaves for the band above. Keeping it out of the
+  // strip's vertical path is what leaves hero -> first card -> hero untouched.
+  const seeAll = current.node.classList.contains("see-all") ? current.node : null
+  if (seeAll) {
+    const scroller = rowScroller(seeAll)
+    if (scroller) {
+      const cards = rowCards(seeAll)
+      const first = cards[0]
+      const last = cards[cards.length - 1]
+      if (key === "ArrowDown" && first) {
+        focusNode(first.node)
+        return
+      }
+      if (key === "ArrowLeft" && last) {
+        focusNode(last.node)
+        return
+      }
+      if (key === "ArrowUp") {
+        const all = focusSnapshot()
+        const bands = bandsOf(all)
+        const index = bands.indexOf(scroller)
+        const above = index > 0 ? bands[index - 1] : null
+        const next = above ? landing(above, all.filter((item) => above.contains(item.node)), current, -1) : null
+        if (next) {
+          focusNode(next.node)
+          return
+        }
+      }
+    }
+  }
+  // The end of a shelf is its See all: one press right from the last card, and back with Left.
+  if (key === "ArrowRight" && current.node.closest(".row .scroller")) {
+    const link = rowSeeAll(current.node)
+    if (link) {
+      const cards = rowCards(current.node)
+      if (cards[cards.length - 1]?.node === current.node) {
+        focusNode(link)
+        return
+      }
+    }
+  }
   const trap = current.node.closest(".tool-pop, .trailer-pop, .description-pop")
   if (trap instanceof HTMLElement) {
     const inside = items.filter((item) => trap.contains(item.node))
@@ -1482,14 +1704,22 @@ export function moveFocus(key: string) {
     // The rail is a column: Up and Down walk its destinations, and Right is the only way into the
     // page. It used to answer Left and Right and leave on Down, which is the opposite of a column
     // and left the viewer unable to go back and forth between the menu and the page.
-    const tabs = items.filter((item) => menu.contains(item.node))
+    // The mark above Search is not a stop on the remote's column: Search is the rail's first
+    // destination and the top clamp, so Up from it does not walk into the brand.
+    const tabs = items.filter((item) => menu.contains(item.node) && !item.node.classList.contains("rail-brand"))
+    // The mark is a mouse/Tab shortcut to Home above Search. A D-pad press from it is still
+    // clamped into the column rather than wrapping to Profile.
+    if (current.node.classList.contains("rail-brand")) {
+      if (key === "ArrowDown" && tabs[0]) focusNode(tabs[0].node)
+      return
+    }
     if (key === "ArrowUp" || key === "ArrowDown") {
       const next = stepList(current, tabs, key)
       if (next) focusNode(next.node)
       return
     }
     if (key === "ArrowRight") {
-      const target = (alive(returnMain) ? returnMain : null) || enterRow(current, main)?.node || null
+      const target = mainFromRail(current, items)
       if (target) cross(current.node, target)
       return
     }
@@ -1497,6 +1727,18 @@ export function moveFocus(key: string) {
   }
   const band = containerOf(current.node)
   const inside = band ? main.filter((item) => band.contains(item.node)) : []
+  // The first poster is the first card of the first band of cards under the library's toolbar.
+  // It may be a row - Collections puts "Recently added collections" above its grid - or the grid
+  // itself. Up from it takes the direct route back to the hero, so the toolbar stays on the Down
+  // path, where it is still one press from the hero. A card in a later band, such as the grid
+  // below that row, is not the first poster: Up from it is the ordinary move to the row above.
+  if (key === "ArrowUp" && libraryFirstPoster(current.node)) {
+    const heroAction = libraryHeroAction(current.node)
+    if (heroAction) {
+      focusNode(heroAction)
+      return
+    }
+  }
   if (key === "ArrowLeft" || key === "ArrowRight") {
     const pool = band && kind(band) !== "list" ? inside : main
     const beside = rowNeighbor(current, pool, key)
@@ -1505,9 +1747,15 @@ export function moveFocus(key: string) {
       focusNode(beside.node)
       return
     }
-    // Left at the left edge of a row is the way back to the navigation: the rail stands beside the
-    // page, so a press towards it is the press the viewer makes to go back and forth.
-    if (key === "ArrowLeft" && (!band || kind(band) === "strip")) {
+    // Left at the left edge of a row, a grid or the Settings landing is the way back to the
+    // navigation: the rail stands beside the page, so a press towards it is the press the viewer
+    // makes to go back and forth. `railEntryAllowed` decides whether this control may leave: a
+    // control on a Settings page does at the edge of its row, while Right still changes a switch
+    // or picker in place.
+    if (
+      key === "ArrowLeft" &&
+      (!band || kind(band) === "strip" || kind(band) === "grid" || railEntryAllowed(current.node))
+    ) {
       focusMenu(current.node, rail.map((item) => item.node))
     }
     return
@@ -1566,7 +1814,24 @@ export function moveFocus(key: string) {
     if (band && kind(band) === "strip") rememberLane(current, inside)
     const bands = bandsOf(main)
     const index = band ? bands.indexOf(band) : -1
-    const neighbor = bands[index + dir]
+    // A library's View/Sort/Filter toolbar is a real stop on the way down: Down from the hero
+    // reaches it, and Down again reaches the first poster. Home and Favorites still skip utility
+    // bands for the first card, and a library with no toolbar keeps that shortcut too.
+    const libraryPage = current.node.closest<HTMLElement>(".library-page")
+    const libraryToolbar = libraryPage?.querySelector(".library-icons")
+    const libraryHero = current.node.closest(".home, .favorites-page") || (libraryPage && !libraryToolbar ? libraryPage : null)
+    // A page can put a deliberate stop between its hero and its cards, such as Worth watching's
+    // type pills. The usual shortcut to the first card must not skip it, even when another band
+    // sits between the actions and the stop.
+    const after = bands.slice(index + 1)
+    const firstCard = after.findIndex((candidate) => candidate.querySelector(".card, .episode"))
+    const stop = after.findIndex((candidate) => candidate.getAttribute("data-nav-stop") === "true")
+    const stopped = stop >= 0 && (firstCard < 0 || stop < firstCard)
+    const media =
+      dir > 0 && current.node.closest(".hero .actions, .detail-hero .actions") && libraryHero && !stopped
+        ? after.find((candidate) => candidate.querySelector(".card, .episode"))
+        : undefined
+    const neighbor = media || bands[index + dir]
     const next = neighbor ? landing(neighbor, main.filter((item) => neighbor.contains(item.node)), current, dir) : nearest(current, main, key)
     if (next) focusNode(next.node)
     else if (dir < 0) focusMenu(current.node, rail.map((item) => item.node))
@@ -1582,7 +1847,33 @@ export function resetFocusState() {
   returnMain = null
 }
 
+/**
+ * May a sideways press from this control leave for the navigation?
+ *
+ * A media surface or a control on a Settings page answers Left with the rail: a shelf of cards,
+ * a library grid, the hero's actions, and every row, tab and Back chip in Settings. The press
+ * walks a row to its left edge first; the next Left is the way out. A filter row or an episode
+ * strip keeps the press at its own first control, and a control inside an open overlay belongs
+ * to the overlay, never to the rail behind it.
+ */
+function railEntryAllowed(from: HTMLElement) {
+  if (from.closest(".tool-pop, .trailer-pop, .description-pop, .match-scrim")) return false
+  return Boolean(
+    from.closest(".row .scroller, .grid, .card-board, .hero .actions, .detail-hero .actions, .settings"),
+  )
+}
+
 function focusMenu(from: HTMLElement, side: HTMLElement[]) {
-  const tab = (alive(returnSide) ? returnSide : null) || side.find((item) => item.classList.contains("nav") && item.classList.contains("active")) || side.find((item) => item.classList.contains("nav"))
+  // A sideways press can be answered from a scoped shelf or grid, where the rail's controls were
+  // never measured. Read them from the rail itself then, so the first card can still leave.
+  const rail = document.querySelector<HTMLElement>(".rail")
+  const options =
+    side.length > 0 ? side : rail && railEntryAllowed(from) ? focusSnapshot(rail).map((item) => item.node) : []
+  // The rail opens on the page the viewer is looking at, not on whatever destination they last
+  // passed through. The remembered rail item is the fallback for a page the rail does not name -
+  // a title, a person, a season.
+  const active = options.find((item) => item.classList.contains("nav") && item.classList.contains("active"))
+  const remembered = alive(returnSide) ? returnSide : null
+  const tab = active || remembered || options.find((item) => item.classList.contains("nav"))
   if (tab) cross(from, tab)
 }

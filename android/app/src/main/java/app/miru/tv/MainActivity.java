@@ -218,7 +218,14 @@ public class MainActivity extends BridgeActivity {
             @Override
             public boolean onConsoleMessage(ConsoleMessage message) {
                 if (message != null && message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
-                    StartupState.noteProblem(MainActivity.this, "Page error: " + message.message());
+                    String text = message.message() == null ? "" : message.message();
+                    // Capacitor's SystemBars plugin injects its safe-area CSS variables before
+                    // the first document element exists on some Android 17 launches. It catches
+                    // that error itself and the page continues, so this one console line is not
+                    // a failed launch and must not be kept as one.
+                    if (!text.startsWith("Error injecting safe area CSS:")) {
+                        StartupState.noteProblem(MainActivity.this, "Page error: " + text);
+                    }
                 }
                 return super.onConsoleMessage(message);
             }

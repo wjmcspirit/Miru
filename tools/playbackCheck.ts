@@ -14,6 +14,7 @@ import { secondsToTicks, ticksToSeconds } from "../src/lib/format"
 import { playbackStep, skipAction, skipMode, startTicks, type PlaybackMark } from "../src/lib/playback"
 import { segmentAt, segmentEnd, segmentKey } from "../src/lib/segments"
 import { DEFAULT_PREFS } from "../src/lib/storage"
+import { usesHevcForTranscode } from "../src/lib/transcode"
 import type { Item, MediaSegment, SegmentType } from "../src/lib/types"
 
 let failures = 0
@@ -78,6 +79,20 @@ same(
   startTicks(episode({ UserData: { PlaybackPositionTicks: 10 * MINUTE } }), true, 0),
   10 * MINUTE,
 )
+
+// --------------------------------------------------------------------------- which codec a transcode asks for
+
+const codecPrefs = (patch: Partial<typeof DEFAULT_PREFS>) => ({ ...DEFAULT_PREFS, ...patch })
+same("a local transcode may use HEVC when this device decodes it", usesHevcForTranscode(codecPrefs({}), true, false), true)
+same("a remote transcode respects the bandwidth-saving switch", usesHevcForTranscode(codecPrefs({ remoteHevc: false }), true, true), false)
+same("and uses it when the switch is on", usesHevcForTranscode(codecPrefs({ remoteHevc: true }), true, true), true)
+same(
+  "the explicit H.265 choice wins over a local-network guess",
+  usesHevcForTranscode(codecPrefs({ transcodeCodec: "hevc", remoteHevc: false }), true, true),
+  true,
+)
+same("H.264 is never replaced by H.265", usesHevcForTranscode(codecPrefs({ transcodeCodec: "h264" }), true, false), false)
+same("a device without an HEVC decoder never asks for it", usesHevcForTranscode(codecPrefs({ transcodeCodec: "hevc" }), false, false), false)
 
 // --------------------------------------------------------------------------- what is reported
 
@@ -282,6 +297,16 @@ const api = readFileSync("src/lib/api.ts", "utf8")
 const detail = readFileSync("src/pages/Item.tsx", "utf8")
 
 check("the playback-ended panel no longer offers to play it again", !/Play again/.test(player), "Player.tsx")
+check(
+  "an HEVC file is not Direct Play on a device without an HEVC decoder",
+  /if \(video && \["hevc", "h265"\]\.includes[\s\S]{0,100}?!hevcCapable\) return false/.test(api),
+  "api.ts",
+)
+check(
+  "and that device's profile stops advertising HEVC",
+  /VideoCodec: hevcCapable\s*\?\s*"h264,hevc/.test(api),
+  "api.ts",
+)
 
 // The mode is the viewer's answer about the kind of segment rather than about what is playing, and
 // a film and an episode both get their segments from the same call, so the enabled default reaches

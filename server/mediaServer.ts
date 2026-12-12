@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto"
+import { AsyncLocalStorage } from "node:async_hooks"
 import { createReadStream, promises as fs, readdirSync, statSync } from "node:fs"
 import http from "node:http"
 import type { IncomingMessage, ServerResponse } from "node:http"
@@ -38,11 +39,34 @@ import { fetchUpdateManifest, isNewerProductVersion, type UpdateArtifact } from 
 import { COLLECTIONS_LIBRARY_ID, createCollections, type CollectionIndex } from "./collections"
 import { createWorth, selectWorth, WORTH_LIMIT, WORTH_MIN_ROW, type WorthFilm } from "./worth"
 import { selectSimilar, SIMILAR_LIMIT } from "./similar"
+import { writeNfoUserRating } from "./nfoRatings"
 import { createScanJob, type ScanState } from "./scanJob"
 import { hashPassword, isLoopbackHost, serverAddresses, type MiruConfig } from "./config"
 import { discoverServers } from "./discover"
 import { tunarrChannel, tunarrChannels, tunarrConfigured, tunarrLibrary, tunarrPrograms, type TunarrChannel } from "./tunarr"
 import { enrichGuidePrograms } from "./guideMeta"
+import {
+  allUsers,
+  ownerId,
+  canViewLibrary,
+  canViewRating,
+  detectEncoders,
+  canWatchLiveTv,
+  featureConfig,
+  findUser,
+  handleFeatures,
+  handleInvite,
+  liveChannel,
+  liveChannels,
+  livePrograms,
+  liveTvConfigured,
+  permissionsFor,
+  publicLiveChannel,
+  startDvr,
+  type DvrRecording,
+  verifyUser,
+  type FeatureLibrary,
+} from "./features"
 
 /**
  * The tray can start Miru before a user's updated PATH is visible to background processes.
@@ -93,6 +117,35 @@ const VERSION = "10.10.7"
 function publicTunarrChannel(channel: TunarrChannel) {
   const { TunarrLogo, TunarrGuideId: _guideId, TunarrStreamUrl: _streamUrl, ...item } = channel
   return { ...item, ImageTags: TunarrLogo ? { Primary: "tunarr" } : undefined }
+}
+
+/** A finished DVR recording, in the shape the item and player pages already read. */
+function publicRecording(recording: DvrRecording) {
+  return {
+    Id: recording.id,
+    Name: recording.title,
+    Type: "Recording",
+    ChannelName: recording.channelName,
+    StartDate: recording.start,
+    EndDate: recording.end,
+    Status: recording.status,
+    Path: recording.file,
+    UserData: {},
+    MediaSources: recording.file
+      ? [
+          {
+            Id: recording.id,
+            Path: recording.file,
+            Container: "ts",
+            SupportsDirectPlay: true,
+            SupportsDirectStream: true,
+            SupportsTranscoding: true,
+            DirectStreamUrl: `/LiveTv/Recordings/${encodeURIComponent(recording.id)}/stream`,
+            MediaStreams: [],
+          },
+        ]
+      : [],
+  }
 }
 /**
  * How many of one show's episodes a search page may hold.
@@ -278,6 +331,24 @@ class StateStore {
 
   get(userId: string, itemId: string): UserItemData {
     return this.data.get(userId)?.[itemId] || {}
+  }
+
+  /**
+   * The mean of every current account's own score for one title, with how many accounts gave one.
+   * A removed account's state stays on disk for a while, so the caller names the roster that still
+   * exists; otherwise a deleted profile would keep voting in every average.
+   */
+  ratingSummary(itemId: string, accounts?: ReadonlySet<string>): { average: number; count: number } | null {
+    let total = 0
+    let count = 0
+    for (const [userId, items] of this.data) {
+      if (accounts && !accounts.has(userId)) continue
+      const rating = Number(items[itemId]?.Rating)
+      if (!Number.isFinite(rating) || rating < 0.5 || rating > 10) continue
+      total += rating
+      count += 1
+    }
+    return count > 0 ? { average: Math.round((total / count) * 10) / 10, count } : null
   }
 
   set(userId: string, itemId: string, value: UserItemData) {
@@ -587,6 +658,11 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     return `/${name}?v=${marker}`
   }
   const verifyGiven = options.verifyPassword ?? ((given: string) => given === password)
+  // The token a request arrived with names the account whose watch history, favorites and
+  // progress it reads. AsyncLocalStorage keeps that identity with the request across every await
+  // in the handler, so two viewers cannot write into each other's records.
+  const viewer = new AsyncLocalStorage<string>()
+  const viewerId = () => viewer.getStore() || userId
 
   await fs.mkdir(cacheDir, { recursive: true })
   // Transcodes from a previous run are never playing now, so the cache starts empty.
@@ -641,10 +717,40 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     return extra.length > 0 ? [...current, ...extra].sort((a, b) => a.StartTicks - b.StartTicks) : current
   }
 
-  const user = () => ({ Id: userId, Name: userName, HasPassword: Boolean(options.store ? Boolean(options.store.config().passwordHash) : password), PrimaryImageTag: undefined })
+  const user = () => {
+    const id = viewerId()
+    const found = options.store ? findUser(options.store.config(), id) : null
+    if (found) {
+      return {
+        Id: found.id,
+        Name: found.name,
+        HasPassword: found.hasPassword,
+        HasPin: found.hasPin,
+        PrimaryImageTag: undefined,
+      }
+    }
+    return {
+      Id: userId,
+      Name: userName,
+      HasPassword: Boolean(options.store ? Boolean(options.store.config().passwordHash) : password),
+      PrimaryImageTag: undefined,
+    }
+  }
 
   const userDataOf = (entry: LibraryEntry) => {
-    const data = { ...store.get(userId, entry.item.Id) }
+    const data = { ...store.get(viewerId(), entry.item.Id) }
+    const config = options.store?.config()
+    // The owner's sidecar is the only account an NFO's personal score belongs to. A cleared
+    // record stays cleared even though the old tag may still be in a file until the next write.
+    if (
+      data.Rating == null &&
+      !data.RatingCleared &&
+      entry.item.NfoUserRating != null &&
+      config &&
+      viewerId() === ownerId(config)
+    ) {
+      data.Rating = entry.item.NfoUserRating
+    }
     if (data.PlaybackPositionTicks && entry.durationTicks > 0) {
       data.PlayedPercentage = Math.min(100, (data.PlaybackPositionTicks / entry.durationTicks) * 100)
     }
@@ -655,8 +761,46 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     // Unwatched filters answer for a show at all. Nothing is stored: the answer follows the
     // episodes, which are the only thing the viewer actually watched.
     const episodes = episodesUnder(entry)
-    if (episodes) data.Played = episodes.filter((episode) => store.get(userId, episode.item.Id).Played === true).length === episodes.length
+    if (episodes) data.Played = episodes.filter((episode) => store.get(viewerId(), episode.item.Id).Played === true).length === episodes.length
     return data
+  }
+
+  /** This viewer's own score, including the owner's sidecar score until it is changed here. */
+  function personalRatingOf(entry: LibraryEntry): number | null {
+    const data = store.get(viewerId(), entry.item.Id)
+    if (typeof data.Rating === "number" && Number.isFinite(data.Rating)) return data.Rating
+    const config = options.store?.config()
+    if (
+      config &&
+      !data.RatingCleared &&
+      viewerId() === ownerId(config) &&
+      typeof entry.item.NfoUserRating === "number"
+    ) {
+      return entry.item.NfoUserRating
+    }
+    return null
+  }
+
+  /** The accounts that may still contribute a score: the owner and every profile on the server. */
+  function ratingAccounts(): ReadonlySet<string> | undefined {
+    const config = options.store?.config()
+    if (!config) return undefined
+    return new Set([ownerId(config), ...featureConfig(config).users.map((user) => user.id)])
+  }
+
+  /** The server mean, including an owner score that exists only in the title's NFO. */
+  function ratingSummaryOf(entry: LibraryEntry) {
+    let summary = store.ratingSummary(entry.item.Id, ratingAccounts())
+    const config = options.store?.config()
+    const owner = config ? ownerId(config) : ""
+    const ownerData: { Rating?: number; RatingCleared?: boolean } = owner ? store.get(owner, entry.item.Id) : {}
+    // A score the owner cleared stays cleared even while an older sidecar still names it.
+    if (entry.item.NfoUserRating != null && ownerData.Rating == null && !ownerData.RatingCleared) {
+      const count = (summary?.count || 0) + 1
+      const total = (summary ? summary.average * summary.count : 0) + entry.item.NfoUserRating
+      summary = { average: Math.round((total / count) * 10) / 10, count }
+    }
+    return summary
   }
 
   // Every item the server hands out carries the viewer's own edits and chosen artwork: the details
@@ -672,10 +816,36 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     // is where the seasons still missing a picture are fetched - for the next time the row is drawn.
     if (entry.item.Type === "Series") libraryMeta.warmSeasons(entry.item.Id)
     else if (entry.item.Type === "Season" && entry.item.SeriesId) libraryMeta.warmSeasons(entry.item.SeriesId)
-    return { ...libraryMeta.apply(entry.item), UserData: userDataOf(entry) }
+    const userData = userDataOf(entry)
+    // The sidecar's personal score belongs to the owner, so it must never appear in another
+    // account's item. It seeds the owner's record and then leaves the public shape.
+    const { NfoUserRating: _sidecarRating, ...shown } = libraryMeta.apply(entry.item)
+    const summary = ratingSummaryOf(entry)
+    return {
+      ...shown,
+      UserData: userData,
+      UserRating: userData.Rating,
+      ...(summary ? { ServerAverageRating: summary.average, ServerRatingCount: summary.count } : {}),
+    }
   }
 
   const playableEntries = () => [...library.entries.values()].filter((entry) => entry.item.Type !== "CollectionFolder")
+
+  /** Whether this request's account may open the library the entry belongs to. */
+  const canSeeEntry = (entry: LibraryEntry) => {
+    if (!options.store) return true
+    const config = options.store.config()
+    const libraryId = entry.ancestors[entry.ancestors.length - 1] || entry.item.Id
+    const subject =
+      entry.item.Type === "Episode" && entry.item.SeriesId
+        ? library.entries.get(entry.item.SeriesId)?.item || entry.item
+        : entry.item
+    const rating = libraryMeta.apply(subject).OfficialRating || entry.item.OfficialRating
+    return canViewLibrary(config, viewerId(), libraryId) && canViewRating(config, viewerId(), rating)
+  }
+
+  /** The entries this request's account may see. The owner sees every one. */
+  const visibleEntries = () => playableEntries().filter(canSeeEntry)
 
   /**
    * The episodes a folder holds, for the watched state `userDataOf` reads off them.
@@ -830,7 +1000,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     return false
   }
 
-  function sortValue(item: MediaItem, field: string): string | number {
+  function sortValue(entry: LibraryEntry, item: MediaItem, field: string): string | number {
     switch (field) {
       case "sortname":
       case "name":
@@ -850,9 +1020,17 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       case "productionyear":
         return item.ProductionYear || 0
       case "communityrating":
+      case "criticrating": {
+        // The sort called "Critic Score" reads the external ten-point score. A legacy Rotten
+        // Tomatoes percentage in `CriticRating` is not a ten-point score and is skipped.
+        const critic = item.CriticRating
+        if (typeof critic === "number" && critic > 0 && critic <= 10) return critic
         return item.CommunityRating || 0
-      case "criticrating":
-        return item.CriticRating || 0
+      }
+      case "userrating":
+        return personalRatingOf(entry) ?? 0
+      case "serverrating":
+        return ratingSummaryOf(entry)?.average || 0
       case "runtime":
         return item.RunTimeTicks || 0
       case "seriesname":
@@ -868,7 +1046,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       // `DatePlayed` is therefore in the order the viewer watched, which is what Home's Next up
       // row means by recent activity; a title with no record at all has no date and answers 0.
       case "dateplayed": {
-        const played = Date.parse(store.get(userId, item.Id).LastPlayedDate || "")
+        const played = Date.parse(store.get(viewerId(), item.Id).LastPlayedDate || "")
         return Number.isFinite(played) ? played : 0
       }
       default:
@@ -943,11 +1121,12 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       // not this list's order, so they are not applied to it.
       const start = Math.max(0, Number(q("StartIndex")) || 0)
       const limit = Number(q("Limit")) > 0 ? Number(q("Limit")) : 0
-      const page = collection.members.slice(start, limit ? start + limit : undefined)
-      return { Items: page.map(view), TotalRecordCount: collection.members.length }
+      const members = collection.members.filter(canSeeEntry)
+      const page = members.slice(start, limit ? start + limit : undefined)
+      return { Items: page.map(view), TotalRecordCount: members.length }
     }
 
-    let pool = playableEntries()
+    let pool = visibleEntries()
     if (parentId === COLLECTIONS_LIBRARY_ID && index) {
       // The Collections library holds the collections and nothing else: a film is in the library
       // that scanned it, never drawn as a child of this folder.
@@ -1048,8 +1227,8 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       )
       rows.sort((a, b) => {
         for (const field of sortFields) {
-          const left = sortValue(a.item, field)
-          const right = sortValue(b.item, field)
+          const left = sortValue(a.entry, a.item, field)
+          const right = sortValue(b.entry, b.item, field)
           let result = 0
           if (typeof left === "number" && typeof right === "number") {
             // A title with no year and no date has nothing to compare, so it stands after
@@ -1803,14 +1982,82 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     const subtitleParam = url.searchParams.get("SubtitleStreamIndex")
     const rawMaxBitrate = Number(url.searchParams.get("MaxBitrate"))
     const maxBitrate = Number.isFinite(rawMaxBitrate) && rawMaxBitrate > 0 ? Math.floor(rawMaxBitrate) : 0
-    const key = md5(`${entry.item.Id}|${startTicks}|${audioParam || ""}|${subtitleParam || ""}|${maxBitrate}`)
+    // The codec is part of the key: asking for H.265 after an H.264 stream must build a new
+    // encoder rather than reuse a playlist in the other container.
+    const requested = (url.searchParams.get("VideoCodec") || "").toLowerCase()
+    const codec: "hevc" | "h264" = requested === "hevc" || requested === "h265" ? "hevc" : "h264"
+    const key = md5(`${entry.item.Id}|${startTicks}|${audioParam || ""}|${subtitleParam || ""}|${maxBitrate}|${codec}`)
     const dir = path.join(cacheDir, "hls", key)
     const playlist = path.join(dir, "out.m3u8")
-    return { key, dir, playlist, startTicks, audioParam, subtitleParam, maxBitrate }
+    return { key, dir, playlist, startTicks, audioParam, subtitleParam, maxBitrate, codec }
+  }
+
+  /**
+   * The ffmpeg video arguments for the codec and encoder this server should use.
+   *
+   * H.264 keeps the encoder that was chosen in Remote Access. H.265 tries the selected
+   * hardware first, then the other hardware it can see, and reaches libx265 only when no
+   * hardware encoder can run. A server with no H.265 encoder at all falls back to H.264 so the
+   * stream still plays; the caller packages that answer as MPEG-TS.
+   */
+  async function encoderArgs(requested: "hevc" | "h264"): Promise<{ args: string[]; codec: "hevc" | "h264" }> {
+    const selected = options.store ? featureConfig(options.store.config()).remoteAccess.transcodeProfile : "auto"
+    const available = await detectEncoders(ffmpeg, selected)
+    if (requested === "hevc") {
+      const order: ("nvidia" | "intel" | "amd")[] =
+        selected === "cpu"
+          ? []
+          : selected === "auto"
+            ? ["nvidia", "intel", "amd"]
+            : [selected, ...(["nvidia", "intel", "amd"] as const).filter((engine) => engine !== selected)]
+      for (const engine of order) {
+        if (engine === "nvidia" && available.hevcNvidia) {
+          return { codec: "hevc", args: ["-c:v", "hevc_nvenc", "-preset", "p4", "-cq", "24", "-b:v", "0"] }
+        }
+        if (engine === "amd" && available.hevcAmd) {
+          return {
+            codec: "hevc",
+            args: ["-c:v", "hevc_amf", "-quality", "speed", "-rc", "cqp", "-qp_i", "24", "-qp_p", "24"],
+          }
+        }
+        if (engine === "intel" && available.hevcIntel) {
+          return { codec: "hevc", args: ["-c:v", "hevc_qsv", "-preset", "veryfast", "-global_quality", "24"] }
+        }
+      }
+      if (available.hevcCpu) {
+        return {
+          codec: "hevc",
+          args: ["-c:v", "libx265", "-preset", "veryfast", "-crf", "24", "-x265-params", "log-level=error"],
+        }
+      }
+    }
+    const profile =
+      selected === "auto"
+        ? available.nvidia
+          ? "nvidia"
+          : available.intel
+            ? "intel"
+            : available.amd
+              ? "amd"
+              : "cpu"
+        : selected
+    if (profile === "nvidia") {
+      return { codec: "h264", args: ["-c:v", "h264_nvenc", "-preset", "p4", "-cq", "22", "-b:v", "0"] }
+    }
+    if (profile === "amd") {
+      return {
+        codec: "h264",
+        args: ["-c:v", "h264_amf", "-quality", "speed", "-rc", "cqp", "-qp_i", "22", "-qp_p", "22"],
+      }
+    }
+    if (profile === "intel") {
+      return { codec: "h264", args: ["-c:v", "h264_qsv", "-preset", "veryfast", "-global_quality", "22"] }
+    }
+    return { codec: "h264", args: ["-c:v", "libx264", "-preset", "veryfast", "-crf", "22"] }
   }
 
   async function ensureEncoding(entry: LibraryEntry, url: URL) {
-    const { key, dir, playlist, startTicks, audioParam, subtitleParam, maxBitrate } = startEncoding(entry, url)
+    const { key, dir, playlist, startTicks, audioParam, subtitleParam, maxBitrate, codec } = startEncoding(entry, url)
     const running = encodings.get(key)
     if (running && !running.exited) return running
 
@@ -1843,44 +2090,56 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       args.push("-i", file, "-map", "0:v:0")
       if (audioStreams.length > 0) args.push("-map", `0:a:${audioOrdinal}`)
       if (burn >= 0) args.push("-vf", `subtitles='${filterPath(file)}':si=${burn}`)
-      args.push(
-        "-c:v",
-        "libx264",
-        "-preset",
-        "veryfast",
-        "-crf",
-        "22",
-      )
+      const video = await encoderArgs(codec)
+      const outputCodec = video.codec
+      args.push(...video.args)
       // MaxStreamingBitrate includes audio. Keep CRF quality while constraining the encoder's
       // peak video bitrate for an explicitly selected transcode ceiling.
       if (maxBitrate > 0) {
         const videoMaxKbps = Math.max(256, Math.floor((maxBitrate - 192_000) / 1000))
         args.push("-maxrate:v", `${videoMaxKbps}k`, "-bufsize:v", `${videoMaxKbps * 2}k`)
       }
-      args.push(
-        "-pix_fmt",
-        "yuv420p",
-        "-profile:v",
-        "high",
-        "-level",
-        "4.1",
-        "-force_key_frames",
-        "expr:gte(t,n_forced*4)",
-      )
-      if (audioStreams.length > 0) args.push("-c:a", "aac", "-b:a", "192k", "-ac", "2")
-      args.push(
-        "-f",
-        "hls",
-        "-hls_time",
-        "4",
-        "-hls_playlist_type",
-        "event",
-        "-hls_flags",
-        "independent_segments",
-        "-hls_segment_filename",
-        path.join(dir, "seg%05d.ts"),
-        playlist,
-      )
+      args.push("-pix_fmt", "yuv420p")
+      if (outputCodec === "hevc") {
+        // The hvc1 tag is what Safari and Media3 look for in a fragmented MP4. Two-second
+        // keyframes make the first segment - and therefore the first picture - arrive quickly.
+        args.push(
+          "-profile:v",
+          "main",
+          "-tag:v",
+          "hvc1",
+          "-force_key_frames",
+          "expr:gte(t,n_forced*2)",
+          "-sc_threshold",
+          "0",
+        )
+      } else {
+        args.push("-profile:v", "high", "-level", "4.1", "-force_key_frames", "expr:gte(t,n_forced*4)")
+      }
+      if (audioStreams.length > 0) {
+        const audioCodec = (audioStreams[audioOrdinal]?.Codec || "").toLowerCase()
+        // AAC already fits both containers. Copy it so the first sound is not waiting on a
+        // second encoder; everything else becomes stereo AAC.
+        if (audioCodec === "aac") args.push("-c:a", "copy")
+        else args.push("-c:a", "aac", "-b:a", "192k", "-ac", "2")
+      }
+      args.push("-f", "hls", "-hls_time", outputCodec === "hevc" ? "2" : "4")
+      args.push("-hls_playlist_type", "event", "-hls_flags", "independent_segments")
+      if (outputCodec === "hevc") {
+        args.push(
+          "-hls_segment_type",
+          "fmp4",
+          "-hls_fmp4_init_filename",
+          "init.mp4",
+          "-hls_list_size",
+          "0",
+          "-hls_segment_filename",
+          path.join(dir, "seg%05d.m4s"),
+          playlist,
+        )
+      } else {
+        args.push("-hls_segment_filename", path.join(dir, "seg%05d.ts"), playlist)
+      }
 
       // One encode per film at a time: a seek asks for a different position, and the encode it
       // leaves behind would otherwise run to the end of the film in the background.
@@ -1891,7 +2150,10 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         discard(other.dir)
       }
 
-      const child = spawn(ffmpeg, args, { windowsHide: true, stdio: ["ignore", "ignore", "pipe"] })
+      // ffmpeg resolves the fMP4 init filename against its working directory, not the playlist
+      // folder. Run it in the stream's own folder so `init.mp4` lands beside the segments and the
+      // rewritten playlist can address it as a plain name.
+      const child = spawn(ffmpeg, args, { cwd: dir, windowsHide: true, stdio: ["ignore", "ignore", "pipe"] })
       const encoding: Encoding = { key, itemId: entry.item.Id, dir, playlist, child, stderr: "", exited: false, lastUsed: Date.now() }
       child.stderr?.on("data", (chunk: Buffer) => {
         encoding.stderr = (encoding.stderr + chunk.toString()).slice(-4000)
@@ -1937,7 +2199,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       "-hide_banner", "-loglevel", "error", "-nostdin", "-rw_timeout", "20000000",
       "-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "3",
       "-i", input, "-map", "0:v:0?", "-map", "0:a:0?",
-      "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p",
+      ...(await encoderArgs("h264")).args, "-pix_fmt", "yuv420p",
       "-profile:v", "high", "-level", "4.1", "-force_key_frames", "expr:gte(t,n_forced*4)",
       "-c:a", "aac", "-b:a", "192k", "-ac", "2",
       "-f", "hls", "-hls_time", "4", "-hls_list_size", "6",
@@ -2009,7 +2271,14 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       .split("\n")
       .map((line) => {
         const trimmed = line.trim()
-        if (!trimmed || trimmed.startsWith("#")) return line
+        if (!trimmed) return line
+        // A fragmented MP4 playlist names its initialization segment in a tag, not on a line of
+        // its own. A player resolves an unrewritten URI against the playlist's address and asks
+        // the server for a path it does not serve.
+        if (trimmed.startsWith("#EXT-X-MAP:")) {
+          return line.replace(/URI="([^"]+)"/, (_match, value: string) => `URI="hls/${key}/${value}${suffix}"`)
+        }
+        if (trimmed.startsWith("#")) return line
         return `hls/${key}/${trimmed}${suffix}`
       })
       .join("\n")
@@ -2136,6 +2405,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
   const redacted = (value: string) => value.replace(/([?&]api_key=)[^&]*/g, "$1…")
 
   async function handle(req: IncomingMessage, res: ServerResponse) {
+    viewer.enterWith("")
     const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`)
     // The web app can be reached through a /jf prefix as well, which is what the desktop dev
     // server uses; the same routes answer either way.
@@ -2258,8 +2528,48 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       return
     }
 
+    const featureBaseUrl = () => {
+      const publicUrl = options.store?.config().remoteAccess?.publicUrl?.trim()
+      if (publicUrl) return publicUrl.replace(/\/+$/, "")
+      const addresses = serverAddresses(boundHost, boundPort)
+      return (addresses.network[0] || addresses.localUrl).replace(/\/+$/, "")
+    }
+    const featureLibraries = (): FeatureLibrary[] =>
+      library.libraries.map((entry) => ({
+        Id: entry.item.Id,
+        Name: entry.item.Name,
+        CollectionType: entry.item.CollectionType,
+      }))
+
+    // The invitation page is public: the signed single-use token in the address is the credential.
+    if (url.pathname.startsWith("/invite/") && options.store) {
+      await handleInvite(req, res, url, method, {
+        store: options.store,
+        ffmpeg,
+        baseUrl: featureBaseUrl,
+        libraries: featureLibraries,
+        log,
+      })
+      return
+    }
+
     if (url.pathname === "/Users/Public") {
-      sendJson(res, 200, [user()])
+      const config = options.store?.config()
+      if (!config) {
+        sendJson(res, 200, [user()])
+        return
+      }
+      sendJson(
+        res,
+        200,
+        allUsers(config).map((entry) => ({
+          Id: entry.id,
+          Name: entry.name,
+          HasPassword: entry.hasPassword,
+          HasPin: entry.hasPin,
+          PrimaryImageTag: undefined,
+        })),
+      )
       return
     }
 
@@ -2267,12 +2577,18 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       const body = await readJson(req)
       const name = String(body.Username || body.username || "").trim()
       const given = String(body.Pw || body.Password || body.password || "")
-      if (name.toLowerCase() !== userName.toLowerCase() || !verifyGiven(given)) {
+      const found = options.store
+        ? verifyUser(options.store.config(), name, given)
+        : name.toLowerCase() === userName.toLowerCase() && verifyGiven(given)
+          ? { id: userId, name: userName }
+          : null
+      if (!found) {
         sendJson(res, 401, { Message: "That username or password is not correct." })
         return
       }
+      viewer.enterWith(found.id)
       const token = randomBytes(16).toString("hex")
-      store.addToken(token, userId)
+      store.addToken(token, found.id)
       sendJson(res, 200, { AccessToken: token, ServerId: serverId, User: user() })
       return
     }
@@ -2290,9 +2606,105 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       sendJson(res, 401, { Message: "Unauthorized." })
       return
     }
+    viewer.enterWith(tokenUser)
+
+    if (url.pathname.startsWith("/miru/features") && options.store) {
+      if (tokenUser !== userId) {
+        sendJson(res, 403, { Message: "Only the server owner can change these settings." })
+        return
+      }
+      await handleFeatures(req, res, url, method, {
+        store: options.store,
+        ffmpeg,
+        baseUrl: featureBaseUrl,
+        libraries: featureLibraries,
+        log,
+      })
+      return
+    }
+
+    if (parts[0] === "Live" && parts[1] === "Stream" && parts[2] && options.store) {
+      const channel = liveChannel(options.store.config(), decodeURIComponent(parts[2]))
+      if (!channel) {
+        notFound(res)
+        return
+      }
+      if (!canWatchLiveTv(options.store.config(), viewerId())) {
+        sendJson(res, 403, { Message: "Live TV is not enabled for this profile." })
+        return
+      }
+      const requested = q("resource")
+      let target: URL
+      try {
+        target = new URL(requested || channel.streamUrl)
+        const allowed = new URL(channel.streamUrl)
+        if (!["http:", "https:"].includes(target.protocol) || target.origin !== allowed.origin) {
+          throw new Error("Invalid live stream resource.")
+        }
+      } catch {
+        sendJson(res, 400, { Message: "Invalid live stream resource." })
+        return
+      }
+      const controller = new AbortController()
+      res.once("close", () => controller.abort())
+      try {
+        const headers: Record<string, string> = {}
+        if (typeof req.headers.range === "string") headers.range = req.headers.range
+        const upstream = await fetch(target, { headers, signal: controller.signal })
+        const contentType = upstream.headers.get("content-type") || ""
+        const isPlaylist = target.pathname.toLowerCase().endsWith(".m3u8") || contentType.toLowerCase().includes("mpegurl")
+        if (isPlaylist) {
+          const text = await upstream.text()
+          const key = q("api_key")
+          const suffix = key ? "&api_key=" + encodeURIComponent(key) : ""
+          const rewritten = text.split(/\r?\n/).map((line) => {
+            const trim = line.trim()
+            const wrap = (value: string) => {
+              try {
+                const child = new URL(value, target)
+                if (child.origin !== target.origin) return value
+                return `/Live/Stream/${encodeURIComponent(channel.id)}?resource=${encodeURIComponent(child.toString())}${suffix}`
+              } catch {
+                return value
+              }
+            }
+            if (!trim) return line
+            if (!trim.startsWith("#")) return wrap(trim)
+            return line.replace(/URI="([^"]+)"/g, (_match, value: string) => 'URI="' + wrap(value) + '"')
+          }).join("\n")
+          res.writeHead(upstream.status, {
+            "content-type": contentType || "application/vnd.apple.mpegurl",
+            "cache-control": "no-store",
+          })
+          res.end(rewritten)
+          return
+        }
+        res.writeHead(upstream.status, {
+          "content-type": contentType || "video/mp2t",
+          "cache-control": "no-store",
+          ...(upstream.headers.get("content-length") ? { "content-length": upstream.headers.get("content-length") as string } : {}),
+        })
+        if (upstream.body) {
+          Readable.fromWeb(upstream.body as Parameters<typeof Readable.fromWeb>[0]).pipe(res)
+        } else {
+          res.end()
+        }
+      } catch (error) {
+        if (!res.headersSent) {
+          sendJson(res, 502, { Message: error instanceof Error ? error.message : "The live stream could not be read." })
+        } else {
+          res.end()
+        }
+      }
+      return
+    }
 
     if (parts[0] === "Tunarr" && parts[1] === "Stream" && parts[2] && options.store) {
       const config = options.store.config()
+      if (!canWatchLiveTv(config, viewerId())) {
+        sendJson(res, 403, { Message: "Live TV is not enabled for this profile." })
+        return
+      }
       const channel = await tunarrChannel(config, decodeURIComponent(parts[2])).catch(() => null)
       const upstreamUrl = channel?.TunarrStreamUrl
       if (!channel || !upstreamUrl) {
@@ -2804,15 +3216,20 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       // offers the two it has, exactly as it did before collections were derived.
       const index = await collectionIndex()
       const libraries = index.library ? [...library.libraries, index.library] : library.libraries
-      const items = libraries.map(view)
-      if (options.store && tunarrConfigured(options.store.config())) items.push(tunarrLibrary() as MediaItem)
+      const config = options.store?.config()
+      const items = libraries
+        .filter((entry) => !config || canViewLibrary(config, viewerId(), entry.item.Id))
+        .map(view)
+      if (config && liveTvConfigured(config) && canWatchLiveTv(config, viewerId())) {
+        items.push(tunarrLibrary() as MediaItem)
+      }
       sendJson(res, 200, { Items: items, TotalRecordCount: items.length })
       return
     }
 
     if (parts[0] === "Users" && parts[2] === "Items") {
       if (parts[3] === "Resume") {
-        const pool = playableEntries().filter((entry) => {
+        const pool = visibleEntries().filter((entry) => {
           const data = userDataOf(entry)
           return Boolean(data.PlaybackPositionTicks) && !data.Played
         })
@@ -2824,7 +3241,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       if (parts[3] === "Latest") {
         const parentId = q("ParentId")
         const shows = parentId === SHOW_LIBRARY_ID
-        const pool = playableEntries()
+        const pool = visibleEntries()
           .filter((entry) => (shows ? entry.item.Type === "Episode" : entry.item.Type === "Movie"))
           .filter((entry) => (parentId ? entry.ancestors.includes(parentId) || entry.item.ParentId === parentId : true))
           .sort((a, b) => Date.parse(b.item.DateCreated || "") - Date.parse(a.item.DateCreated || ""))
@@ -2860,19 +3277,26 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
             .filter(Boolean),
         )
         if (!all) {
-          for (const entry of playableEntries()) {
+          for (const entry of visibleEntries()) {
             if (entry.item.Type !== "Movie") continue
             const data = userDataOf(entry)
             if (data.PlaybackPositionTicks && !data.Played) exclude.add(entry.item.Id)
           }
         }
         const seed = q("Seed") || `${Date.now().toString(36)}:${Math.random().toString(36).slice(2)}`
-        const shelf = selectWorth(await worthFilms(), { seed, limit, exclude, all })
-        const items = shelf.picks.map((pick) => ({
-          ...view(pick.entry),
-          CommunityRating: pick.rating,
-          Genres: pick.genres,
-        }))
+        const personalRatings = new Map<string, number>()
+        for (const entry of visibleEntries()) {
+          const rating = personalRatingOf(entry)
+          if (rating != null) personalRatings.set(entry.item.Id, rating)
+        }
+        const shelf = selectWorth(await worthFilms(), { seed, limit, exclude, all, personalRatings })
+        const items = shelf.picks
+          .filter((pick) => canSeeEntry(pick.entry))
+          .map((pick) => ({
+            ...view(pick.entry),
+            CommunityRating: pick.rating,
+            Genres: pick.genres,
+          }))
         sendJson(res, 200, {
           Items: items,
           TotalRecordCount: items.length,
@@ -2881,9 +3305,71 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         })
         return
       }
+      if (parts[4] === "Rating" && parts[3]) {
+        const entry = library.entries.get(parts[3]) || (await collectionIndex()).entries.get(parts[3])
+        if (!entry || !canSeeEntry(entry)) {
+          notFound(res)
+          return
+        }
+        const body = method === "POST" ? await readJson(req) : {}
+        const raw = method === "DELETE" ? null : q("rating") || body.rating
+        if (method !== "DELETE" && (raw === null || raw === undefined || raw === "")) {
+          sendJson(res, 400, { Message: "Choose a rating from 1 to 10." })
+          return
+        }
+        let value: number | null = null
+        if (method !== "DELETE") {
+          const asked = Number(raw)
+          if (!Number.isFinite(asked) || asked < 1 || asked > 10) {
+            sendJson(res, 400, { Message: "Choose a rating from 1 to 10." })
+            return
+          }
+          value = Math.round(asked * 2) / 2
+        }
+        const data = { ...store.get(viewerId(), entry.item.Id) }
+        if (value === null) {
+          delete data.Rating
+          data.RatingCleared = true
+        } else {
+          data.Rating = value
+          data.RatingCleared = false
+        }
+        store.set(viewerId(), entry.item.Id, data)
+        const config = options.store?.config()
+        if (config && value !== null && viewerId() === ownerId(config) && featureConfig(config).sharing.syncRatingsToNfo) {
+          await writeNfoUserRating(entry, value).catch(() => false)
+        }
+        if (config && value === null && viewerId() === ownerId(config) && featureConfig(config).sharing.syncRatingsToNfo) {
+          await writeNfoUserRating(entry, null).catch(() => false)
+        }
+        const summary = ratingSummaryOf(entry)
+        sendJson(res, 200, {
+          ok: true,
+          UserRating: value,
+          ServerAverageRating: summary?.average,
+          ServerRatingCount: summary?.count || 0,
+        })
+        return
+      }
       const itemId = parts[3]
       if (!itemId) {
         sendJson(res, 200, await queryItems(url))
+        return
+      }
+      const recorded = options.store
+        ? featureConfig(options.store.config()).liveTv.recordings.find((recording) => recording.id === itemId)
+        : null
+      if (recorded) {
+        if (parts[4] === "PlaybackInfo" && method === "POST") {
+          const source = publicRecording(recorded).MediaSources[0]
+          if (!source) {
+            notFound(res)
+            return
+          }
+          sendJson(res, 200, { PlaySessionId: randomBytes(16).toString("hex"), MediaSources: [source] })
+          return
+        }
+        sendJson(res, 200, publicRecording(recorded))
         return
       }
       if (options.store && tunarrConfigured(options.store.config())) {
@@ -2895,7 +3381,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       }
       // A collection and the folder that lists them answer to ids the scan never made.
       const entry = library.entries.get(itemId) || (await collectionIndex()).entries.get(itemId)
-      if (!entry) {
+      if (!entry || !canSeeEntry(entry)) {
         notFound(res)
         return
       }
@@ -2917,7 +3403,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       // A collection can be favourited like the shelf it is: it has a record of its own, and no
       // descendants for a folder's state to be written to.
       const entry = itemId ? library.entries.get(itemId) || (await collectionIndex()).entries.get(itemId) : undefined
-      if (!entry) {
+      if (!entry || !canSeeEntry(entry)) {
         notFound(res)
         return
       }
@@ -2931,7 +3417,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
           ? [entry, ...playableEntries().filter((candidate) => candidate.ancestors.includes(entry.item.Id))]
           : [entry]
       for (const target of targets) {
-        const data = { ...store.get(userId, target.item.Id) }
+        const data = { ...store.get(viewerId(), target.item.Id) }
         if (parts[2] === "PlayedItems") {
           data.Played = method === "POST"
           data.PlaybackPositionTicks = 0
@@ -2939,7 +3425,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         } else {
           data.IsFavorite = method === "POST"
         }
-        store.set(userId, target.item.Id, data)
+        store.set(viewerId(), target.item.Id, data)
       }
       sendEmpty(res, 204)
       return
@@ -2947,7 +3433,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
 
     if (parts[0] === "Shows" && parts[1] === "NextUp") {
       const seriesId = q("seriesId") || q("SeriesId")
-      const pool = playableEntries().filter(
+      const pool = visibleEntries().filter(
         (entry) => entry.item.Type === "Series" && (!seriesId || entry.item.Id === seriesId),
       )
       // A show's next episode is still the one after the last it played, in the show's own order:
@@ -2979,6 +3465,11 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     }
 
     if (parts[0] === "Shows" && parts[1] && parts[2] === "Seasons") {
+      const series = library.entries.get(parts[1])
+      if (!series || !canSeeEntry(series)) {
+        notFound(res)
+        return
+      }
       const seasons = playableEntries()
         .filter((entry) => entry.item.Type === "Season" && entry.item.SeriesId === parts[1])
         .sort((a, b) => (a.item.IndexNumber || 0) - (b.item.IndexNumber || 0))
@@ -2987,6 +3478,11 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     }
 
     if (parts[0] === "Shows" && parts[1] && parts[2] === "Episodes") {
+      const series = library.entries.get(parts[1])
+      if (!series || !canSeeEntry(series)) {
+        notFound(res)
+        return
+      }
       // One show's episodes, so the answer can wait for that show's titles: a season page draws
       // them as its rows, and a row that says `S01E03.mkv` is a row that has not been described.
       await libraryMeta.enrichSeries(parts[1]).catch(() => null)
@@ -2997,6 +3493,22 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     }
 
     if (parts[0] === "Items" && parts[1]) {
+      const recorded = options.store
+        ? featureConfig(options.store.config()).liveTv.recordings.find((recording) => recording.id === decodeURIComponent(parts[1]))
+        : null
+      if (recorded) {
+        if (parts[2] === "PlaybackInfo" && method === "POST") {
+          const source = publicRecording(recorded).MediaSources[0]
+          if (!source) {
+            notFound(res)
+            return
+          }
+          sendJson(res, 200, { PlaySessionId: randomBytes(16).toString("hex"), MediaSources: [source] })
+          return
+        }
+        sendJson(res, 200, publicRecording(recorded))
+        return
+      }
       if (options.store && tunarrConfigured(options.store.config())) {
         const channel = await tunarrChannel(options.store.config(), decodeURIComponent(parts[1])).catch(() => null)
         if (channel && parts[2] === "PlaybackInfo" && method === "POST") {
@@ -3037,7 +3549,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         }
       }
       const entry = library.entries.get(parts[1]) || (await collectionIndex()).entries.get(parts[1])
-      if (!entry) {
+      if (!entry || !canSeeEntry(entry)) {
         notFound(res)
         return
       }
@@ -3063,10 +3575,17 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         const limit = Number.isFinite(asked) && asked > 0 ? Math.floor(asked) : SIMILAR_LIMIT
         const exclude = new Set<string>()
         for (const film of pool) {
-          const data = store.get(userId, film.id)
+          const data = store.get(viewerId(), film.id)
           if (data.PlaybackPositionTicks && data.Played !== true) exclude.add(film.id)
         }
-        const picks = source ? selectSimilar(pool, source, { limit, exclude }) : []
+        const personalRatings = new Map<string, number>()
+        for (const film of pool) {
+          const rating = personalRatingOf(film.entry)
+          if (rating != null) personalRatings.set(film.id, rating)
+        }
+        const picks = source
+          ? selectSimilar(pool, source, { limit, exclude, personalRatings }).filter((pick) => canSeeEntry(pick.entry))
+          : []
         sendJson(res, 200, { Items: picks.map((pick) => view(pick.entry)), TotalRecordCount: picks.length })
         return
       }
@@ -3077,7 +3596,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         const index = await collectionIndex()
         const items = (index.byMember.get(entry.item.Id) || []).flatMap((id) => {
           const collection = index.byId.get(id)
-          return collection ? [view(collection.entry)] : []
+          return collection && canSeeEntry(collection.entry) ? [view(collection.entry)] : []
         })
         sendJson(res, 200, { Items: items, TotalRecordCount: items.length })
         return
@@ -3093,6 +3612,20 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         await sendImage(req, res, art || entry, url, parts[3])
         return
       }
+      if (parts[2] === "Download" && method === "GET") {
+        const config = options.store?.config()
+        if (config && !permissionsFor(config, viewerId()).downloads) {
+          sendJson(res, 403, { Message: "Downloads are not enabled for this profile." })
+          return
+        }
+        if (!entry.file) {
+          notFound(res)
+          return
+        }
+        res.setHeader("content-disposition", `attachment; filename="${path.basename(entry.file).replace(/"/g, "")}"`)
+        await serveFile(req, res, entry.file, CONTAINER_MIME[entry.item.Container || ""] || "application/octet-stream")
+        return
+      }
       if (parts[2] === "PlaybackInfo" && method === "POST") {
         const body = await readJson(req)
         const source = entry.item.MediaSources?.[0]
@@ -3102,14 +3635,17 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         }
         const playSessionId = randomBytes(16).toString("hex")
         const startTicks = Math.max(0, Number(body.StartTimeTicks) || 0)
+        // The client advertises HEVC only after checking that this device can decode it. A
+        // server with no usable HEVC encoder still falls back to H.264 inside the transcoder.
+        const hevc = body.SupportsHevc === true
         const params = new URLSearchParams({
           MediaSourceId: source.Id,
           PlaySessionId: playSessionId,
           StartTimeTicks: String(startTicks),
           DeviceId: String(body.DeviceId || ""),
-          VideoCodec: "h264",
+          VideoCodec: hevc ? "hevc" : "h264",
           AudioCodec: "aac",
-          SegmentContainer: "ts",
+          SegmentContainer: hevc ? "mp4" : "ts",
         })
         const maxBitrate = Number(body.MaxStreamingBitrate)
         if (Number.isFinite(maxBitrate) && maxBitrate > 0) {
@@ -3138,27 +3674,73 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
 
     if (parts[0] === "LiveTv") {
       const config = options.store?.config()
-      if (!config || !tunarrConfigured(config)) {
+      if (!config) {
         sendJson(res, 200, { Items: [], TotalRecordCount: 0 })
         return
       }
+      // Recordings survive their source being removed, so this surface must work even when no
+      // tuner or playlist is configured.
+      if (parts[1] === "Recordings") {
+        if (!canWatchLiveTv(config, viewerId())) {
+          sendJson(res, 403, { Message: "Live TV is not enabled for this profile." })
+          return
+        }
+        if (parts[2] && parts[3] === "stream") {
+          const recording = featureConfig(config).liveTv.recordings.find((entry) => entry.id === decodeURIComponent(parts[2]))
+          if (!recording?.file) {
+            notFound(res)
+            return
+          }
+          await serveFile(req, res, recording.file, "video/mp2t")
+          return
+        }
+        const items = featureConfig(config).liveTv.recordings.map(publicRecording)
+        sendJson(res, 200, { Items: items, TotalRecordCount: items.length })
+        return
+      }
+      if (!liveTvConfigured(config)) {
+        sendJson(res, 200, { Items: [], TotalRecordCount: 0 })
+        return
+      }
+      if (!canWatchLiveTv(config, viewerId())) {
+        sendJson(res, 403, { Message: "Live TV is not enabled for this profile." })
+        return
+      }
       try {
-        const channels = await tunarrChannels(config)
+        const managed = liveChannels(config)
+        const tunarr = managed.length > 0 ? [] : await tunarrChannels(config)
         if (parts[1] === "Channels") {
-          const items = channels.map(publicTunarrChannel)
+          const items = managed.length > 0 ? managed.map(publicLiveChannel) : tunarr.map(publicTunarrChannel)
           sendJson(res, 200, { Items: items, TotalRecordCount: items.length })
           return
         }
-        if (parts[1] === "Programs") {
+        if (parts[1] === "Programs" || parts[1] === "Guide") {
           const start = Date.parse(q("MinEndDate")) || 0
           const end = Date.parse(q("MaxStartDate")) || Number.MAX_SAFE_INTEGER
           const ids = new Set(q("channelIds").split(",").filter(Boolean))
-          const programs = enrichGuidePrograms(
-            await tunarrPrograms(config, channels),
-            library.entries,
-            (item) => libraryMeta.apply(item),
-            (seriesId) => libraryMeta.warmSeries(seriesId),
-          )
+          const managedPrograms = managed.length > 0 ? await livePrograms(config) : []
+          const programs = managedPrograms.length > 0
+            ? enrichGuidePrograms(
+                managedPrograms,
+                library.entries,
+                (item) => libraryMeta.apply(item),
+                (seriesId) => libraryMeta.warmSeries(seriesId),
+              )
+            : enrichGuidePrograms(
+                await tunarrPrograms(config, tunarr),
+                library.entries,
+                (item) => libraryMeta.apply(item),
+                (seriesId) => libraryMeta.warmSeries(seriesId),
+              )
+          if (parts[1] === "Guide") {
+            const starts = programs.map((program) => Date.parse(program.StartDate)).filter((at) => Number.isFinite(at))
+            const ends = programs.map((program) => Date.parse(program.EndDate)).filter((at) => Number.isFinite(at))
+            sendJson(res, 200, {
+              Start: starts.length ? new Date(Math.min(...starts)).toISOString() : "",
+              End: ends.length ? new Date(Math.max(...ends)).toISOString() : "",
+            })
+            return
+          }
           const items = programs.filter((program) => {
             const begins = Date.parse(program.StartDate)
             const finishes = Date.parse(program.EndDate)
@@ -3167,23 +3749,9 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
           sendJson(res, 200, { Items: items, TotalRecordCount: items.length })
           return
         }
-        // The hours the guide actually holds, so the guide can refuse to step outside them.
-        // Tunarr generates a rolling window - from the programme airing now to roughly half a day
-        // ahead - and a request for anything outside it matches no programme at all, so without
-        // this the viewer could not tell a quiet channel from a window the tuner never fills.
-        if (parts[1] === "Guide") {
-          const programs = await tunarrPrograms(config, channels)
-          const starts = programs.map((program) => Date.parse(program.StartDate)).filter((at) => Number.isFinite(at))
-          const ends = programs.map((program) => Date.parse(program.EndDate)).filter((at) => Number.isFinite(at))
-          sendJson(res, 200, {
-            Start: starts.length ? new Date(Math.min(...starts)).toISOString() : "",
-            End: ends.length ? new Date(Math.max(...ends)).toISOString() : "",
-          })
-          return
-        }
         sendJson(res, 200, { Items: [], TotalRecordCount: 0 })
       } catch (error) {
-        sendJson(res, 502, { Message: error instanceof Error ? error.message : "Miru could not read Tunarr." })
+        sendJson(res, 502, { Message: error instanceof Error ? error.message : "Miru could not read the Live TV sources." })
       }
       return
     }
@@ -3208,6 +3776,10 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       // Jellyfin's shape: a typed interval per segment, in ticks. The file's own chapters answer,
       // a range set by hand wins for the type it covers, and TheIntroDB fills what is left.
       const entry = library.entries.get(decodeURIComponent(parts[1] || ""))
+      if (entry && !canSeeEntry(entry)) {
+        notFound(res)
+        return
+      }
       const range = entry ? skips.forSeries(entry.item.SeriesId) : null
       const fromFile = entry ? segmentsFor(entry.item.Id, entry.durationTicks, entry.chapters || [], range) : []
       const items = entry ? await withIntroDb(entry, fromFile) : fromFile
@@ -3222,7 +3794,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       if (entry) {
         const position = Math.max(0, Number(body.PositionTicks) || 0)
         const runtime = entry.durationTicks
-        const data = { ...store.get(userId, itemId) }
+        const data = { ...store.get(viewerId(), itemId) }
         data.PlaybackPositionTicks = position
         data.LastPlayedDate = new Date().toISOString()
         if (runtime > 0 && position >= runtime * 0.9) {
@@ -3230,7 +3802,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
           data.Played = true
           data.PlaybackPositionTicks = 0
         }
-        store.set(userId, itemId, data)
+        store.set(viewerId(), itemId, data)
       }
       sendEmpty(res, 204)
       return
@@ -3257,7 +3829,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
 
     if ((parts[0] === "Videos" || parts[0] === "Audio") && parts[1]) {
       const entry = library.entries.get(parts[1])
-      if (!entry) {
+      if (!entry || !canSeeEntry(entry)) {
         notFound(res)
         return
       }
@@ -3285,13 +3857,18 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         return
       }
       if (parts[2] === "hls" && parts[3] && parts[4]) {
-        if (!/^seg\d+\.ts$/.test(parts[4])) {
+        if (!/^(seg\d+\.ts|seg\d+\.m4s|init\.mp4)$/.test(parts[4])) {
           notFound(res)
           return
         }
         const encoding = encodings.get(parts[3])
         if (encoding) encoding.lastUsed = Date.now()
-        await serveFile(req, res, path.join(cacheDir, "hls", parts[3], parts[4]), "video/mp2t")
+        const type = parts[4].endsWith(".ts")
+          ? "video/mp2t"
+          : parts[4] === "init.mp4"
+            ? "video/mp4"
+            : "video/iso.segment"
+        await serveFile(req, res, path.join(cacheDir, "hls", parts[3], parts[4]), type)
         return
       }
       if (parts[2] === "Trickplay") {
@@ -3357,8 +3934,18 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       ? startDiscovery(serverId, serverName, address.port, address.address)
       : null
 
+  const dvr = options.store
+    ? startDvr({
+        config: () => options.store!.config(),
+        save: (next) => options.store!.save(next),
+        ffmpeg,
+        log,
+      })
+    : null
+
   const close = async () => {
     closed = true
+    dvr?.()
     // A pass that is drawing a wordmark holds a file an exited server would leave half-written:
     // it is waited for, which is one encoder's worth of time rather than the rest of the list.
     await logoCopiesDone?.catch(() => {})

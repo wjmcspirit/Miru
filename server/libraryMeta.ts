@@ -422,6 +422,11 @@ export function createLibraryMeta(options: Options) {
     if (next.CommunityRating == null && typeof facts.rating === "number" && facts.rating > 0) {
       next.CommunityRating = Math.round(facts.rating * 10) / 10
     }
+    // The external critic score has its own field. A score already read from the library's NFO is
+    // never replaced by the provider; one the provider supplies fills the empty field.
+    if (next.CriticRating == null && typeof facts.rating === "number" && facts.rating > 0) {
+      next.CriticRating = Math.round(facts.rating * 10) / 10
+    }
     if (!next.OfficialRating && facts.certification) next.OfficialRating = facts.certification
     if (!next.Studios?.length && facts.companies?.length) next.Studios = facts.companies.map((name) => ({ Name: name }))
     if (!next.PremiereDate && facts.releaseDate) next.PremiereDate = facts.releaseDate
@@ -521,6 +526,7 @@ export function createLibraryMeta(options: Options) {
     if (!item.Overview && facts.overview) next.Overview = facts.overview
     if (!item.PremiereDate && facts.airDate) next.PremiereDate = facts.airDate
     if (item.CommunityRating == null && facts.rating) next.CommunityRating = facts.rating
+    if (item.CriticRating == null && facts.rating) next.CriticRating = facts.rating
     return next
   }
 

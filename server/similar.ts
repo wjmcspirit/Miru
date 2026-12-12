@@ -32,6 +32,8 @@ export interface SimilarOptions {
   limit?: number
   /** Item ids that must not be offered, whatever else they are. */
   exclude?: Iterable<string>
+  /** This account's own scores. A disliked title stays out; a loved one rises. */
+  personalRatings?: ReadonlyMap<string, number>
 }
 
 export interface SimilarPick {
@@ -86,7 +88,10 @@ export function selectSimilar(
     if (candidate.genres.length === 0) continue
     const match = similarity(source, candidate)
     if (!match) continue
-    scored.push({ film: candidate, shared: match.shared, score: match.score })
+    const own = options.personalRatings?.get(candidate.id)
+    if (typeof own === "number" && own <= 4) continue
+    const personalLift = typeof own === "number" && own >= 8 ? 5 : typeof own === "number" && own >= 6 ? 1 : 0
+    scored.push({ film: candidate, shared: match.shared, score: match.score + personalLift })
   }
   scored.sort(
     (a, b) => b.score - a.score || b.film.rating - a.film.rating || a.film.id.localeCompare(b.film.id),

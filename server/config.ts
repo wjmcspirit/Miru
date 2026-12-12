@@ -29,6 +29,14 @@ export interface MiruConfig {
   /** Tunarr endpoints used by Miru Server's standalone Live TV library. */
   tunarrPlaylistUrl?: string
   tunarrXmltvUrl?: string
+  /** Unified Live TV sources, mapped channels and scheduled recordings. */
+  liveTv?: import("./features").LiveTvConfig
+  /** Tailscale or direct HTTPS access to this server. */
+  remoteAccess?: import("./features").RemoteAccessConfig
+  /** Invitation mail and the single-use invitations that have been created. */
+  sharing?: import("./features").SharingConfig
+  /** Local friend and household accounts. The owner stays in the top-level fields. */
+  users?: import("./features").LocalUser[]
 }
 
 export const DEFAULT_PORT = 8096

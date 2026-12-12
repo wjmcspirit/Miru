@@ -5,10 +5,11 @@ import { collectionSizeLabel } from "../lib/collections"
 import { canMarkWatched, episodeCode, isInProgress } from "../lib/format"
 import { openLabel } from "../lib/heroDeck"
 import { itemCardHref } from "../lib/seasons"
-import { useSession } from "../session"
+import { usePrefs, useSession } from "../session"
 import type { Item } from "../lib/types"
 import { CheckIcon, HeartIcon, InfoIcon, PlayIcon } from "./Icons"
-import { MetaLine, MetaText } from "./Meta"
+import { MetaLine, MetaText, SEPARATOR } from "./Meta"
+import { RatingAction, RatingBadges, externalScore } from "./Rating"
 import { TitleLogo } from "./Title"
 import { Synopsis } from "./Synopsis"
 import { TrailerButton } from "./TrailerButton"
@@ -86,6 +87,9 @@ export function HeroCopy({
       : item.Type && item.Type !== "Movie"
         ? labelFor(item.Type)
         : "")
+  // The open copy leaves a film's eyebrow blank on the television, where the picture is the
+  // label. A phone has the copy under its picture, so it states the one word there as well.
+  const mobileEyebrow = !eyebrow && (item.Type === "Movie" || item.Type === "Series") ? item.Type : ""
   // A show states how long it runs in seasons where an episode states its own name: both are what
   // the line under the title is for, and neither is invented - the server's own count is drawn,
   // and a show it does not count simply has no line there.
@@ -153,6 +157,15 @@ export function HeroCopy({
           <span className="action-tooltip" aria-hidden="true">Details</span>
         </Link>
       )}
+      {/* The phone's one-row design keeps an Info circle even when the primary action already
+          opens the same page. It is hidden everywhere else, where a duplicate stop would only
+          make the remote cross the same action twice. */}
+      {href === detailsTo && (
+        <Link className="btn action-circle hero-info-mobile" to={detailsTo} aria-label="Details">
+          <InfoIcon size={20} />
+          <span className="action-tooltip" aria-hidden="true">Details</span>
+        </Link>
+      )}
       {/* The same favorite the title's own page offers, so the action the viewer reaches
           for after watching a trailer is here as well. It is a real action, not a stop
           for the remote to cross on the way to something else. */}
@@ -168,6 +181,7 @@ export function HeroCopy({
           <span className="action-tooltip" aria-hidden="true">{favoriteLabel}</span>
         </button>
       )}
+      <RatingAction item={item} iconOnly />
       {canMarkWatched(item) && (
         <button
           className={`btn action-circle watched-action ${isWatched ? "on" : ""}`}
@@ -192,7 +206,10 @@ export function HeroCopy({
   if (plain) {
     return (
       <div className="hero-copy hero-copy-plain">
-        <p className="eyebrow">{eyebrow}</p>
+        <p className="eyebrow">
+          {eyebrow}
+          {mobileEyebrow ? <span className="eyebrow-mobile-type">{mobileEyebrow}</span> : null}
+        </p>
         {title}
         <SplitMeta item={item} fallback={under} />
         {item.Overview ? <Synopsis text={item.Overview} title={item.Name || "Description"} /> : null}
@@ -239,22 +256,32 @@ export function HeroCopy({
  * rating's star is drawn by the same rule as every other rating in the app.
  */
 function SplitMeta({ item, fallback }: { item: Item; fallback?: string }) {
+  const { prefs } = usePrefs()
   const fields = [
     item.ProductionYear ? String(item.ProductionYear) : "",
     item.OfficialRating || "",
-    typeof item.CommunityRating === "number" ? `${item.CommunityRating.toFixed(1)} ★` : "",
     (item.Genres || []).slice(0, 2).join(", "),
   ].filter(Boolean)
+  const hasRating =
+    prefs.ratings !== "none" &&
+    Boolean(
+      externalScore(item, prefs.ratings) ||
+        item.UserRating ||
+        item.UserData?.Rating ||
+        (item.ServerRatingCount || 0) > 1,
+    )
   // A collection can have none of those fields; its count is the one fact it always has.
-  if (!fields.length) return fallback ? <p className="kicker hero-split-meta">{fallback}</p> : null
+  if (!fields.length && !hasRating) return fallback ? <p className="kicker hero-split-meta">{fallback}</p> : null
   return (
     <p className="kicker hero-split-meta">
       {fields.map((text, index) => (
         <Fragment key={index}>
-          {index > 0 ? "  ·  " : null}
+          {index > 0 ? SEPARATOR : null}
           <MetaText text={text} />
         </Fragment>
       ))}
+      {hasRating && fields.length > 0 ? SEPARATOR : null}
+      <RatingBadges item={item} />
     </p>
   )
 }

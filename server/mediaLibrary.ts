@@ -3,6 +3,7 @@ import { promises as fs } from "node:fs"
 import path from "node:path"
 import { execFile } from "node:child_process"
 import type { ChapterMark } from "./segments"
+import { readNfoRatings } from "./nfoRatings"
 
 /**
  * Miru's own library: folders of films and shows on this machine, read into the shapes the
@@ -69,6 +70,10 @@ export interface UserItemData {
   IsFavorite?: boolean
   PlayCount?: number
   LastPlayedDate?: string
+  /** This account's own score, 0.5-10. Never merged into an external critic score. */
+  Rating?: number
+  /** A rating the owner deliberately cleared, so an NFO value does not seed it again. */
+  RatingCleared?: boolean
 }
 
 export interface MediaItem {
@@ -112,8 +117,16 @@ export interface MediaItem {
   Taglines?: string[]
   LocalTrailerCount?: number
   OfficialRating?: string
+  /** The external audience score, kept for Jellyfin-compatible clients. */
   CommunityRating?: number
+  /** The external critic score, on a ten-point scale. Never a personal rating. */
   CriticRating?: number
+  /** The owner's score read from the sidecar, used only to seed the owner's own record. */
+  NfoUserRating?: number
+  /** Per-viewer convenience fields, filled when the item is sent. */
+  UserRating?: number
+  ServerAverageRating?: number
+  ServerRatingCount?: number
   Status?: string
   UserData?: UserItemData
 }
@@ -129,6 +142,8 @@ export interface LibraryEntry {
   streams: MediaStreamInfo[]
   durationTicks: number
   size: number
+  /** The sidecar this title's personal rating is written to, when it has one. */
+  nfo?: string
   /** The file's own chapter markers, when it has any, for intro and credits segments. */
   chapters?: ChapterMark[]
 }
@@ -692,6 +707,11 @@ export async function scanLibrary(options: ScanOptions): Promise<MediaLibrary> {
       [path.basename(dir), path.basename(file)],
       ["movie.nfo", `${stripExtension(path.basename(file))}.nfo`],
     )
+    const nfo = await readNfoRatings(
+      dir,
+      ["movie.nfo", `${stripExtension(path.basename(file))}.nfo`],
+      "movie.nfo",
+    )
     const fileTitle = parseTitle(path.basename(file))
     const folderTitle = parseTitle(path.basename(dir))
     const generic = /^(movie|video|film|title|main|feature|index)$/i.test(clean(stripExtension(path.basename(file))))
@@ -731,11 +751,14 @@ export async function scanLibrary(options: ScanOptions): Promise<MediaLibrary> {
       LocalTrailerCount: 0,
       MediaStreams: data.streams,
       MediaSources: [sourceFor(itemId, file, container, data, video, audio, subtitles)],
+      ...(nfo.critic ? { CriticRating: nfo.critic, CommunityRating: nfo.critic } : {}),
+      ...(nfo.user ? { NfoUserRating: nfo.user } : {}),
     }
     addEntry({
       item,
       ancestors: [MOVIE_LIBRARY_ID],
       file,
+      nfo: nfo.file,
       art,
       subtitles,
       streams: data.streams,
@@ -750,6 +773,7 @@ export async function scanLibrary(options: ScanOptions): Promise<MediaLibrary> {
   const addSeries = async (dir: string, files: string[]) => {
     const parsed = parseTitle(path.basename(dir))
     const providerIds = await localProviderIds(dir, [path.basename(dir)], ["tvshow.nfo"])
+    const nfo = await readNfoRatings(dir, ["tvshow.nfo"], "tvshow.nfo")
     const seriesId = id(`${dir}#series`)
     const seriesArt = await sidecarArt(dir, path.basename(dir))
     const seasons = new Map<number, { id: string; name: string }>()
@@ -788,6 +812,11 @@ export async function scanLibrary(options: ScanOptions): Promise<MediaLibrary> {
       const audio = data.streams.filter((stream) => stream.Type === "Audio")
       const subtitles = await subtitleFiles(path.dirname(file), stripExtension(path.basename(file)))
       const art = await sidecarArt(path.dirname(file), stripExtension(path.basename(file)))
+      const episodeNfo = await readNfoRatings(
+        path.dirname(file),
+        [`${stripExtension(path.basename(file))}.nfo`],
+        `${stripExtension(path.basename(file))}.nfo`,
+      )
       const tag = thumbnailTag(art.primary || art.backdrop || seriesArt.primary || firstFile)
       const itemId = id(file)
       const item: MediaItem = {
@@ -818,11 +847,14 @@ export async function scanLibrary(options: ScanOptions): Promise<MediaLibrary> {
         LocalTrailerCount: 0,
         MediaStreams: data.streams,
         MediaSources: [sourceFor(itemId, file, containerOf(file), data, video, audio, subtitles)],
+        ...(episodeNfo.critic ? { CriticRating: episodeNfo.critic, CommunityRating: episodeNfo.critic } : {}),
+        ...(episodeNfo.user ? { NfoUserRating: episodeNfo.user } : {}),
       }
       addEntry({
         item,
         ancestors: [season.id, seriesId, SHOW_LIBRARY_ID],
         file,
+        nfo: episodeNfo.file,
         art,
         subtitles,
         streams: data.streams,
@@ -900,10 +932,13 @@ export async function scanLibrary(options: ScanOptions): Promise<MediaLibrary> {
       People: [],
       Studios: [],
       Status: "Continuing",
+      ...(nfo.critic ? { CriticRating: nfo.critic, CommunityRating: nfo.critic } : {}),
+      ...(nfo.user ? { NfoUserRating: nfo.user } : {}),
     }
     addEntry({
       item: series,
       ancestors: [SHOW_LIBRARY_ID],
+      nfo: nfo.file,
       art: seriesArt,
       subtitles: [],
       streams: [],

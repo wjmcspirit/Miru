@@ -163,6 +163,39 @@ check(
     !/html\.handheld \.shell \{[^}]*padding-bottom/.test(css),
   "styles.css",
 )
+check(
+  "the phone gives each Settings category a full-width, readable card",
+  /html\.phone-portrait \.settings-menu \{\s*grid-template-columns: minmax\(0, 1fr\);/.test(css) &&
+    /html\.phone-portrait \.settings-card \{\s*grid-template-columns: minmax\(0, 1fr\) auto;/.test(css) &&
+    /html\.phone-portrait \.settings-card-value \{\s*grid-column: 1;/.test(css),
+  "styles.css",
+)
+check(
+  "the phone library grid fits three posters or two landscape cards across",
+  /html\.phone-portrait \.grid\.poster,[\s\S]{0,200}?grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/.test(css) &&
+    /html\.phone-portrait \.grid\.landscape,[\s\S]{0,200}?grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/.test(css),
+  "styles.css",
+)
+check(
+  "the phone stacks a show or season head above its copy",
+  /html\.phone-portrait \.browse-hero \{\s*display: grid;[\s\S]{0,200}?grid-template-columns: minmax\(0, 1fr\)/.test(css) &&
+    /html\.phone-portrait \.browse-hero \.hero-copy \{\s*width: 100%;[\s\S]{0,120}?max-width: 100%/.test(css) &&
+    /html\.phone-portrait \.detail-copy \{\s*padding: 0;/.test(css) &&
+    /html\.phone-portrait \.detail-copy \.logo-title,[\s\S]{0,200}?max-height: 64px/.test(css),
+  "styles.css",
+)
+check(
+  "the phone stacks each Home & layout row and wraps its controls",
+  /html\.phone-portrait \.layout-settings \.row-item \{\s*display: grid;[\s\S]{0,160}?grid-template-columns: minmax\(0, 1fr\);/.test(css) &&
+    /html\.phone-portrait \.layout-settings \.row-item-tools \{[\s\S]{0,160}?flex-wrap: wrap;/.test(css) &&
+    /html\.phone-portrait \.layout-settings \.row-list \{ min-width: 0; \}/.test(css),
+  "styles.css",
+)
+check(
+  "the phone search gives suggestions and results the same three-column shelf",
+  /html\.phone-portrait \.search-picks,\s*\nhtml\.phone-portrait \.search-hits \{\s*display: grid;[\s\S]{0,160}?repeat\(3, minmax\(0, 1fr\)\)/.test(css),
+  "styles.css",
+)
 
 // --------------------------------------------------------------------------- framing the artwork
 
@@ -706,6 +739,23 @@ check(
   "and the trailer gallery's sheet sizes its rows by what is in them for the same reason",
   /grid-auto-rows:\s*max-content/.test(rule(".trailer-gallery .trailer-sheet")),
   rule(".trailer-gallery .trailer-sheet"),
+)
+
+// --------------------------------------------------------------------------- the rating picker
+
+/* Gold belongs to a chosen score, not to the control around it. The picker's buttons and numbers
+   stay in the ordinary muted control colour, while the filled (and hovered) stars alone turn gold.
+   The round Rate button beside a title keeps the same ordinary border as its siblings: a title that
+   already has a score must not turn that whole button gold. */
+const ratingStar = rule(".rating-star")
+check(
+  "the rating picker tints its stars, not its numbers or buttons",
+  /color: var\(--muted\)/.test(ratingStar) &&
+    /color: var\(--faint\); \}/.test(rule(".rating-star .star")) &&
+    /\.rating-star\.on \.star,\s*\n\.rating-star:hover \.star \{ color: var\(--star\); \}/.test(css) &&
+    !/\n\.rating-star\.on\s*\{/.test(css) &&
+    !/\.rating-action\.on/.test(css),
+  "styles.css",
 )
 
 console.log(failures === 0 ? "\nAll look checks passed." : `\n${failures} check(s) failed.`)

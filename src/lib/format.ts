@@ -193,6 +193,9 @@ export function criticLabel(item: Item, verbose = false, ratings: RatingsDisplay
   if (ratings === "community" || ratings === "none") return ""
   if (item.Type !== "Movie" && item.Type !== "Series") return ""
   if (typeof item.CriticRating !== "number" || !Number.isFinite(item.CriticRating)) return ""
+  // A ten-point critic score is drawn once, as a star by `ratingValue`. This label is only for a
+  // legacy Rotten Tomatoes percentage; a 7.5 must never become an 8% tomato.
+  if (item.CriticRating <= 10) return ""
   const score = Math.round(item.CriticRating)
   const mark = score >= 60 ? `🍅 ${score}%` : `Rotten ${score}%`
   return verbose ? `${mark} Critics` : mark
@@ -318,7 +321,7 @@ export function networkNames(item: Item): string[] {
  * production status and its run of years are record facts rather than deciding facts, and a
  * title's own head states the shorter line `heroMeta` chooses.
  */
-export function metaFields(item: Item, ratings: RatingsDisplay = "both", now = Date.now()): string[] {
+export function metaFields(item: Item, ratings: RatingsDisplay = "both", now = Date.now(), includeScores = true): string[] {
   const bits: string[] = []
   if (item.Type === "Series") {
     const year = titleYear(item)
@@ -336,10 +339,12 @@ export function metaFields(item: Item, ratings: RatingsDisplay = "both", now = D
   const left = remainingLabel(item)
   if (left) bits.push(left)
   if (item.OfficialRating) bits.push(item.OfficialRating)
-  const community = ratingValue(item, ratings)
-  if (community) bits.push(community)
-  const critic = criticLabel(item, true, ratings)
-  if (critic) bits.push(critic)
+  if (includeScores) {
+    const community = ratingValue(item, ratings)
+    if (community) bits.push(community)
+    const critic = criticLabel(item, true, ratings)
+    if (critic) bits.push(critic)
+  }
   const ends = endsAtLabel(item, now)
   if (ends) bits.push(ends)
   return bits
@@ -351,8 +356,14 @@ export function metaFields(item: Item, ratings: RatingsDisplay = "both", now = D
  * did not send, or one a viewer has asked not to see, is left out rather than shown as zero.
  */
 export function ratingValue(item: Item, ratings: RatingsDisplay = "both") {
-  if (ratings === "critic" || ratings === "none") return ""
-  const score = item.CommunityRating
+  if (ratings === "none") return ""
+  // The external critic score has its own field. A legacy percentage is not a ten-point score and
+  // is left to `criticLabel`; otherwise the audience score is the fallback.
+  const critic = item.CriticRating
+  const criticScore = typeof critic === "number" && critic > 0 && critic <= 10 ? critic : undefined
+  // The display preference chooses which external score a card states, exactly as the badge line
+  // does; it never blends in a personal rating.
+  const score = ratings === "community" ? item.CommunityRating : criticScore || item.CommunityRating
   if (typeof score !== "number" || !Number.isFinite(score)) return ""
   return `${score.toFixed(1)} ★`
 }

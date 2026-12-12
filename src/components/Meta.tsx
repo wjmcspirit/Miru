@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState } from "react"
 import { metaFields } from "../lib/format"
 import type { Item } from "../lib/types"
 import { usePrefs } from "../session"
+import { RatingBadges, externalScore } from "./Rating"
 
 /**
  * The star a rating is drawn with. It is part of the metadata line's own text - `7.9 ★` - so a page
@@ -97,8 +98,16 @@ export function MetaLine({
   lead?: string
 }) {
   const { prefs } = usePrefs()
-  const fields = metaFields(item, prefs.ratings, useMinute(true))
+  const fields = metaFields(item, prefs.ratings, useMinute(true), false)
   if (lead) fields.unshift(lead)
+  const hasBadges =
+    prefs.ratings !== "none" &&
+    Boolean(
+      externalScore(item, prefs.ratings) ||
+        item.UserRating ||
+        item.UserData?.Rating ||
+        (item.ServerRatingCount || 0) > 1,
+    )
   return (
     <p className={className}>
       {fields.map((text, index) => (
@@ -107,6 +116,8 @@ export function MetaLine({
           <MetaText text={text} />
         </Fragment>
       ))}
+      {hasBadges && fields.length > 0 ? SEPARATOR : null}
+      <RatingBadges item={item} />
     </p>
   )
 }

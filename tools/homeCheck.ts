@@ -14,6 +14,7 @@
 import { readFileSync } from "node:fs"
 import { continueWatching } from "../src/lib/continueShelf"
 import { resumeCardDetail, resumeCardTitle } from "../src/lib/format"
+import { getLandscapeCardSize } from "../src/lib/cardSize"
 import { FAVORITES_NAV_ID, HOME_NAV_ID, heroDeck, mergeHomeRows, railEntries, sectionTitle, sortLibraries, viewsForNavigation, oneEpisodePerSeries, type RailEntry } from "../src/lib/homeLayout"
 import type { Item } from "../src/lib/types"
 
@@ -853,6 +854,40 @@ check(
     // And no card inside a board takes a span of its own - one shape, one width, every card.
     !/\.card-board \.card\.wide[^}]*span/.test(css),
   "the one scale in styles.css",
+)
+const rowSource = readFileSync("src/components/Row.tsx", "utf8")
+const liveTvRowSource = readFileSync("src/components/LiveTvRow.tsx", "utf8")
+const landscapeSizes = (["small", "medium", "large"] as const).map((size) => getLandscapeCardSize(size))
+check(
+  "a landscape card is 16:9 at every row size, and Large is the 391.6 x 220.28 Live TV card",
+  landscapeSizes.every(
+    (entry) => Math.abs(entry.height - (entry.width * 9) / 16) < 0.01 && entry.radius === 8 && entry.gap === 12,
+  ) &&
+    Math.abs(getLandscapeCardSize("large").width - 391.6) < 0.01 &&
+    Math.abs(getLandscapeCardSize("large").height - 220.28) < 0.01,
+  landscapeSizes.map((entry) => `${entry.width}x${entry.height}`).join(", "),
+)
+check(
+  "Home passes every shelf's shape and size to the one landscape helper",
+  homePage.includes("layout={resumeLayout}") &&
+    homePage.includes("layout={layout}") &&
+    homePage.includes("size={size}") &&
+    liveTvRowSource.includes("layout={layout}") &&
+    rowSource.includes("getLandscapeCardSize") &&
+    rowSource.includes("size-(small|medium|large)") &&
+    !rowSource.includes("size?: HomeCardSize") &&
+    rowSource.includes('"--card-w-wide"') &&
+    rowSource.includes('"--card-h-wide"'),
+  "Home.tsx, LiveTvRow.tsx and Row.tsx",
+)
+check(
+  "and no Home row keeps a first-row width, height, radius or gap of its own",
+  !css.includes("home-first-row") &&
+    !homePage.includes("home-first-row") &&
+    css.includes("height: var(--card-h-wide") &&
+    css.includes("border-radius: var(--card-radius") &&
+    css.includes("gap: var(--card-gap"),
+  "styles.css and Home.tsx",
 )
 check(
   "every control shows the value in force, and writes it back to the same place",

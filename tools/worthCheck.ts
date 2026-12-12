@@ -199,6 +199,15 @@ async function main() {
   same("and never more than twenty cards", selectWorth(many(40, 8, "Action"), { seed: "day", limit: 100 }).picks.length, WORTH_LIMIT)
   same("a row is never longer than the pool", selectWorth(many(7, 8, "Action"), { seed: "day" }).picks.length, 7)
 
+  // A personal score steers the shelf without touching the critic score. Four or lower removes
+  // the title; eight or more puts it first and brings its genres forward with it.
+  const personalPool = [...many(5, 8, "Action"), ...many(5, 8, "Drama")]
+  const dismissed = selectWorth(personalPool, { seed: "day", personalRatings: new Map([["Action-0", 3]]) })
+  check("a title rated four or lower is not recommended", !dismissed.picks.some((pick) => pick.entry.item.Id === "Action-0"), dismissed.picks.map((pick) => pick.entry.item.Id).join(","))
+  const loved = selectWorth(personalPool, { seed: "day", personalRatings: new Map([["Action-0", 9]]) })
+  same("a highly rated title leads its shelf", loved.picks[0]?.entry.item.Id, "Action-0")
+  check("and its genre neighbours follow it", loved.picks.slice(0, 3).every((pick) => pick.genre === "Action"), loved.picks.map((pick) => `${pick.entry.item.Id}:${pick.genre}`).join(","))
+
   const seedPool = [...many(15, 8, "Action"), ...many(15, 7.9, "Drama")]
   const morning = selectWorth(seedPool, { seed: "2026-11-29:user" }).picks.map((pick) => pick.entry.item.Id)
   const again = selectWorth(seedPool, { seed: "2026-11-29:user" }).picks.map((pick) => pick.entry.item.Id)

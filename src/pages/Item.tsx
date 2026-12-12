@@ -1,10 +1,11 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { MediaImage, PosterCard } from "../components/Cards"
-import { CheckIcon, HeartIcon, InfoIcon, PlayIcon, SeasonIcon } from "../components/Icons"
+import { CheckIcon, HeartIcon, InfoIcon, PlayIcon, RewindIcon, SeasonIcon } from "../components/Icons"
 import { TrailerButton } from "../components/TrailerButton"
 import { MediaInfo } from "../components/MediaInfo"
 import { MetaLine, MetaText, SEPARATOR } from "../components/Meta"
+import { RatingAction, RatingBadges, externalScore } from "../components/Rating"
 import { Row } from "../components/Row"
 import { Loading, Problem } from "../components/Status"
 import { useBrowseStage, useCollectionStage, useFilmographyStage, usePinnedArt, useStage, useStageFullBleed } from "../components/Stage"
@@ -285,6 +286,7 @@ export function ItemPage() {
         <TrailerButton item={item} onlyWhenAvailable={episode} />
       )}
       {canFavorite(item) && favoriteAction}
+      <RatingAction item={item} />
       {canMarkWatched(item) && (
         <button
           className={`btn icon-btn ${watched ? "on" : ""}`}
@@ -303,6 +305,49 @@ export function ItemPage() {
           Media info
         </button>
       )}
+    </>
+  )
+  // A film and a show use the same compact row as Home's feature: one orange Play pill and a
+  // line of 44 circles whose labels are tooltips. The row lives in the copy column, under the
+  // synopsis and the studio badge, so the poster on the left stays clean and the Cast row follows
+  // the controls rather than the head's outer edge.
+  const compactActionBand = (
+    <>
+      <PlayActions item={item} compact />
+      <TrailerButton item={item} iconOnly tooltip="Trailer" />
+      {canFavorite(item) && (
+        <button
+          className={`btn action-circle favorite-action ${item.UserData?.IsFavorite ? "on" : ""}`}
+          type="button"
+          onClick={() => void toggleFavorite()}
+          aria-disabled={busy === "favorite"}
+          aria-pressed={Boolean(item.UserData?.IsFavorite)}
+          aria-label={item.UserData?.IsFavorite ? "Remove from Favorites" : "Add to Favorites"}
+        >
+          <HeartIcon size={20} />
+          <span className="action-tooltip" aria-hidden="true">Favorite</span>
+        </button>
+      )}
+      {canMarkWatched(item) && (
+        <button
+          className={`btn action-circle watched-action ${watched ? "on" : ""}`}
+          type="button"
+          onClick={() => void togglePlayed()}
+          aria-disabled={busy === "played"}
+          aria-pressed={watched}
+          aria-label={watchedLabel}
+        >
+          <CheckIcon size={20} />
+          <span className="action-tooltip" aria-hidden="true">Mark watched</span>
+        </button>
+      )}
+      {hasMediaInfo(item) && (
+        <button className="btn action-circle" type="button" onClick={() => setInfoOpen(true)} aria-label="Media info">
+          <InfoIcon size={20} />
+          <span className="action-tooltip" aria-hidden="true">Media info</span>
+        </button>
+      )}
+      <RatingAction item={item} iconOnly tooltip="Rate" />
     </>
   )
 
@@ -352,12 +397,15 @@ export function ItemPage() {
                   label instead of the row, and a press from a label reached the cast with the row
                   the viewer had come for left above them. */}
               <FactLinks item={item} />
+              {/* A film's controls stand in its copy column, directly under the synopsis and the
+                  studio badge. The poster on the left carries no controls of its own. */}
+              {item.Type === "Movie" && <div className="actions detail-copy-actions">{compactActionBand}</div>}
             </div>
           </div>
-          {/* The band under the portrait carries playback and title actions. A person
-              page has none of them once Favorite sits with the biography, so the band
-              is left out rather than left behind as an empty stop for the remote. */}
-          {(item.Type !== "Person" || hasMediaInfo(item)) && <div className="actions detail-actions">{actionBand}</div>}
+          {/* The band under the portrait carries playback and title actions for the pages that
+              keep their controls outside the copy. A film's row is in the copy above; a person
+              page has none of them once Favorite sits with the biography. */}
+          {item.Type !== "Movie" && (item.Type !== "Person" || hasMediaInfo(item)) && <div className="actions detail-actions">{actionBand}</div>}
           {error && <p className="error">{error}</p>}
         </header>
       )}
@@ -365,7 +413,7 @@ export function ItemPage() {
       <ItemBody
         item={item}
         meta={meta}
-        actions={browsePage ? actionBand : null}
+        actions={browsePage ? (item.Type === "Series" ? compactActionBand : actionBand) : null}
         refreshKey={playStateVersion}
         onPlayedChange={refreshItem}
         onChildren={setBodyItems}
@@ -402,7 +450,7 @@ function CollectionPlay({ members }: { members: Item[] | null }) {
   )
 }
 
-function PlayActions({ item }: { item: Item }) {
+function PlayActions({ item, compact = false }: { item: Item; compact?: boolean }) {
   if (item.Type === "Series") return <SeriesPlay series={item} />
   if (!canPlayDirectly(item) && item.Type !== "TvChannel") return null
   // Resume is offered exactly while the title is one to carry on with, which is what Continue
@@ -415,11 +463,16 @@ function PlayActions({ item }: { item: Item }) {
         <PlayIcon />
         {resume ? "Resume" : "Play"}
       </Link>
-      {resume && (
+      {resume && (compact ? (
+        <Link className="btn action-circle" to={`/play/${item.Id}?resume=0`} aria-label="Play from start">
+          <RewindIcon size={20} />
+          <span className="action-tooltip" aria-hidden="true">Play from start</span>
+        </Link>
+      ) : (
         <Link className="btn" to={`/play/${item.Id}?resume=0`}>
           Play from start
         </Link>
-      )}
+      ))}
       {item.Type === "Episode" && (
         <Link className="btn icon-btn" to={`/play/${item.Id}?resume=${resume ? "1" : "0"}&rest=season`}>
           <SeasonIcon size={16} />
@@ -1047,6 +1100,7 @@ function SeriesBody({
           season={null}
           progress={null}
           note={note}
+          actions={actions}
           poster={
             <span className="series-poster poster-lg">
               <MediaImage
@@ -1057,7 +1111,6 @@ function SeriesBody({
             </span>
           }
         />
-        {actions && <div className="actions episode-actions">{actions}</div>}
       </section>
       {/* The row of seasons is this page's browse surface, and the page says it is still being
           read rather than showing nothing where it will be: the remote waits for the row the
@@ -1443,6 +1496,7 @@ function BrowseHero({
   poster = null,
   episode = null,
   note = "",
+  actions = null,
 }: {
   /** The page's own item: the series, or the season this page was opened for. */
   item: Item
@@ -1475,6 +1529,8 @@ function BrowseHero({
    * whose provider details are not there to state it.
    */
   note?: string
+  /** The title's own controls, drawn in the copy under its synopsis and studio badge. */
+  actions?: ReactNode
 }) {
   // What the copy names: the show itself, which is what this page is for. The episode the remote is
   // on is what the information area below the logo describes.
@@ -1548,6 +1604,7 @@ function BrowseHero({
         {/* The page's own controls, where every other page keeps them: the head is the title's
             facts, and the episode row follows them. */}
         <FactLinks item={item} />
+        {actions && <div className="actions detail-copy-actions">{actions}</div>}
       </div>
     </header>
   )
@@ -2152,6 +2209,14 @@ function HeroFacts({ item }: { item: Item }) {
   const { libraries } = useSession()
   const libraryId = libraryTarget(item, libraries)
   const meta = heroMeta(item, prefs.ratings)
+  const hasRating =
+    prefs.ratings !== "none" &&
+    Boolean(
+      externalScore(item, prefs.ratings) ||
+        item.UserRating ||
+        item.UserData?.Rating ||
+        (item.ServerRatingCount || 0) > 1,
+    )
   // Three at most: a show that is drama, crime, action, thriller and mystery is three doors and a
   // longer line, and the rest of its genres stay in the title's record.
   const genres = genreLinks(item).slice(0, 3)
@@ -2166,8 +2231,7 @@ function HeroFacts({ item }: { item: Item }) {
           : undefined,
     })
   }
-  if (meta.rating) entries.push({ key: "rating", text: meta.rating })
-  if (entries.length === 0) return null
+  if (entries.length === 0) return <p className="kicker hero-facts"><RatingBadges item={item} /></p>
   return (
     <p className="kicker hero-facts">
       {entries.map((entry, index) => (
@@ -2182,6 +2246,8 @@ function HeroFacts({ item }: { item: Item }) {
           )}
         </Fragment>
       ))}
+      {hasRating ? SEPARATOR : null}
+      <RatingBadges item={item} />
     </p>
   )
 }
@@ -2197,7 +2263,7 @@ function HeroFacts({ item }: { item: Item }) {
 function FactLinks({ item }: { item: Item }) {
   const { libraries } = useSession()
   const libraryId = libraryTarget(item, libraries)
-  const studios = item.Type === "Series" ? [] : studioLinks(item).slice(0, 3)
+  const studios = studioLinks(item).slice(0, 3)
   if (studios.length === 0) return null
   return (
     <p className="meta-links studio-pills scroller">

@@ -331,7 +331,9 @@ function Test-PngFile([string]$Path) {
     rather than through PowerShell's text pipeline - a `>` redirect in Windows PowerShell would
     decode the PNG as text and corrupt it. Some builds still hand back a shell-mangled image, so
     the result is checked for the PNG signature and, if it is not one, taken the other way: the
-    picture is written on the device and pulled off. The temporary file is removed afterwards.
+    picture is written on the device and pulled off. The device-side copy goes to
+    `/data/local/tmp`, which the adb shell can write on every build; `/sdcard` can fail on the
+    Hisense sets. The temporary file is removed afterwards.
 #>
 function Save-Screenshot {
     $path = New-ArtifactPath 'screen' 'png'
@@ -357,10 +359,18 @@ function Save-Screenshot {
 
     if (-not (Test-PngFile $path)) {
         Write-Note 'The direct capture was not a PNG; taking it through the device instead.'
-        $remote = '/sdcard/miru-tv-screenshot.png'
-        Invoke-Adb -Arguments @('shell', 'screencap', '-p', $remote) | Out-Null
-        Invoke-Adb -Arguments @('pull', $remote, $path) | Out-Null
-        Invoke-Adb -Arguments @('shell', 'rm', '-f', $remote) -AllowFailure | Out-Null
+        # /data/local/tmp is writable by the adb shell on every Android build. `/sdcard` can
+        # fail on the Hisense sets, and a path that cannot be written leaves no picture to pull.
+        # The name carries this run's process id, so two runs cannot overwrite each other.
+        $remote = "/data/local/tmp/miru-tv-screenshot-$PID.png"
+        try {
+            Invoke-Adb -Arguments @('shell', 'screencap', '-p', $remote) | Out-Null
+            Invoke-Adb -Arguments @('pull', $remote, $path) | Out-Null
+        } catch {
+            throw "The screenshot could not be taken from the device: $($_.Exception.Message) Is the TV awake?"
+        } finally {
+            Invoke-Adb -Arguments @('shell', 'rm', '-f', $remote) -AllowFailure | Out-Null
+        }
     }
 
     if (-not (Test-PngFile $path)) {

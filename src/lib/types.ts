@@ -6,6 +6,8 @@ export interface UserData {
   UnplayedItemCount?: number
   PlayCount?: number
   LastPlayedDate?: string
+  /** This account's own score, 0.5-10. */
+  Rating?: number
 }
 
 export interface MediaStream {
@@ -121,6 +123,11 @@ export interface Item {
   RunTimeTicks?: number
   CommunityRating?: number
   CriticRating?: number
+  /** The signed-in viewer's own score, when one is set. */
+  UserRating?: number
+  /** The mean of every Miru account that has rated this title. */
+  ServerAverageRating?: number
+  ServerRatingCount?: number
   OfficialRating?: string
   ImageTags?: Record<string, string>
   /** Jellyfin provider identifiers (Tmdb, Imdb, Tvdb, ...) used to match external titles. */
@@ -236,6 +243,9 @@ export type HomeDensity = "comfortable" | "compact"
 /** Which scores are drawn with a title. "both" is what Miru has always shown. */
 export type RatingsDisplay = "both" | "community" | "critic" | "none"
 
+/** The codec the server should use when it has to transcode for this device. */
+export type TranscodeCodec = "auto" | "hevc" | "h264"
+
 /** One entry in the navigation rail: a library, Home or Favorites (see `HOME_NAV_ID`), and whether the rail shows it. */
 export interface NavItemSetting {
   id: string
@@ -289,6 +299,10 @@ export interface Preferences {
   screensaverMinutes: number
   screensaverSeconds: number
   maxBitrate: number
+  /** Which codec a transcode should produce, when this device can decode it. */
+  transcodeCodec: TranscodeCodec
+  /** Let Auto use H.265 for a remote stream, where the bitrate saving matters most. */
+  remoteHevc: boolean
   skip: Record<SegmentType, SkipMode>
   subtitleSize: "small" | "medium" | "large"
   subtitleRaise: number

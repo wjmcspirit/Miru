@@ -15,7 +15,9 @@ export const LIBRARY_SORTS: { id: string; label: string }[] = [
   { id: "SortName", label: "Title" },
   { id: "DateCreated", label: "Date added" },
   { id: "PremiereDate", label: "Release date" },
-  { id: "CommunityRating", label: "Rating" },
+  { id: "UserRating", label: "My Rating" },
+  { id: "ServerRating", label: "Server Rating" },
+  { id: "CommunityRating", label: "Critic Score" },
   { id: "ProductionYear", label: "Year" },
 ]
 
@@ -51,7 +53,10 @@ const EVERY_LIBRARY_SORT: { id: string; label: string }[] = [...LIBRARY_SORTS, {
  */
 export function librarySorts(collectionType?: string) {
   if (collectionType === "tvshows") return EVERY_LIBRARY_SORT
-  if (collectionType === "boxsets") return LIBRARY_SORTS.filter((option) => option.id !== "CommunityRating")
+  if (collectionType === "boxsets") {
+    const ratings = new Set(["CommunityRating", "UserRating", "ServerRating"])
+    return LIBRARY_SORTS.filter((option) => !ratings.has(option.id))
+  }
   return LIBRARY_SORTS
 }
 

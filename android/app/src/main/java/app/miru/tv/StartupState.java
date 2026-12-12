@@ -122,6 +122,17 @@ final class StartupState {
     static boolean healIfPending(Context context) {
         SharedPreferences prefs = prefs(context);
         if (!prefs.getBoolean(PENDING, false)) return false;
+        // Android ends a running Miru to install an update. That is a planned stop, not a
+        // launch that failed: the next launch must keep its session and start normally.
+        if (wasPackageUpdate(context)) {
+            prefs.edit()
+                .putBoolean(PENDING, false)
+                .putInt(FAILURES, 0)
+                .remove(REASON)
+                .commit();
+            log(context, "the last run ended for an app update; the launch needs no repair");
+            return false;
+        }
         int failures = prefs.getInt(FAILURES, 0) + 1;
         boolean everything = failures >= RESET_EVERYTHING_AFTER;
         wipe(context, everything);
@@ -232,13 +243,9 @@ final class StartupState {
      * say, and it needs no cable: the answer is on the device.
      */
     static String lastExit(Context context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return "";
+        ApplicationExitInfo exit = lastOwnExit(context);
+        if (exit == null) return "";
         try {
-            ActivityManager manager = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
-            if (manager == null) return "";
-            List<ApplicationExitInfo> exits = manager.getHistoricalProcessExitReasons(context.getPackageName(), 0, 5);
-            if (exits == null || exits.isEmpty()) return "";
-            ApplicationExitInfo exit = ownProcessExit(context, exits);
             StringBuilder text = new StringBuilder(exitReason(exit.getReason()));
             String description = exit.getDescription();
             if (description != null && !description.isEmpty()) text.append(" — ").append(description);
@@ -247,6 +254,30 @@ final class StartupState {
             return clip(text.toString());
         } catch (Exception error) {
             return "";
+        }
+    }
+
+    /** True when Android stopped the app only to apply an in-place update. */
+    static boolean wasPackageUpdate(Context context) {
+        ApplicationExitInfo exit = lastOwnExit(context);
+        if (exit == null) return false;
+        int reason = exit.getReason();
+        // Android 16 reports an in-place package update as REASON_PACKAGE_UPDATED (16,
+        // "killDueToPackageUpdate"); Android 11-15 use REASON_PACKAGE_STATE_CHANGE (15).
+        return reason == ApplicationExitInfo.REASON_PACKAGE_STATE_CHANGE || reason == 16;
+    }
+
+    /** The newest exit record for Miru's own process, or null when Android has none. */
+    private static ApplicationExitInfo lastOwnExit(Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null;
+        try {
+            ActivityManager manager = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+            if (manager == null) return null;
+            List<ApplicationExitInfo> exits = manager.getHistoricalProcessExitReasons(context.getPackageName(), 0, 5);
+            if (exits == null || exits.isEmpty()) return null;
+            return ownProcessExit(context, exits);
+        } catch (Exception error) {
+            return null;
         }
     }
 

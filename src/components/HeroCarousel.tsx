@@ -192,11 +192,19 @@ export function HeroCarousel({
     const node = root.current
     if (!node) return
     return ownArrows(node, (key) => {
-      if (!(document.activeElement instanceof HTMLElement) || !node.contains(document.activeElement)) return false
+      const active = document.activeElement
+      if (!(active instanceof HTMLElement) || !node.contains(active)) return false
+      // The actions are a row first: Left and Right walk its buttons, so Details, Favorite and
+      // Watched are reachable and Left from the first action leaves for the rail. Only Right at
+      // the row's last button turns the deck; the copy's description still turns it both ways.
+      const actions = actionsOf(Math.min(shown.current, last))
+      const seat = actions.indexOf(active)
+      if (seat >= 0 && (key === "ArrowLeft" || seat < actions.length - 1)) return false
+      if (slides.length < 2) return false
       go(key === "ArrowLeft" ? -1 : 1)
       return true
     })
-  }, [go])
+  }, [go, last, slides.length])
 
   /** The action controls of the slide at `slot`, in the order its copy draws them. */
   function actionsOf(slot: number) {

@@ -1,5 +1,5 @@
 import { normalizeLibraryViews } from "./libraryView"
-import type { AspectMode, HomeCardSize, HomeCardStyle, HomeRowSetting, NavItemSetting, Preferences, RatingsDisplay, RepeatMode, SegmentType, SkipMode } from "./types"
+import type { AspectMode, HomeCardSize, HomeCardStyle, HomeRowSetting, NavItemSetting, Preferences, RatingsDisplay, RepeatMode, SegmentType, SkipMode, TranscodeCodec } from "./types"
 import { generateUuid } from "./uuid"
 
 const SERVER = "miru.server"
@@ -42,6 +42,8 @@ export const DEFAULT_PREFS: Preferences = {
   screensaverMinutes: 5,
   screensaverSeconds: 8,
   maxBitrate: 80_000_000,
+  transcodeCodec: "auto",
+  remoteHevc: true,
   subtitleSize: "medium",
   subtitleRaise: 8,
   showHero: true,
@@ -221,6 +223,8 @@ function readPrefs(): ReadPrefs {
       screensaverMinutes: clampNumber(parsed.screensaverMinutes, 0, 60, DEFAULT_PREFS.screensaverMinutes),
       screensaverSeconds: clampNumber(parsed.screensaverSeconds, 3, 120, DEFAULT_PREFS.screensaverSeconds),
       maxBitrate: Number(parsed.maxBitrate) || DEFAULT_PREFS.maxBitrate,
+      transcodeCodec: transcodeCodecChoice(parsed.transcodeCodec),
+      remoteHevc: parsed.remoteHevc !== false,
       subtitleSize: subtitleChoice(parsed.subtitleSize),
       subtitleRaise: clampNumber(parsed.subtitleRaise, 0, 32, DEFAULT_PREFS.subtitleRaise),
       showHero: parsed.showHero !== false,
@@ -286,6 +290,7 @@ const HOME_SIZES: HomeCardSize[] = ["small", "medium", "large"]
 const RATINGS: RatingsDisplay[] = ["both", "community", "critic", "none"]
 const REPEAT_MODES: RepeatMode[] = ["none", "one", "all"]
 const ASPECT_MODES: AspectMode[] = ["auto", "fit", "fill", "original", "16:9"]
+const TRANSCODE_CODECS: TranscodeCodec[] = ["auto", "hevc", "h264"]
 
 function repeatChoice(value: unknown): RepeatMode {
   return REPEAT_MODES.includes(value as RepeatMode) ? (value as RepeatMode) : "none"
@@ -293,6 +298,10 @@ function repeatChoice(value: unknown): RepeatMode {
 
 function aspectChoice(value: unknown): AspectMode {
   return ASPECT_MODES.includes(value as AspectMode) ? (value as AspectMode) : "auto"
+}
+
+function transcodeCodecChoice(value: unknown): TranscodeCodec {
+  return TRANSCODE_CODECS.includes(value as TranscodeCodec) ? (value as TranscodeCodec) : "auto"
 }
 
 /**

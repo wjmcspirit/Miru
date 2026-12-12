@@ -1,10 +1,10 @@
 import { App as NativeApp } from "@capacitor/app"
 import { Capacitor } from "@capacitor/core"
-import { useEffect, useLayoutEffect } from "react"
+import { useEffect, useLayoutEffect, useRef } from "react"
 import { useLocation, useNavigate, useNavigationType } from "react-router-dom"
 import { useLocalProxy } from "../lib/media"
 import { warmAround } from "../lib/images"
-import { backHeld, clearSeats, focusables, isBackKey, isTextField, landingControl, landOn, moveFocus, noteRoute, openAtTop, pageIsDrawing, remoteKey, resetFocusState, restoreRemoteFocus, restoreSeat, takeBack, trackSeats } from "../lib/remote"
+import { backHeld, clearSeats, focusables, isBackKey, isTextField, landingControl, landOn, moveFocus, noteRoute, openAtTop, pageIsDrawing, railBack, railFocused, remoteKey, resetFocusState, restoreRemoteFocus, restoreSeat, takeBack, trackSeats } from "../lib/remote"
 import { useSession } from "../session"
 
 const ARROWS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"])
@@ -68,8 +68,15 @@ export function RemoteNav() {
   // the focused control, which is the last moment the origin still exists.
   useEffect(() => trackSeats(), [])
 
-  // A different profile has no browsing history in this one's rows.
+  // A different profile has no browsing history in this one's rows. The first profile is not a
+  // change: clearing on mount would drop the seat the landing filed a moment earlier, and the
+  // rail then has nothing on this page to come back to.
+  const firstProfile = useRef(true)
   useEffect(() => {
+    if (firstProfile.current) {
+      firstProfile.current = false
+      return
+    }
     clearSeats()
   }, [userId])
 
@@ -181,6 +188,12 @@ export function RemoteNav() {
       // An overlay that only listens for keydown (the trailer sheet, media info) closes
       // itself there instead of leaving the page.
       if (backHeld()) return
+      // The navigation drawer is not a history level: Back closes it and puts the remote back
+      // on the page, the same as Right does. Without this, Back left the screen entirely.
+      if (railFocused()) {
+        railBack()
+        return
+      }
       const player = document.querySelector(".player")
       if (player) {
         player.dispatchEvent(new KeyboardEvent("keydown", { key: "Back", bubbles: true }))
@@ -305,6 +318,12 @@ export function RemoteNav() {
           return
         }
         if (backHeld()) return
+        // The drawer closes on Back and returns the remote to the page before the screen does.
+        if (railFocused()) {
+          event.preventDefault()
+          railBack()
+          return
+        }
         if (location.pathname === "/" || location.pathname === "/connect") return
         event.preventDefault()
         navigate(-1)

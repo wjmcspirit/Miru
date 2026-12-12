@@ -11,7 +11,8 @@ import { ChevronIcon } from "./Icons"
  * rows, and Left/Right walks the controls inside the current row - the options of a choice, the
  * two ends of a stepper, or a row's move buttons. OK activates the control that holds focus, so
  * browsing a row never changes a value by itself. A switch and a picker are the only control in
- * their row: they keep their own Left/Right shortcut because there is no other control to walk to.
+ * their row: Right still changes them in place, while Left stays with the row walk and, at the
+ * row's edge, opens the navigation.
  */
 
 export interface Option<T> {
@@ -50,15 +51,13 @@ export function SettingsRow({ title, hint, children }: { title: string; hint?: s
 
 /**
  * On or off. OK (or a click on the row) flips it; the state is spelled out, not a tick.
- * Left is off and Right is on, so a two-state row answers the remote the same way a
- * two-option choice does - and pressing towards the state it is already in hands the
- * press back instead of swallowing it.
+ * Right also flips it. Left is left to the row walk, so at the edge of the row it opens the
+ * navigation instead of changing the setting.
  */
 export function Switch({ label, checked, onChange }: { label: string; checked: boolean; onChange: (next: boolean) => void }) {
   const ref = useArrows<HTMLLabelElement>((key) => {
-    const next = key === "ArrowRight"
-    if (next === checked) return false
-    onChange(next)
+    if (key !== "ArrowRight") return false
+    onChange(!checked)
     return true
   })
   return (
@@ -132,8 +131,8 @@ export function Stepper({ label, value, min, max, step = 1, format, onChange }: 
 /**
  * A list of values too long or too wordy to sit on the row. The row shows the value in
  * use; OK opens the list, Up/Down picks, OK applies and Back closes without changing
- * anything - both hand focus back to the row. Left/Right steps the value in place, so a
- * one-step change never needs the list at all.
+ * anything - both hand focus back to the row. Right steps the value in place, so a one-step
+ * change never needs the list at all; Left is left to the row walk and the navigation.
  */
 export function Pick<T extends string | number>({ label, value, options, onChange }: {
   label: string
@@ -147,9 +146,10 @@ export function Pick<T extends string | number>({ label, value, options, onChang
   const wasOpen = useRef(false)
   const current = options.find((option) => option.value === value)
   const ref = useArrows<HTMLButtonElement>((key) => {
+    if (key !== "ArrowRight") return false
     const index = options.findIndex((option) => option.value === value)
-    const next = index + (key === "ArrowRight" ? 1 : -1)
-    if (index < 0 || next < 0 || next >= options.length) return false
+    const next = index + 1
+    if (index < 0 || next >= options.length) return false
     onChange(options[next].value)
     return true
   })

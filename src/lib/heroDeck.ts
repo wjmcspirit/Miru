@@ -51,9 +51,16 @@ export function featuredTitles(items: Item[], limit = FEATURED_LIMIT): Item[] {
     seen.add(item.Id)
     eligible.push(item)
   }
-  return eligible
+  const preferred = eligible.filter((item) => !disliked(item))
+  return (preferred.length > 0 ? preferred : eligible)
     .sort((a, b) => addedDate(b) - addedDate(a) || (a.Id < b.Id ? 1 : -1))
     .slice(0, Math.max(limit, 1))
+}
+
+/** A title this viewer scored at four or lower is kept out of featured rotations when possible. */
+function disliked(item: Item) {
+  const rating = item.UserRating ?? item.UserData?.Rating
+  return typeof rating === "number" && Number.isFinite(rating) && rating <= 4
 }
 
 function addedDate(item: Item) {
@@ -194,7 +201,8 @@ export function showHeroDeck(recent: Item[], grid: Item[], limit = HERO_DECK_LIM
     const stamp = Date.parse(item.DateLastMediaAdded || "")
     return Number.isFinite(stamp) ? stamp : 0
   }
-  return oneOfEach([...recent, ...rest])
+  const preferred = [...recent, ...rest].filter((item) => !disliked(item))
+  return oneOfEach(preferred.length > 0 ? preferred : [...recent, ...rest])
     .sort((a, b) => gained(b) - gained(a))
     .slice(0, limit)
 }
@@ -247,7 +255,9 @@ export function recentlyAddedCollections(collections: Item[], limit = 12) {
  * without a hero rather than with a slide that leads nowhere.
  */
 export function favoriteHeroDeck(favorites: Item[], limit = HERO_DECK_LIMIT, avoid = "") {
-  const shuffled = shuffle(oneOfEach(favorites.filter(canFeatureFavorite)))
+  const eligible = oneOfEach(favorites.filter(canFeatureFavorite))
+  const preferred = eligible.filter((item) => !disliked(item))
+  const shuffled = shuffle(preferred.length > 0 ? preferred : eligible)
   if (avoid && shuffled.length > 1 && shuffled[0].Id === avoid) {
     const swap = 1 + Math.floor(Math.random() * (shuffled.length - 1))
     const first = shuffled[0]
@@ -414,7 +424,9 @@ export function movieHeroDeck(candidates: Item[], limit = HERO_DECK_LIMIT, seed?
   const seen = new Set<string>()
   const framed: Item[] = []
   const rest: Item[] = []
-  for (const entry of candidates) {
+  const preferred = candidates.filter((item) => !disliked(item))
+  const pool = preferred.length > 0 ? preferred : candidates
+  for (const entry of pool) {
     if (entry.Type !== "Movie" || !entry.Id || seen.has(entry.Id)) continue
     seen.add(entry.Id)
     if (ownBackdropSrc(entry)) framed.push(entry)

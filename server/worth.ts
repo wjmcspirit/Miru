@@ -83,6 +83,8 @@ export interface WorthOptions {
   exclude?: Iterable<string>
   /** Return every eligible title in rating order for the dedicated browse page. */
   all?: boolean
+  /** This account's own scores, keyed by item id. They steer the shelf without changing a critic score. */
+  personalRatings?: ReadonlyMap<string, number>
 }
 
 /** The cache the index is built from, and the library it is built for. */
@@ -175,12 +177,46 @@ function seededOrder<T extends WorthFilm>(films: T[], seed: string): T[] {
 export function selectWorth(films: WorthFilm[], options: WorthOptions): WorthSelection {
   const excluded = new Set(options.exclude || [])
   const limit = Math.max(0, Math.min(Math.floor(options.limit ?? WORTH_LIMIT), WORTH_LIMIT))
-  // Both films and shows are eligible, but only ones the provider scored at the required level. A
-  // title with no score has nothing to prove it is worth watching tonight.
-  const usable = films.filter(isRatedTitle).filter((film) => !excluded.has(film.id))
+  const personal = options.personalRatings
+  const ownScore = (film: WorthFilm) => {
+    const value = personal?.get(film.id)
+    return typeof value === "number" && Number.isFinite(value) ? value : null
+  }
+  // Genres this viewer has loved. The shelf already prefers the loved title itself, but a rating
+  // of eight or more should also bring its neighbours forward - especially once the loved title is
+  // already on screen and therefore excluded from the row.
+  const lovedGenres = new Map<string, number>()
+  for (const film of films) {
+    const own = ownScore(film)
+    if (own == null || own < 8) continue
+    film.genres.forEach((genre, index) => {
+      const key = genre.toLowerCase()
+      lovedGenres.set(key, Math.max(lovedGenres.get(key) || 0, index === 0 ? 2 : 1))
+    })
+  }
+  const genreAffinity = (film: WorthFilm) =>
+    Math.max(0, ...film.genres.map((genre) => lovedGenres.get(genre.toLowerCase()) || 0))
+  // A title this viewer has scored at four or lower is not a recommendation. The score is not
+  // folded into the critic rating: it is a separate signal that removes a title from the shelf.
+  const usable = films
+    .filter(isRatedTitle)
+    .filter((film) => !excluded.has(film.id))
+    .filter((film) => {
+      const own = ownScore(film)
+      return own === null || own > 4
+    })
   const pool = usable.filter((film) => film.rating >= WORTH_MIN_RATING)
   if (options.all) {
-    const ordered = [...pool].sort((a, b) => b.rating - a.rating || a.entry.item.Name.localeCompare(b.entry.item.Name))
+    const ordered = [...pool].sort((a, b) => {
+      const left = ownScore(a) || 0
+      const right = ownScore(b) || 0
+      return (
+        Number(right >= 8) - Number(left >= 8) ||
+        genreAffinity(b) - genreAffinity(a) ||
+        b.rating - a.rating ||
+        a.entry.item.Name.localeCompare(b.entry.item.Name)
+      )
+    })
     return {
       picks: ordered.map((film) => ({
         entry: film.entry,
@@ -192,7 +228,18 @@ export function selectWorth(films: WorthFilm[], options: WorthOptions): WorthSel
     }
   }
   if (pool.length < WORTH_MIN_ROW || limit < WORTH_MIN_ROW) return { picks: [], threshold: null }
-  const ranked = seededOrder(pool, options.seed)
+  const ranked = seededOrder(pool, options.seed).sort((a, b) => {
+    const left = ownScore(a) || 0
+    const right = ownScore(b) || 0
+    // A personal score of eight or more puts a title ahead of the rest of this seed's order; a
+    // six or seven gets a smaller lift. Both are stable within their own group because the seed
+    // already chose the order.
+    return (
+      Number(right >= 8) - Number(left >= 8) ||
+      genreAffinity(b) - genreAffinity(a) ||
+      Number(right >= 6) - Number(left >= 6)
+    )
+  })
   const target = Math.min(limit, ranked.length)
   const spread: RatedWorthFilm[] = []
   const overflow: RatedWorthFilm[] = []
