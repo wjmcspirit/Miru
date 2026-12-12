@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { useSearchParams } from "react-router-dom"
-import { CARD_SIZES, CARD_STYLES, FAVORITES_NAV_ID, HOME_NAV_ID, WORTH_NAV_ID, isFixedNavId, isLiveTvLibrary, libraryRowId, mergeHomeRows, mergeNavItems, rowSize, sectionTitle } from "../lib/homeLayout"
-import type { HomeCardSize, HomeCardStyle, HomeDensity, HomeRowSetting, HomeStyle, NavItemSetting } from "../lib/types"
+import { CARD_SIZES, CARD_STYLES, FAVORITES_NAV_ID, HOME_NAV_ID, isFixedNavId, isLiveTvLibrary, libraryRowId, mergeHomeRows, mergeNavItems, navDestinationReady, navLabel, rowSize, sectionTitle } from "../lib/homeLayout"
+import type { HomeCardSize, HomeCardStyle, HomeDensity, HomeRowSetting, HomeStyle, Item, NavItemSetting } from "../lib/types"
 import { usePrefs, useSession } from "../session"
 import { Choice, MoveControl, Switch, type Option } from "./SettingsControls"
 
@@ -65,8 +65,8 @@ const TABS: { id: LayoutTab; label: string; hint: string }[] = [
   },
   {
     id: "navigation",
-    label: "Navigation",
-    hint: "Which destinations the top bar holds, and in what order. Home and Favorites are in the list too, so either can be moved or turned off. A hidden library is still in Search, and still has its own row on Home.",
+    label: "Navigation Menu",
+    hint: "Which tabs the top navigation pill holds, and in what order. Home is always first and always on. Collections and Live TV appear in the pill only once you have made a collection or set up Live TV. A hidden library is still in Search, and still has its own row on Home.",
   },
 ]
 
@@ -290,26 +290,34 @@ function AppearanceSettings() {
   )
 }
 
-/** The top bar: which destinations it holds - Home, the libraries and Favorites - and in what order. */
+/** The top navigation pill: which tabs it holds - Home, the libraries and Favorites - and in what order. */
 function NavigationSettings() {
   const { items, ready, moveItem, patchItem } = useNavItems()
   return (
     <section className="settings-section">
       {!ready && <p className="hint">Your libraries appear once the server's libraries load.</p>}
       <div className="row-list">
-        {items.map((item, index) => (
-          <div className={item.visible ? "row-item" : "row-item off"} key={item.id}>
-            <span className="row-item-name">{item.title}</span>
-            <div className="row-item-tools">
-              <MoveControl label={item.title} index={index} count={items.length} onMove={(delta) => moveItem(item.id, delta)} />
-              <Switch
-                label={`${item.title} in the rail`}
-                checked={item.visible}
-                onChange={(visible) => patchItem(item.id, { visible })}
-              />
+        {items.map((item, index) => {
+          const locked = item.id === HOME_NAV_ID
+          return (
+            <div className={item.visible ? "row-item" : "row-item off"} key={item.id}>
+              <span className="row-item-name">
+                {item.title}
+                {locked && <span className="hint"> Always first and always on</span>}
+                {!locked && !item.ready && <span className="hint"> Appears once it has something in it</span>}
+              </span>
+              <div className="row-item-tools">
+                {!locked && <MoveControl label={item.title} index={index - 1} count={items.length - 1} onMove={(delta) => moveItem(item.id, delta)} />}
+                <Switch
+                  label={`${item.title} in the navigation menu`}
+                  checked={locked ? true : item.visible}
+                  disabled={locked}
+                  onChange={(visible) => patchItem(item.id, { visible })}
+                />
+              </div>
             </div>
-          </div>
-        ))}
+          )
+        })}
       </div>
     </section>
   )
@@ -363,14 +371,18 @@ function useHomeRows() {
 function useNavItems() {
   const { libraries } = useSession()
   const { prefs, setPrefs } = usePrefs()
-  /** What the rail calls a destination: the two it always had, or the library's own name. */
+  /** What the pill calls a destination: the two it always had, or the library's own tab name. */
   function title(id: string) {
     if (id === HOME_NAV_ID) return "Home"
-    if (id === WORTH_NAV_ID) return "Worth watching"
     if (id === FAVORITES_NAV_ID) return "Favorites"
-    return libraries.find((library) => library.Id === id)?.Name || "Library"
+    const library = libraries.find((entry) => entry.Id === id)
+    return library ? navLabel(library) : "Library"
   }
-  const items = mergeNavItems(prefs.navItems, libraries).map((item) => ({ ...item, title: title(item.id) }))
+  const items = mergeNavItems(prefs.navItems, libraries).map((item) => ({
+    ...item,
+    title: title(item.id),
+    ready: item.id === HOME_NAV_ID || item.id === FAVORITES_NAV_ID || navDestinationReady(libraries.find((entry) => entry.Id === item.id) as Item),
+  }))
 
   function saveItems(update: (items: NavItemSetting[]) => NavItemSetting[]) {
     setPrefs((current) => {
@@ -385,7 +397,8 @@ function useNavItems() {
     saveItems((list) => {
       const index = list.findIndex((item) => item.id === id)
       const target = index + delta
-      if (index < 0 || target < 0 || target >= list.length) return list
+      // Home is locked in the first place, so nothing is moved above it and it is never moved.
+      if (index < 1 || target < 1 || target >= list.length) return list
       const next = list.slice()
       const [item] = next.splice(index, 1)
       next.splice(target, 0, item)

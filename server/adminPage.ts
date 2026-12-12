@@ -200,7 +200,7 @@ footer { color: var(--quiet); font-size: 12px; margin-top: 34px; text-align: cen
 <body>
 <div class="top">
   <img class="mark" src="${mark}" alt="TUVO" />
-  <div class="brand"><b id="brand-name">TUVO SERVER</b><span>POWERED BY YOU · SERVER ${version}</span></div>
+  <div class="brand"><b id="brand-name">TUVO SERVER</b><span>SERVER ${version}</span></div>
   <div class="spacer"></div>
   <a class="btn ghost" id="open-app" href="/" target="_blank" rel="noreferrer">Open TUVO</a>
   <button class="btn ghost" id="sign-out" hidden>Sign out</button>

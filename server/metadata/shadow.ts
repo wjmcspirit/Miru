@@ -190,7 +190,7 @@ export interface TvmazeShadowComparison {
 const NUMBERING_NOTE =
   "Season and episode numbers, order and counts are each provider's own. TVmaze files specials as " +
   "episodes of their own and TMDb may not; a split season is numbered differently by both. A " +
-  "difference here is not evidence that either provider is wrong, and MIRU never remaps one onto the " +
+  "difference here is not evidence that either provider is wrong, and TUVO never remaps one onto the " +
   "other."
 
 function lowerNames(cast?: MetaCredit[]) {

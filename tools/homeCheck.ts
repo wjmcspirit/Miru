@@ -945,13 +945,39 @@ same(
   ["home", "favorites", "c1", "s1", "l1", "u1"],
 )
 same(
-  "and a destination turned off is gone from the rail rather than moved to an end",
+  "Home is locked: first and always on, even when an older saved list turned it off or moved it",
   railEntries([movies], [
-    { id: HOME_NAV_ID, visible: false },
     { id: "m1", visible: true },
+    { id: HOME_NAV_ID, visible: false },
     { id: FAVORITES_NAV_ID, visible: true },
   ]).map((entry) => railId(entry)),
-  ["m1", "favorites"],
+  ["home", "m1", "favorites"],
+)
+same(
+  "and any other destination turned off is gone from the navigation rather than moved to an end",
+  railEntries([movies, shows], [
+    { id: "m1", visible: false },
+    { id: FAVORITES_NAV_ID, visible: true },
+  ]).map((entry) => railId(entry)),
+  ["home", "favorites", "s1"],
+)
+same(
+  "Worth watching is a row on Home, not a tab: a saved list that still names it draws no such entry",
+  railEntries([movies], [{ id: "worth-watching", visible: true }]).map((entry) => railId(entry)),
+  ["home", "m1", "favorites"],
+)
+same(
+  "Collections and Live TV stay out of the navigation until they hold something",
+  railEntries(
+    [movies, { ...collections, ChildCount: 0 }, { ...live, ChildCount: 0 }],
+    [],
+  ).map((entry) => railId(entry)),
+  ["home", "m1", "favorites"],
+)
+same(
+  "and appear as soon as a collection exists or Live TV is set up",
+  railEntries([movies, { ...collections, ChildCount: 3 }, { ...live, ChildCount: 12 }], []).map((entry) => railId(entry)),
+  ["home", "m1", "c1", "l1", "favorites"],
 )
 same(
   "channel-plugin folders from Jellyfin are kept out of the rail beside Live TV",
@@ -991,11 +1017,13 @@ check(
 )
 
 function mainNavBlock(source: string) {
-  const match = source.match(/className="rail"[^>]*>[\s\S]*?<\/nav>/)
+  const match = source.match(/<header className="topnav">[\s\S]*?<\/header>/)
   return match ? match[0] : ""
 }
 
 function mainNavLabels(source: string) {
+  // The center pill's destinations are built from one list, so the labels that are written out
+  // are the utility pill's; the destinations are read from `destinations` below.
   const block = mainNavBlock(source)
   const labels: string[] = []
   const re = /<NavItem[^>]*label="([^"]+)"/g
@@ -1005,35 +1033,37 @@ function mainNavLabels(source: string) {
 }
 
 const mainNav = mainNavBlock(shell)
-const labels = mainNavLabels(shell)
-check("Home is the first main-rail destination", labels[0] === "Home", labels.join(" → "))
 check(
-  "the rail draws Home, the libraries and Favorites from that one saved list, in its order",
+  "the floating navigation is a center pill of destinations and a utility pill of Search, Settings and Profile",
+  /<nav className="nav-pill"/.test(mainNav) &&
+    /<div className="utility-pill">/.test(mainNav) &&
+    mainNavLabels(shell).join(",") === "Search,Settings" &&
+    mainNav.includes("rail-profile"),
+  mainNavLabels(shell).join(" → "),
+)
+check(
+  "the pill draws Home, the libraries and Favorites from that one saved list, in its order",
   /railEntries\(libraries, prefs\.navItems\)/.test(shell) &&
-    /rail\.map\(\(entry\)/.test(mainNav) &&
-    mainNav.indexOf('label="Home"') > -1 &&
-    mainNav.indexOf('label="Favorites"') > -1 &&
-    !/orderMainRailLibraries|sitting beside Home|ordered\.map/.test(mainNav),
+    /rail\.map\(\(entry\)/.test(shell) &&
+    shell.includes('label: "Home"') &&
+    shell.includes('label: "Favorites"') &&
+    shell.includes("navLabel(entry.library)"),
   "Shell.tsx",
 )
 check(
   "each main destination uses its own icon component",
-  mainNav.includes("<HomeIcon") &&
-    shell.includes("libraryNavIcon(entry.library)") &&
+  shell.includes("<HomeIcon") &&
+    shell.includes("libraryNavIcon(entry.library, size)") &&
     shell.includes('type="tvshows"') &&
     shell.includes('type="movies"') &&
     shell.includes('type="boxsets"') &&
     shell.includes('type="livetv"') &&
-    mainNav.includes("<HeartIcon"),
+    shell.includes("<HeartIcon"),
   "Shell.tsx",
 )
 check(
-  "Search and Settings stay in the rail's right-hand group",
-  !mainNav.includes('label="Search"') &&
-    !mainNav.includes('label="Settings"') &&
-    shell.includes('className="side-end"') &&
-    shell.includes('label="Search"') &&
-    shell.includes('label="Settings"'),
+  "the phone's bottom bar draws the same destinations, and no sidebar or More sheet remains",
+  /<nav className="mobile-bottom-nav"/.test(shell) && !shell.includes("mobile-more") && !shell.includes('className="rail"'),
   "Shell.tsx",
 )
 
