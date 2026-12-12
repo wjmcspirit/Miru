@@ -15,13 +15,13 @@
     <!-- Voice search asks the television's own recognizer to listen (see VoiceSearchPlugin). From
          Android 11 an app only sees the packages it names here, so without this the device would
          look like one with no voice input at all. The recognizer owns the microphone while its
-         screen is open, which is why Miru asks for no RECORD_AUDIO permission. -->
+         screen is open, which is why Tuvo asks for no RECORD_AUDIO permission. -->
     <queries>
         <intent>
             <action android:name="android.intent.action.RECOGNIZE_SPEECH" />
         </intent>
         <!-- The trailer sheet hands a video to the YouTube app when the embed cannot play
-             (see LinksPlugin). Naming the package is what lets Miru see it at all. -->
+             (see LinksPlugin). Naming the package is what lets Tuvo see it at all. -->
         <package android:name="com.google.android.youtube.tv" />
     </queries>
 

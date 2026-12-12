@@ -25,7 +25,7 @@ const SEAT_MS = 15 * 60 * 1000
 
 export function keptDeck(seat: string) {
   try {
-    const kept = sessionStorage.getItem(`miru.hero.${seat}`)
+    const kept = sessionStorage.getItem(`tuvo.hero.${seat}`)
     if (!kept) return null
     const held = JSON.parse(kept) as Seat
     if (!held || !Array.isArray(held.deck) || !held.deck.length) return null
@@ -41,7 +41,7 @@ export function keptDeck(seat: string) {
 export function keepDeck(seat: string, deck: Item[]) {
   if (!deck.length) return
   try {
-    sessionStorage.setItem(`miru.hero.${seat}`, JSON.stringify({ at: Date.now(), deck } satisfies Seat))
+    sessionStorage.setItem(`tuvo.hero.${seat}`, JSON.stringify({ at: Date.now(), deck } satisfies Seat))
   } catch {
     // A full or disabled session store costs a fresher deck, not the page.
   }
@@ -55,7 +55,7 @@ export function keepDeck(seat: string, deck: Item[]) {
  * and a new session still gets a new pick.
  */
 export function heroSeed() {
-  const key = "miru.hero.seed"
+  const key = "tuvo.hero.seed"
   const kept = sessionStorage.getItem(key)
   if (kept) return Number(kept) || 1
   const fresh = 1 + Math.floor(Math.random() * 2147483646)

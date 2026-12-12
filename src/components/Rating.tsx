@@ -56,7 +56,7 @@ export function useItemRating(item: Item) {
 
 /**
  * The scores a title states in one line: the external score in the app's gold, then the viewer's
- * own score in Miru blue, then a server badge only once more than one account has rated it.
+ * own score in Tuvo blue, then a server badge only once more than one account has rated it.
  */
 export function RatingBadges({ item, className = "" }: { item: Item; className?: string }) {
   const { prefs } = usePrefs()

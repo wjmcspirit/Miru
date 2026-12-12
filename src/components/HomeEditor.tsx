@@ -13,7 +13,7 @@ import { Choice, MoveControl, Switch, type Option } from "./SettingsControls"
  * then Home's rows, then the top bar. That mixed two kinds of setting in one scroll and made each
  * of them harder to find, so the three are separated here. Nothing about what a setting *means*
  * changed: every control reads and writes the same saved preference it always did, from the same
- * `prefs` object `lib/storage` persists, so leaving the page, reloading it or restarting Miru
+ * `prefs` object `lib/storage` persists, so leaving the page, reloading it or restarting Tuvo
  * cannot change an answer.
  *
  * The tabs are held in the address (`/settings/customize?tab=appearance`) rather than in component
@@ -250,7 +250,7 @@ function HomeExperience({ sizes, onSizes }: { sizes: boolean; onSizes: (next: bo
   )
 }
 
-/** The poster size and default card shape used throughout Miru. */
+/** The poster size and default card shape used throughout Tuvo. */
 function AppearanceSettings() {
   const { prefs, setPrefs } = usePrefs()
   const label = CARD_SIZES.find((size) => size.id === prefs.posterSize)?.label || "Medium"

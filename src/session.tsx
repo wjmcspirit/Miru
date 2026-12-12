@@ -96,7 +96,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => watchPrefs(() => setPrefsState(loadPrefs())), [])
 
   // The saved server and sign-in live in the WebView's own store, and that store is not
-  // permanent: Miru clears it to repair a launch that died before the app came up, and a
+  // permanent: Tuvo clears it to repair a launch that died before the app came up, and a
   // store damaged by an abrupt kill can stop keeping anything at all. The shell keeps a copy,
   // so a launch that starts without a session takes that one back instead of asking the
   // viewer to sign in again. See `lib/sessionRestore` for what a late answer may and may not do.
@@ -240,7 +240,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         try {
           const info = await api.publicInfo()
           // Jellyfin answers this request too. Taking its address would show its sign-in page,
-          // which refuses the Miru password, so it is turned away here instead.
+          // which refuses the Tuvo password, so it is turned away here instead.
           if (isJellyfin(info)) {
             throw new Error("That address is a Jellyfin server, not TUVO. TUVO runs on its own port beside it.")
           }

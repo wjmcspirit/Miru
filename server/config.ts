@@ -2,13 +2,14 @@ import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto"
 import { promises as fs } from "node:fs"
 import os from "node:os"
 import path from "node:path"
+import { LEGACY_HOME_FOLDERS, LEGACY_SERVER_NAMES } from "../shared/legacyNames"
 
 /**
  * The settings file of a TUVO server, kept beside the app's own data rather than in the folder
  * the code lives in, so a server installed once keeps its folders, accounts and history.
  */
 
-export interface MiruConfig {
+export interface TuvoConfig {
   version: 1
   setupComplete: boolean
   serverName: string
@@ -26,7 +27,7 @@ export interface MiruConfig {
    * a response.
    */
   tmdbApiKey?: string
-  /** Tunarr endpoints used by Miru Server's standalone Live TV library. */
+  /** Tunarr endpoints used by Tuvo Server's standalone Live TV library. */
   tunarrPlaylistUrl?: string
   tunarrXmltvUrl?: string
   /** Unified Live TV sources, mapped channels and scheduled recordings. */
@@ -46,7 +47,7 @@ export const DEFAULT_HOST = "0.0.0.0"
 export const SPARE_PORTS = [8097, 8098, 8099, 8100]
 
 export function homeDir() {
-  return process.env.MIRU_HOME || path.join(process.env.APPDATA || path.join(os.homedir(), ".miru"), "Miru")
+  return process.env.TUVO_HOME || path.join(process.env.APPDATA || path.join(os.homedir(), ".tuvo"), "Tuvo")
 }
 
 /**
@@ -55,30 +56,34 @@ export function homeDir() {
  * rather than starting from nothing.
  */
 export async function adoptLegacyHome(): Promise<void> {
-  if (process.env.MIRU_HOME) return
-  const base = process.env.APPDATA || path.join(os.homedir(), ".miru")
-  const current = path.join(base, "Miru")
-  const legacy = path.join(base, "Mirufin")
+  if (process.env.TUVO_HOME) return
+  const base = process.env.APPDATA || path.join(os.homedir(), ".tuvo")
+  const current = path.join(base, "Tuvo")
+  for (const name of LEGACY_HOME_FOLDERS) {
+    if (await adoptFolder(path.join(base, name), current)) return
+  }
+}
+
+/** Moves one older settings folder into place. Returns true once the new folder holds settings. */
+async function adoptFolder(legacy: string, current: string): Promise<boolean> {
   // The new folder may already exist because the executable unpacks its web files there. Only a
   // settings file in it means this server has already started under the new name.
   try {
     await fs.access(path.join(current, "config.json"))
-    return
+    return true
   } catch {
     // No settings under the new name yet.
   }
   try {
     await fs.access(legacy)
   } catch {
-    return
+    return false
   }
   // A folder held open by a server that is still running cannot be moved, so it is merged instead:
   // the settings travel to the new folder and the unpacked web app already there stays.
   const moved = await fs.rename(legacy, current).then(() => true, () => false)
   if (!moved) await fs.cp(legacy, current, { recursive: true, force: false }).catch(() => {})
-  const file = path.join(current, "config.json")
-  const raw = await fs.readFile(file, "utf8").catch(() => "")
-  if (raw.includes("Mirufin")) await fs.writeFile(file, raw.replace(/Mirufin/g, "Miru"), "utf8").catch(() => {})
+  return true
 }
 
 export function configPath() {
@@ -89,7 +94,7 @@ export function dataDir() {
   return path.join(homeDir(), "data")
 }
 
-export function freshConfig(): MiruConfig {
+export function freshConfig(): TuvoConfig {
   const name = (os.hostname() || "TUVO").replace(/\.local$/i, "")
   return {
     version: 1,
@@ -106,17 +111,17 @@ export function freshConfig(): MiruConfig {
   }
 }
 
-export async function loadConfig(): Promise<MiruConfig | null> {
+export async function loadConfig(): Promise<TuvoConfig | null> {
   try {
     // A byte order mark at the front of the file is not JSON, and a settings file written that way
     // would otherwise read as missing and be replaced by a fresh one. It is dropped here so a
     // server whose settings file already has one keeps its folders, account and port.
     const text = (await fs.readFile(configPath(), "utf8")).replace(/^\uFEFF/, "")
-    const raw = JSON.parse(text) as Partial<MiruConfig>
+    const raw = JSON.parse(text) as Partial<TuvoConfig>
     // A server set up before the rename keeps its settings, but an untouched default name still
     // reads as the old brand. Only the exact default is moved; a name the viewer chose is theirs.
     const hostName = (os.hostname() || "TUVO").replace(/\.local$/i, "")
-    if (raw.serverName === `${hostName} Miru` || raw.serverName === "Miru Server") {
+    if (raw.serverName && LEGACY_SERVER_NAMES.some((name) => raw.serverName === name || raw.serverName === `${hostName} ${name}`)) {
       raw.serverName = hostName ? `${hostName} TUVO` : "TUVO SERVER"
     }
     const base = freshConfig()
@@ -135,7 +140,7 @@ export async function loadConfig(): Promise<MiruConfig | null> {
   }
 }
 
-export async function saveConfig(config: MiruConfig): Promise<void> {
+export async function saveConfig(config: TuvoConfig): Promise<void> {
   await fs.mkdir(homeDir(), { recursive: true })
   const file = configPath()
   const temporary = `${file}.tmp`
@@ -163,19 +168,19 @@ export function hashPassword(password: string) {
   return { salt, hash }
 }
 
-export function passwordMatches(config: MiruConfig, password: string) {
+export function passwordMatches(config: TuvoConfig, password: string) {
   if (!config.passwordHash || !config.passwordSalt) return password === ""
   const given = scryptSync(password, config.passwordSalt, 64)
   const stored = Buffer.from(config.passwordHash, "hex")
   return given.length === stored.length && timingSafeEqual(given, stored)
 }
 
-export function hasPassword(config: MiruConfig) {
+export function hasPassword(config: TuvoConfig) {
   return Boolean(config.passwordHash)
 }
 
 /** The ports to try, in order, before giving up: the chosen one then the spares. */
-export function candidatePorts(config: MiruConfig) {
+export function candidatePorts(config: TuvoConfig) {
   const wanted = Number(config.port) || DEFAULT_PORT
   return [wanted, ...SPARE_PORTS.filter((port) => port !== wanted)]
 }

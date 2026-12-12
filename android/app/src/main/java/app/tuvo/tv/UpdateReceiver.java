@@ -1,17 +1,17 @@
-package app.miru.tv;
+package app.tuvo.tv;
 
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 
 /**
- * Android terminates Miru to apply an in-place update, so the viewer is dropped
- * on the TV home screen and has to find the app again. This brings Miru straight
+ * Android terminates Tuvo to apply an in-place update, so the viewer is dropped
+ * on the TV home screen and has to find the app again. This brings Tuvo straight
  * back after the update is installed, using a clean task so no half-dead task from
  * before the update is resumed.
  *
  * The start is best effort: Android may refuse a background activity start, in which
- * case opening Miru from the TV home screen still works exactly as before.
+ * case opening Tuvo from the TV home screen still works exactly as before.
  */
 public class UpdateReceiver extends BroadcastReceiver {
     @Override
@@ -21,7 +21,7 @@ public class UpdateReceiver extends BroadcastReceiver {
             String installed = context.getPackageManager()
                 .getPackageInfo(context.getPackageName(), 0)
                 .versionName;
-            context.getSharedPreferences("miru.updater", Context.MODE_PRIVATE)
+            context.getSharedPreferences("tuvo.updater", Context.MODE_PRIVATE)
                 .edit()
                 .putString("installedVersion", installed == null ? "" : installed)
                 .apply();

@@ -1,3 +1,4 @@
+import "./legacyEnv"
 import { spawn } from "node:child_process"
 import { promises as fs } from "node:fs"
 import path from "node:path"
@@ -6,7 +7,7 @@ import { DEFAULT_PORT, adoptLegacyHome, homeDir, loadConfig } from "./config"
 import { startServer } from "./start"
 
 /**
- * The single-file build: `Miru Server.exe` has the server and the built web app inside it, so
+ * The single-file build: `Tuvo Server.exe` has the server and the built web app inside it, so
  * the machine it is installed on needs no Node.js and no source tree.
  *
  * The web files are unpacked once per build into the server's own folder and served from there,
@@ -29,7 +30,7 @@ interface WebManifest {
 const MANIFEST_ASSET = "app-manifest.json"
 
 /** Set by the tray for the server it starts, so that server does not try to start a tray itself. */
-const TRAY_SERVER = "MIRU_TRAY_SERVER"
+const TRAY_SERVER = "TUVO_TRAY_SERVER"
 
 async function unpackWebApp(): Promise<string> {
   const manifest = JSON.parse(new TextDecoder().decode(getAsset(MANIFEST_ASSET))) as WebManifest
@@ -74,7 +75,7 @@ function startTray(launcher: string, beside: string) {
   child.unref()
 }
 
-/** Whether a Miru server answers on this port. Another server on it does not count. */
+/** Whether a Tuvo server answers on this port. Another server on it does not count. */
 async function answers(port: number) {
   try {
     const response = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(1500) })
@@ -102,12 +103,12 @@ async function waitForServer(configured: number, milliseconds: number) {
 
 async function main() {
   const beside = path.dirname(process.execPath)
-  const launcher = path.join(beside, "Miru Server.vbs")
+  const launcher = path.join(beside, "Tuvo Server.vbs")
   if (process.env[TRAY_SERVER] !== "1" && (await exists(launcher))) {
     console.log("Starting TUVO in the system tray. Look for the TUVO icon beside the clock.")
     startTray(launcher, beside)
     const configured = (await loadConfig().catch(() => null))?.port ?? DEFAULT_PORT
-    const port = Number(process.env.MIRU_PORT) || configured
+    const port = Number(process.env.TUVO_PORT) || configured
     if (await waitForServer(port, 25000)) return
     console.log(`The tray did not start a server on port ${port}, so this window will run it instead.`)
   }

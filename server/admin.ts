@@ -4,7 +4,8 @@ import os from "node:os"
 import path from "node:path"
 import { randomBytes } from "node:crypto"
 import { spawn } from "node:child_process"
-import { hasPassword, passwordMatches, serverAddresses, type MiruConfig } from "./config"
+import { LEGACY_STARTUP_NAMES } from "../shared/legacyNames"
+import { hasPassword, passwordMatches, serverAddresses, type TuvoConfig } from "./config"
 import type { ScanState } from "./scanJob"
 import { invalidateTunarr } from "./tunarr"
 import type { SkipRange } from "./segments"
@@ -31,8 +32,8 @@ export interface AdminStats {
 }
 
 export interface AdminBridge {
-  config: () => MiruConfig
-  persist: (config: MiruConfig) => Promise<void>
+  config: () => TuvoConfig
+  persist: (config: TuvoConfig) => Promise<void>
   apply: (next: { serverName?: string; userName?: string; password?: string; folders?: string[] }) => Promise<void>
   /** Whether TMDb has a key, and whether an environment variable overrides a saved one. */
   tmdb: () => { configured: boolean; saved: boolean; fromEnvironment: boolean }
@@ -58,7 +59,7 @@ export interface AdminBridge {
   requestShutdown: () => void
 }
 
-const SESSION_COOKIE = "miru_admin"
+const SESSION_COOKIE = "tuvo_admin"
 const sessions = new Map<string, number>()
 const SESSION_MS = 12 * 60 * 60 * 1000
 
@@ -572,11 +573,14 @@ export async function handleAdmin(
  */
 const STARTUP_KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run"
 
-export function setStartup(enabled: boolean, launcher: string) {
-  if (process.platform !== "win32") return Promise.resolve()
-  const args = enabled
-    ? ["add", STARTUP_KEY, "/v", "Miru Server", "/t", "REG_SZ", "/d", `wscript.exe "${launcher}"`, "/f"]
-    : ["delete", STARTUP_KEY, "/v", "Miru Server", "/f"]
+export async function setStartup(enabled: boolean, launcher: string) {
+  if (process.platform !== "win32") return
+  // An entry an older version wrote points at a launcher that no longer exists: drop it either way.
+  for (const name of LEGACY_STARTUP_NAMES) await runReg(["delete", STARTUP_KEY, "/v", name, "/f"])
+  await runReg(enabled ? ["add", STARTUP_KEY, "/v", "Tuvo Server", "/t", "REG_SZ", "/d", `wscript.exe "${launcher}"`, "/f"] : ["delete", STARTUP_KEY, "/v", "Tuvo Server", "/f"])
+}
+
+function runReg(args: string[]) {
   return new Promise<void>((resolve) => {
     const child = spawn("reg", args, { windowsHide: true, stdio: "ignore" })
     child.on("error", () => resolve())
@@ -587,12 +591,12 @@ export function setStartup(enabled: boolean, launcher: string) {
 export function startupEnabled() {
   if (process.platform !== "win32") return Promise.resolve(false)
   return new Promise<boolean>((resolve) => {
-    const child = spawn("reg", ["query", STARTUP_KEY, "/v", "Miru Server"], { windowsHide: true })
+    const child = spawn("reg", ["query", STARTUP_KEY, "/v", "Tuvo Server"], { windowsHide: true })
     let output = ""
     child.stdout?.on("data", (chunk: Buffer) => {
       output += chunk.toString()
     })
     child.on("error", () => resolve(false))
-    child.on("exit", (code) => resolve(code === 0 && output.includes("Miru Server")))
+    child.on("exit", (code) => resolve(code === 0 && output.includes("Tuvo Server")))
   })
 }

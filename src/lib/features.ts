@@ -137,7 +137,7 @@ async function featureRequest<T>(path: string, init?: RequestInit): Promise<T> {
   headers.set("X-Emby-Authorization", authorization)
   headers.set("Accept", "application/json")
   if (init?.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json")
-  const response = await fetch(jellyfinFetchUrl(`/miru/features${path}`), {
+  const response = await fetch(jellyfinFetchUrl(`/tuvo/features${path}`), {
     ...init,
     headers,
     cache: "no-store",

@@ -1,11 +1,11 @@
 # Metadata (TMDb)
 
-Miru's library is built from file and folder names, so it knows a title's name, year and runtime and
+Tuvo's library is built from file and folder names, so it knows a title's name, year and runtime and
 nothing else. The Details pages fill the rest — synopsis, cast and characters, crew, studios,
 countries, language, certification, rating and (for shows) season counts — from
 [The Movie Database](https://www.themoviedb.org/), when the server has a key.
 
-Miru works fully without a key. The Details pages then show only what the library knows, and one
+Tuvo works fully without a key. The Details pages then show only what the library knows, and one
 quiet line says why the extra panels are absent. Nothing is invented, and no placeholder cast or
 rating is ever drawn.
 
@@ -14,17 +14,17 @@ rating is ever drawn.
 The key is read on the server and never reaches a browser. Either:
 
 - **Dashboard** — open the dashboard (`http://127.0.0.1:8097/admin` on the machine running the server), find
-  the *Metadata* card, paste the key and press *Save key*. It is written to `%APPDATA%\Miru\config.json` and
+  the *Metadata* card, paste the key and press *Save key*. It is written to `%APPDATA%\Tuvo\config.json` and
   used by the next lookup, with no restart. The box is masked and the saved key is never sent back to the
   page; type a new one to replace it, or press *Remove saved key* to clear it.
-- **Environment** — set `MIRU_TMDB_KEY` (or `TMDB_API_KEY`) before starting the server. Use this for
+- **Environment** — set `TUVO_TMDB_KEY` (or `TMDB_API_KEY`) before starting the server. Use this for
   a development checkout:
   ```bash
-  MIRU_TMDB_KEY=your-key npm run server
+  TUVO_TMDB_KEY=your-key npm run server
   ```
   An environment key takes precedence over one saved in the dashboard.
-- **Settings file** — add `"tmdbApiKey": "your-key"` to `%APPDATA%\Miru\config.json` (on Linux/macOS,
-  `~/.miru` or the folder named by `MIRU_HOME`). The Dashboard's own settings always preserve this field
+- **Settings file** — add `"tmdbApiKey": "your-key"` to `%APPDATA%\Tuvo\config.json` (on Linux/macOS,
+  `~/.tuvo` or the folder named by `TUVO_HOME`). The Dashboard's own settings always preserve this field
   when it saves, so a rename or folder change does not wipe it.
 
 A free key is available from your TMDb account under *Settings → API*. Do not commit a key, and do
@@ -47,7 +47,7 @@ not put one in the web app: the browser only ever asks this server for the answe
 - **Never overwriting.** Retrieved details only fill gaps. A synopsis, cast, studio or rating the
   library already has — from a sidecar file, or from you — is kept. Local, retrieved and
   user-corrected values therefore stay distinguishable.
-- **Caching.** Answers are cached on disk under `%APPDATA%\Miru\data\meta` for 30 days, and searches
+- **Caching.** Answers are cached on disk under `%APPDATA%\Tuvo\data\meta` for 30 days, and searches
   for a week. A film's page, season by season, asks TMDb once.
 - **Pacing.** Lookups go through a small queue — at most two at a time, never back to back — so a
   library of thousands of titles cannot flood the provider or trip its rate limit. A failed lookup
@@ -101,7 +101,7 @@ A second, keyless provider is available for backend evaluation. It reads Wikidat
 claims and never replaces TMDb: details pages, search results, matching, artwork, the manager and
 playback all continue to use the TMDb provider exactly as before.
 
-- **Evaluation route.** `GET /miru/meta/shadow/wikidata/{itemId}` returns the item's already-stored
+- **Evaluation route.** `GET /tuvo/meta/shadow/wikidata/{itemId}` returns the item's already-stored
   TMDb match and cached details (never a new TMDb lookup), the Wikidata result, candidate matches
   when the title is ambiguous, and a field-by-field comparison. It is authenticated but is not
   called by the web app.
@@ -122,7 +122,7 @@ playback all continue to use the TMDb provider exactly as before.
   files are never written by this provider.
 - **Pacing.** Requests are made one at a time, six seconds apart, matching Wikimedia's
   unidentified-client budget. A deployment with a contact URL or email can set
-  `MIRU_WIKIDATA_USER_AGENT`; relinquishing the default does not raise the request rate.
+  `TUVO_WIKIDATA_USER_AGENT`; relinquishing the default does not raise the request rate.
 - **Licence.** Wikidata structured data is CC0 1.0. The provider carries that attribution in its
   provider metadata.
 
@@ -133,7 +133,7 @@ a film's synopsis and plot, a show's description and premise. It is backend-only
 TMDb still draws every page, Wikidata is still the supplemental provider, and Wikipedia never
 replaces, overwrites or interferes with either.
 
-- **Evaluation route.** `GET /miru/meta/shadow/wikipedia/{itemId}` returns the item's already-stored
+- **Evaluation route.** `GET /tuvo/meta/shadow/wikipedia/{itemId}` returns the item's already-stored
   TMDb match and cached synopsis (never a new TMDb lookup), the Wikipedia reading, the article it
   came from with its attribution, candidates when the title is ambiguous, and whether the article's
   year agrees with the library's. It is authenticated but is not called by the web app.
@@ -166,7 +166,7 @@ replaces, overwrites or interferes with either.
   persisted at all — only an explicit correction would be.
 - **Pacing.** Requests are made one at a time, a second apart, with a 15-second timeout, a bounded
   retry that honours `Retry-After`, and a ten-minute failure cache so a broken lookup is not retried
-  on every view. A deployment with a contact URL or email can set `MIRU_WIKIPEDIA_USER_AGENT`.
+  on every view. A deployment with a contact URL or email can set `TUVO_WIKIPEDIA_USER_AGENT`.
 - **Licence of the code, not the text.** The provider reads the public MediaWiki Action API. The text
   it returns remains Wikipedia's, under the licence recorded beside it.
 
@@ -176,7 +176,7 @@ A fourth, keyless provider answers questions about television: series details, c
 names, crew by role, seasons, and every episode with its air date, runtime and summary. It is
 backend-only and shadow-only. TVmaze never replaces TMDb, and it is never used to identify a film.
 
-- **Evaluation route.** `GET /miru/meta/shadow/tvmaze/{itemId}` returns the item's already-stored
+- **Evaluation route.** `GET /tuvo/meta/shadow/tvmaze/{itemId}` returns the item's already-stored
   TMDb match and cached details (never a new TMDb lookup), the TVmaze series, cast, crew, seasons and
   episode totals, candidates when the title is ambiguous, and a comparison of the series fields, the
   cast and the episodes. It is authenticated but is not called by the web app.
@@ -190,7 +190,7 @@ backend-only and shadow-only. TVmaze never replaces TMDb, and it is never used t
   episode numbers, their order and their counts are TVmaze's own and are stored exactly as it states
   them. Specials are kept, not dropped: an episode with no number is keyed beside the numbered ones
   (`0:special-1`), an episode that repeats a number gets its own key rather than overwriting the
-  first, and nothing is renumbered by position. MIRU never maps TVmaze numbering onto TMDb's.
+  first, and nothing is renumbered by position. TUVO never maps TVmaze numbering onto TMDb's.
 - **Artwork is not adopted.** TVmaze returns image URLs (`sourceImages` on a reading, `image` on an
   episode). They are reported for evaluation and nothing else: no poster, backdrop or episode image
   is downloaded, cached, displayed or chosen, `images()` always returns empty and
@@ -213,7 +213,7 @@ backend-only and shadow-only. TVmaze never replaces TMDb, and it is never used t
 - **Pacing.** One request at a time, just over half a second apart, inside TVmaze's published limit
   of roughly twenty calls in ten seconds. A 15-second timeout, a bounded retry that honours
   `Retry-After`, and a ten-minute failure cache keep a broken lookup from becoming a request loop. A
-  deployment with a contact URL or email can set `MIRU_TVMAZE_USER_AGENT`.
+  deployment with a contact URL or email can set `TUVO_TVMAZE_USER_AGENT`.
 - **Cast coverage is not completeness.** TVmaze lists a show's billed cast, not its guest cast, so a
   long-running anthology can legitimately return one credit. Coverage is reported as a count rather
   than claimed as complete.

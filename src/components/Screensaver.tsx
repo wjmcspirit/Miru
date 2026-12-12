@@ -46,13 +46,13 @@ export function Screensaver() {
     }
     window.addEventListener("pointermove", wake)
     window.addEventListener("keydown", wake)
-    window.addEventListener("miru-screensaver", preview)
+    window.addEventListener("tuvo-screensaver", preview)
     return () => {
       window.clearTimeout(timer)
       window.clearTimeout(fade)
       window.removeEventListener("pointermove", wake)
       window.removeEventListener("keydown", wake)
-      window.removeEventListener("miru-screensaver", preview)
+      window.removeEventListener("tuvo-screensaver", preview)
     }
   }, [phone, prefs.screensaverMinutes])
 

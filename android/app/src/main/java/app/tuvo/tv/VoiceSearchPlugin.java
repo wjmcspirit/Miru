@@ -1,4 +1,4 @@
-package app.miru.tv;
+package app.tuvo.tv;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
@@ -27,7 +27,7 @@ import java.util.ArrayList;
  * back to the page.
  *
  * Nothing here records anything: the recognizer activity owns the microphone for as long as it is
- * on screen, so Miru asks for no `RECORD_AUDIO` permission and can listen no longer than the
+ * on screen, so Tuvo asks for no `RECORD_AUDIO` permission and can listen no longer than the
  * viewer keeps that screen open. A television with no recognizer installed says so rather than
  * failing on a press, and the search field keeps working as it always did.
  */

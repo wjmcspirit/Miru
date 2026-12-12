@@ -1,5 +1,5 @@
 export const UPDATE_MANIFEST_URL =
-  "https://raw.githubusercontent.com/wjmcspirit/miru/main/updates/manifest.json"
+  "https://raw.githubusercontent.com/wjmcspirit/Miru/main/updates/manifest.json"
 
 export interface UpdateArtifact {
   version: string
@@ -11,7 +11,7 @@ export interface UpdateArtifact {
   sha256: string
 }
 
-export interface MiruUpdateManifest {
+export interface TuvoUpdateManifest {
   schemaVersion: 1
   server: UpdateArtifact | null
   android: UpdateArtifact | null
@@ -54,8 +54,8 @@ function artifact(value: unknown, extension: ".msi" | ".apk"): UpdateArtifact | 
   }
   const expectedPath =
     extension === ".apk"
-      ? "/wjmcspirit/miru/releases/latest/download/miru.apk"
-      : "/wjmcspirit/miru/releases/latest/download/Miru-Server.msi"
+      ? "/wjmcspirit/Miru/releases/latest/download/tuvo.apk"
+      : "/wjmcspirit/Miru/releases/latest/download/Tuvo-Server.msi"
   if (
     parsed.protocol !== "https:" ||
     parsed.hostname !== "github.com" ||
@@ -101,7 +101,7 @@ function artifact(value: unknown, extension: ".msi" | ".apk"): UpdateArtifact | 
   }
 }
 
-export function parseUpdateManifest(value: unknown): MiruUpdateManifest {
+export function parseUpdateManifest(value: unknown): TuvoUpdateManifest {
   if (!value || typeof value !== "object") throw new Error("TUVO's update manifest is not valid JSON.")
   const record = value as Record<string, unknown>
   if (record.schemaVersion !== 1) throw new Error("This TUVO update manifest version is not supported.")
@@ -112,8 +112,8 @@ export function parseUpdateManifest(value: unknown): MiruUpdateManifest {
   }
 }
 
-/** Load the single public manifest from Miru's default branch. */
-export async function fetchUpdateManifest(fetcher: ManifestFetcher = fetch as ManifestFetcher): Promise<MiruUpdateManifest | null> {
+/** Load the single public manifest from Tuvo's default branch. */
+export async function fetchUpdateManifest(fetcher: ManifestFetcher = fetch as ManifestFetcher): Promise<TuvoUpdateManifest | null> {
   const response = await fetcher(UPDATE_MANIFEST_URL, {
     headers: { Accept: "application/json" },
     cache: "no-store",

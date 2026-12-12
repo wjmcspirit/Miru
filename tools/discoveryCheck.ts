@@ -46,8 +46,8 @@ function installStore() {
     setItem: (key: string, value: string) => void store.set(key, String(value)),
   }
   ;(globalThis as unknown as { location: { port: string } }).location = { port: "" }
-  store.set("miru.server", "http://server")
-  store.set("miru.token", "token")
+  store.set("tuvo.server", "http://server")
+  store.set("tuvo.token", "token")
 }
 
 /** Every request the app made, in order, so a check can read what the server was asked. */

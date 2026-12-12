@@ -4,20 +4,27 @@ param([switch]$SelfTest, [string]$Exe = "")
 
 $ErrorActionPreference = "Stop"
 
-$home_ = Join-Path $env:APPDATA "Miru"
+$home_ = Join-Path $env:APPDATA "Tuvo"
 $configFile = Join-Path $home_ "config.json"
 $logDir = Join-Path $home_ "logs"
 $trayLog = Join-Path $logDir "tray.log"
 # A tray installed before the rename finds its settings in the old folder; they move once, here.
-$legacyHome = Join-Path $env:APPDATA "Mirufin"
-if (-not (Test-Path $home_) -and (Test-Path $legacyHome)) {
-  try { Move-Item -Path $legacyHome -Destination $home_ -Force }
-  catch { Copy-Item -Path $legacyHome -Destination $home_ -Recurse -Force }
+foreach ($legacyName in @("Miru", "Mirufin")) {
+  $legacyHome = Join-Path $env:APPDATA $legacyName
+  if (-not (Test-Path (Join-Path $home_ "config.json")) -and (Test-Path $legacyHome)) {
+    try { Move-Item -Path $legacyHome -Destination $home_ -Force }
+    catch { Copy-Item -Path $legacyHome -Destination $home_ -Recurse -Force }
+  }
 }
 New-Item -ItemType Directory -Force -Path $home_, $logDir | Out-Null
-# The same goes for the sign-in entry written by the old tray: it points at a file that the
-# installer removes, so it would fail at every sign-in if it were left behind.
-Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "Mirufin Server" -ErrorAction SilentlyContinue
+# The same goes for the sign-in entry written by an old tray: it points at a file that the
+# installer removes, so it would fail at every sign-in if it were left behind. If one was there the
+# viewer had start-at-sign-in on, so it is replaced by the new entry rather than just dropped.
+$legacyRun = $false
+foreach ($legacyEntry in @("Miru Server", "Mirufin Server")) {
+  if (Get-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name $legacyEntry -ErrorAction SilentlyContinue) { $legacyRun = $true }
+  Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name $legacyEntry -ErrorAction SilentlyContinue
+}
 # A few lines per start, so a tray that never shows an icon leaves an answer behind.
 function Write-TrayLog([string]$text) {
   ((Get-Date -Format 's') + ' ' + $text) | Add-Content -Path $trayLog -Encoding UTF8
@@ -39,10 +46,13 @@ Add-Type -AssemblyName System.Drawing
 $root = Split-Path -Parent $PSScriptRoot
 # An installed server is one executable; a source checkout is a bundle Node runs. The tray starts
 # whichever of the two is beside it.
-$bundle = if ($Exe) { $Exe } else { Join-Path $root "node_modules\.miru\mediaServer.mjs" }
-$launcher = Join-Path $root "Miru Server.vbs"
+$bundle = if ($Exe) { $Exe } else { Join-Path $root "node_modules\.tuvo\mediaServer.mjs" }
+$launcher = Join-Path $root "Tuvo Server.vbs"
 $startupKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
-$startupName = "Miru Server"
+$startupName = "Tuvo Server"
+if ($legacyRun) {
+  try { Set-ItemProperty -Path $startupKey -Name $startupName -Value ('wscript.exe "' + $launcher + '"') } catch { }
+}
 
 $script:server = $null
 $script:serverPid = $null
@@ -89,12 +99,12 @@ function Start-Server {
   }
   if ($Exe) {
     # Tells the executable it was started to serve, not to hand over to a tray of its own.
-    $previous = $env:MIRU_TRAY_SERVER
-    $env:MIRU_TRAY_SERVER = "1"
+    $previous = $env:TUVO_TRAY_SERVER
+    $env:TUVO_TRAY_SERVER = "1"
     try {
       $script:server = Start-Process -FilePath $bundle @shared
     } finally {
-      $env:MIRU_TRAY_SERVER = $previous
+      $env:TUVO_TRAY_SERVER = $previous
     }
   } else {
     $script:server = Start-Process -FilePath "node" -ArgumentList "`"$bundle`"" @shared
@@ -203,7 +213,7 @@ $quit.add_Click({
 # Two tray icons for one server are a puzzle, never a help.
 if (-not $SelfTest) {
   $trays = @(Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" -ErrorAction SilentlyContinue |
-    Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine -match 'miru\.ps1' })
+    Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine -match 'tuvo\.ps1' })
   if ($trays.Count -gt 0) {
     Write-TrayLog "another tray is already running ($($trays[0].ProcessId)); quitting"
     exit 0

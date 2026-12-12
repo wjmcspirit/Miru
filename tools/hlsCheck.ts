@@ -3,7 +3,7 @@
  * from the playlist's own server is sent through the proxy, and everything else is left byte for
  * byte as it arrived.
  *
- * It runs the real middleware - `jellyfinProxy` on a real socket, pointed by the `miru_server`
+ * It runs the real middleware - `jellyfinProxy` on a real socket, pointed by the `tuvo_server`
  * cookie at a stand-in Jellyfin that serves playlists the way a server behind a reverse proxy
  * writes them: absolute URLs, an AES-128 key, an fMP4 init segment, an alternate audio track.
  * A URI the rewrite misses is followed by the player straight past the proxy, which is why an
@@ -152,7 +152,7 @@ async function main() {
   })
   const port = await listen(proxy)
   // The app's own cookie, plus one that belongs to Jellyfin and must survive the trip.
-  const cookie = `miru_server=${encodeURIComponent(origin)}; other=1`
+  const cookie = `tuvo_server=${encodeURIComponent(origin)}; other=1`
 
   // A master playlist: the variant, the audio track and the I-frame playlist are all on Jellyfin.
   const masterResponse = await get(port, "/jf/hls/master.m3u8", cookie)
@@ -229,7 +229,7 @@ async function main() {
   // With no server chosen yet there is nothing to proxy to, and the player is told so plainly.
   const missing = await get(port, "/jf/hls/fmp4/index.m3u8")
   same("a request with no server chosen is refused", missing.status, 400)
-  same("and the refusal says why", await missing.text(), "Miru does not have a Jellyfin server yet.")
+  same("and the refusal says why", await missing.text(), "Tuvo does not have a Jellyfin server yet.")
 
   // Anything that is not the proxy's path belongs to the app.
   const other = await get(port, "/library")

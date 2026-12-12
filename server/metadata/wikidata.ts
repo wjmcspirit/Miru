@@ -36,7 +36,7 @@ import {
  * Wikidata QID, and it never appears in the TMDb match store.
  *
  * Wikimedia requests are paced at one every six seconds and one at a time, the unidentified-client
- * budget. A deployment that sets a contact URL or email in `MIRU_WIKIDATA_USER_AGENT` may raise this
+ * budget. A deployment that sets a contact URL or email in `TUVO_WIKIDATA_USER_AGENT` may raise this
  * later, but the shadow phase does not assume that.
  */
 
@@ -451,7 +451,7 @@ function providerIdsOf(item: MetaItem): Record<string, string> {
 }
 
 function userAgent() {
-  return process.env.MIRU_WIKIDATA_USER_AGENT || "TUVO/0.2.4 (local media library; Wikidata shadow metadata)"
+  return process.env.TUVO_WIKIDATA_USER_AGENT || "TUVO/0.2.4 (local media library; Wikidata shadow metadata)"
 }
 
 export function createWikidataProvider(options: MetadataProviderOptions): MetadataProvider {

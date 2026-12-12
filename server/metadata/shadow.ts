@@ -107,7 +107,7 @@ export async function compareShadow(
 }
 
 /**
- * A read-only comparison for evaluating TVmaze against the television metadata MIRU already has.
+ * A read-only comparison for evaluating TVmaze against the television metadata TUVO already has.
  *
  * As with the other comparisons, the primary provider is only asked what it has already remembered
  * and cached: no `match()`, no `details()`, therefore no TMDb request and no new match. TVmaze's own
@@ -344,7 +344,7 @@ export async function compareTvmazeShadow(
 }
 
 /**
- * A read-only comparison for evaluating Wikipedia's prose against the synopsis MIRU already shows.
+ * A read-only comparison for evaluating Wikipedia's prose against the synopsis TUVO already shows.
  *
  * Like `compareShadow`, the primary provider is only asked what it has already remembered and
  * cached: no `match()`, no `details()`, therefore no TMDb request and no new match. The Wikipedia

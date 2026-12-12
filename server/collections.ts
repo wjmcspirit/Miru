@@ -1,3 +1,4 @@
+import { ID_SEEDS } from "../shared/legacyNames"
 import { createHash } from "node:crypto"
 import { promises as fs } from "node:fs"
 import path from "node:path"
@@ -6,7 +7,7 @@ import type { LibraryEntry, MediaItem } from "./mediaLibrary"
 /**
  * The film collections this server can describe from what it already has.
  *
- * MIRU matches a film to TMDb once, remembers that match in `meta/matches.json`, and writes the
+ * TUVO matches a film to TMDb once, remembers that match in `meta/matches.json`, and writes the
  * provider's answer for that film to `meta/movie-<id>.json`. That answer carries the collection the
  * film belongs to - its id and its name - so a library that has been matched already holds
  * everything a collection page needs to name itself and list its films. Nothing here asks the
@@ -28,7 +29,7 @@ import type { LibraryEntry, MediaItem } from "./mediaLibrary"
  */
 
 /** The folder that lists the collections: a real library to the client, absent from the scan. */
-export const COLLECTIONS_LIBRARY_ID = createHash("md5").update("miru:library:collections").digest("hex")
+export const COLLECTIONS_LIBRARY_ID = createHash("md5").update(ID_SEEDS.collectionsLibrary).digest("hex")
 
 /** One remembered match, as `matches.json` keeps it. */
 interface StoredMatch {
@@ -179,8 +180,8 @@ export function createCollections(options: Options) {
           a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) ||
           a.entry.item.Id.localeCompare(b.entry.item.Id),
       )
-      let id = hash(`miru:collection:${collectionId}`)
-      for (let salt = 1; used.has(id); salt += 1) id = hash(`miru:collection:${collectionId}#${salt}`)
+      let id = hash(`${ID_SEEDS.collection}${collectionId}`)
+      for (let salt = 1; used.has(id); salt += 1) id = hash(`${ID_SEEDS.collection}${collectionId}#${salt}`)
       used.add(id)
 
       // The collection's own record, when the server has fetched one. An absent file, an unreadable

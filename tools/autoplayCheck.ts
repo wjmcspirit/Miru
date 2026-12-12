@@ -15,7 +15,7 @@ import { autoplayNext, creditsHandoff, endChoice, episodeTransitionLabel, firstE
 import { loadPrefs, updatePrefs } from "../src/lib/storage"
 import type { Item } from "../src/lib/types"
 
-const PREFS_KEY = "miru.prefs"
+const PREFS_KEY = "tuvo.prefs"
 
 let failures = 0
 
@@ -54,7 +54,7 @@ const store = new Map<string, string>()
 function reset(raw?: string) {
   store.clear()
   // The skip schema is already current, so reading preferences never upgrades or rewrites them.
-  store.set("miru.skipSchema", "3")
+  store.set("tuvo.skipSchema", "3")
   if (raw !== undefined) store.set(PREFS_KEY, raw)
 }
 
@@ -222,7 +222,7 @@ const apiFile = readFileSync("src/lib/api.ts", "utf8")
 const qualityFile = readFileSync("src/lib/quality.ts", "utf8")
 const styles = readFileSync("src/styles.css", "utf8")
 const settings = readFileSync("src/pages/Settings.tsx", "utf8")
-const aspectJava = readFileSync("android/app/src/main/java/app/miru/tv/PlayerAspect.java", "utf8")
+const aspectJava = readFileSync("android/app/src/main/java/app/tuvo/tv/PlayerAspect.java", "utf8")
 
 check(
   "the run is read in the few fields autoplay needs",
@@ -365,7 +365,7 @@ check(
   /if \(!wantsNext\)[\s\S]{0,260}?nativePlayer\.clearQueue\(\)/.test(player),
   "Player.tsx",
 )
-const nativePlugin = readFileSync("android/app/src/main/java/app/miru/tv/NativePlayerPlugin.java", "utf8")
+const nativePlugin = readFileSync("android/app/src/main/java/app/tuvo/tv/NativePlayerPlugin.java", "utf8")
 check(
   "the native player really keeps a playlist: queue, clear and move",
   ["public void queueNext(", "public void clearQueue(", "public void next("].every((name) => nativePlugin.includes(name)) &&

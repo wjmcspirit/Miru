@@ -228,9 +228,9 @@ check(
    URL so a carousel turn back to a title does not read its frame again. */
 const stillFrame = { naturalWidth: 1920, naturalHeight: 1080 } as HTMLImageElement
 const tallFrame = { naturalWidth: 1440, naturalHeight: 1080 } as HTMLImageElement
-const readOnce = artworkFocus(stillFrame, "https://miru.test/read.jpg")
-const readAgain = artworkFocus(stillFrame, "https://miru.test/read.jpg")
-const tall = artworkFocus(tallFrame, "https://miru.test/tall.jpg")
+const readOnce = artworkFocus(stillFrame, "https://tuvo.test/read.jpg")
+const readAgain = artworkFocus(stillFrame, "https://tuvo.test/read.jpg")
+const tall = artworkFocus(tallFrame, "https://tuvo.test/tall.jpg")
 check(
   "a frame is held by its own shape, and the reading is kept by URL",
   readOnce.x === 58 &&

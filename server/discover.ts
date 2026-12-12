@@ -42,11 +42,11 @@ function remember(found: Map<string, DiscoveredServer>, server: DiscoveredServer
 
 /**
  * The ports a server on this machine is looked for on. 8096 is Jellyfin's own default and also the
- * default for Miru's server; 8099 is where Miru's server runs beside a Jellyfin that already
- * holds 8096. `MIRU_PORTS` replaces the list.
+ * default for Tuvo's server; 8099 is where Tuvo's server runs beside a Jellyfin that already
+ * holds 8096. `TUVO_PORTS` replaces the list.
  */
 function localPorts() {
-  const configured = (process.env.MIRU_PORTS || "")
+  const configured = (process.env.TUVO_PORTS || "")
     .split(",")
     .map((value) => Number(value.trim()))
     .filter((port) => Number.isFinite(port) && port > 0)
@@ -150,7 +150,7 @@ export async function discoverServers(timeoutMs = 1800) {
     [...found.values()].map(async (server) => {
       const info = await probeAddress(server.address)
       if (!info) return null
-      if (info.product && !/miru/i.test(info.product)) return null
+      if (info.product && !/tuvo/i.test(info.product)) return null
       return { ...server, name: info.name, product: info.product }
     }),
   )

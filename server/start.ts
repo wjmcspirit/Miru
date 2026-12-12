@@ -1,3 +1,4 @@
+import "./legacyEnv"
 import { promises as fs } from "node:fs"
 import net from "node:net"
 import path from "node:path"
@@ -14,11 +15,11 @@ import {
   passwordMatches,
   serverAddresses,
   saveConfig,
-  type MiruConfig,
+  type TuvoConfig,
 } from "./config"
 
 /**
- * Starts an installed Miru server: its own settings file, its own folder list, its own account.
+ * Starts an installed Tuvo server: its own settings file, its own folder list, its own account.
  * A server that has not been set up yet still starts, so the setup page can be opened and the
  * folders chosen from it.
  *
@@ -37,15 +38,15 @@ export async function startServer(options: StartOptions = {}): Promise<void> {
   await adoptLegacyHome()
   await fs.mkdir(homeDir(), { recursive: true })
   const loaded = await loadConfig()
-  const state: { config: MiruConfig } = { config: loaded ?? freshConfig() }
+  const state: { config: TuvoConfig } = { config: loaded ?? freshConfig() }
   if (!loaded) await saveConfig(state.config)
 
-  const fromEnvironment = (process.env.MIRU_LIBRARY || "")
+  const fromEnvironment = (process.env.TUVO_LIBRARY || "")
     .split(/[;,]/)
     .map((value) => value.trim())
     .filter(Boolean)
-  const configuredPort = Number(process.env.MIRU_PORT) || state.config.port
-  const ports = process.env.MIRU_PORT
+  const configuredPort = Number(process.env.TUVO_PORT) || state.config.port
+  const ports = process.env.TUVO_PORT
     ? [configuredPort, ...candidatePorts(state.config).filter((port) => port !== configuredPort)]
     : candidatePorts(state.config)
 
@@ -91,7 +92,7 @@ export async function startServer(options: StartOptions = {}): Promise<void> {
         webDir: options.webDir ?? path.join(process.cwd(), "dist"),
         launcher: options.launcher,
         deferScan: true,
-        discovery: process.env.MIRU_DISCOVERY !== "0",
+        discovery: process.env.TUVO_DISCOVERY !== "0",
         log: (message) => console.log(message),
         requestShutdown: () => setTimeout(stop, 250),
         store: {

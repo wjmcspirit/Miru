@@ -506,7 +506,7 @@ function seconds(value: number) {
 }
 
 /**
- * How Miru is arranged, in three sections on one page: what Home shows, the size and shape every
+ * How Tuvo is arranged, in three sections on one page: what Home shows, the size and shape every
  * screen draws with, and what the top bar holds. The sections are tabs rather than one column, so
  * a viewer asks for one of them rather than scrolling past two others.
  */
@@ -569,7 +569,7 @@ function AppearanceSection() {
               />
             </SettingsRow>
             <SettingsRow title="Preview screensaver" hint="Start it now, to see how it looks.">
-              <button className="btn" type="button" onClick={() => window.dispatchEvent(new Event("miru-screensaver"))}>
+              <button className="btn" type="button" onClick={() => window.dispatchEvent(new Event("tuvo-screensaver"))}>
                 Preview
               </button>
             </SettingsRow>

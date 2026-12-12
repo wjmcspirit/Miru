@@ -1,9 +1,9 @@
 import type { CapacitorConfig } from "@capacitor/cli"
 
 const config: CapacitorConfig = {
-  // The TUVO app keeps the existing package ID: it is what the installed television app
-  // already runs under, so a release updates that app instead of installing a second one.
-  appId: "app.miru.tv",
+  // The package ID is the one Android updates in place. It follows the app's name and must not
+  // change again, or a release would install a second app instead of updating the first.
+  appId: "app.tuvo.tv",
   appName: "TUVO",
   webDir: "dist",
   android: {

@@ -28,8 +28,8 @@ import { canFavorite, canMarkWatched } from "../src/lib/format"
 import { audioOptions, subtitleOptions } from "../src/lib/playerMenu"
 import type { Item, LibraryView, Preferences } from "../src/lib/types"
 
-const PREFS_KEY = "miru.prefs"
-const SKIP_SCHEMA_KEY = "miru.skipSchema"
+const PREFS_KEY = "tuvo.prefs"
+const SKIP_SCHEMA_KEY = "tuvo.skipSchema"
 
 let failures = 0
 
@@ -542,9 +542,9 @@ function checkOtherWindows() {
   const stop = watchPrefs(() => {
     adopted += 1
   })
-  listeners.get("storage")?.({ key: "miru.prefs" })
+  listeners.get("storage")?.({ key: "tuvo.prefs" })
   same("a preference written in another window is taken up here", adopted, 1)
-  listeners.get("storage")?.({ key: "miru.token" })
+  listeners.get("storage")?.({ key: "tuvo.token" })
   same("a change to something that is not a preference is not", adopted, 1)
   stop()
   same("and a window that closes stops listening", listeners.has("storage"), false)

@@ -1,8 +1,8 @@
 import { Capacitor, registerPlugin } from "@capacitor/core"
-import { MIRU_PRODUCT_VERSION } from "../../shared/productVersion"
+import { TUVO_PRODUCT_VERSION } from "../../shared/productVersion"
 import { fetchUpdateManifest, validVersion, type UpdateArtifact } from "../../shared/updateManifest"
 
-export const APP_VERSION = MIRU_PRODUCT_VERSION
+export const APP_VERSION = TUVO_PRODUCT_VERSION
 
 function parts(value: string) {
   return value

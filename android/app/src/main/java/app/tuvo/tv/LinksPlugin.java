@@ -1,4 +1,4 @@
-package app.miru.tv;
+package app.tuvo.tv;
 
 import android.content.Context;
 import android.content.Intent;
@@ -57,7 +57,7 @@ public class LinksPlugin extends Plugin {
     /**
      * Starts the intent, or reports that nothing on the device answered it.
      *
-     * Whether a handler exists is asked by trying, not with resolveActivity(): Miru targets a
+     * Whether a handler exists is asked by trying, not with resolveActivity(): Tuvo targets a
      * recent SDK, and from Android 11 package visibility hides other apps from a query - while
      * starting an activity in one is still allowed. A query here would answer "no" for every
      * television, including the ones with YouTube installed.

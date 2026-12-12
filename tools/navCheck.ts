@@ -865,7 +865,7 @@ function testRailClampAndBack() {
   search.parent = nav
   // The profile is a real destination at the bottom of the rail, not a label beside the gear.
   const profile = new El("a", "rail-profile").attr("href", "/profiles")
-  profile.text = "Miru"
+  profile.text = "Tuvo"
   profile.place(156, 24, 48, 48)
   nav.add(profile)
   const first = row(page.main, "Continue watching", ["/item/R1", "/item/R2", "/item/R3"])
@@ -4213,7 +4213,7 @@ function testFocusDeclarations() {
     "RemoteNav.tsx",
   )
 
-  // A rating's star is one colour on every screen that draws a rating: MIRU's approved orange,
+  // A rating's star is one colour on every screen that draws a rating: TUVO's approved orange,
   // taken from the one token. The glyph is wrapped by `MetaText`, so the text colour around it
   // cannot reach it - a card's subtitle, a hero's facts line and a title's own page all draw it
   // the same way - and nothing else is tinted with that orange: a favorite heart, a button's state
@@ -4223,7 +4223,7 @@ function testFocusDeclarations() {
   const cards = readFileSync("src/components/Cards.tsx", "utf8")
   const hero = readFileSync("src/components/HeroCopy.tsx", "utf8")
   const itemPage = readFileSync("src/pages/Item.tsx", "utf8")
-  check("the star is drawn from one token, and that token is MIRU orange", css.includes("--star: var(--brand-orange);"), "styles.css")
+  check("the star is drawn from one token, and that token is TUVO orange", css.includes("--star: var(--brand-orange);"), "styles.css")
   check("and the star's class is that token and nothing else", /\.star\s*\{\s*color:\s*var\(--star\);\s*\}/.test(css), "styles.css")
   check(
     "nothing but a star is drawn in the star colour",

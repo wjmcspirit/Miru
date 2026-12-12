@@ -2,7 +2,7 @@
  * A focused check of the "more like this" row: what it reads from the cache, how it ranks, and what
  * it refuses to do.
  *
- * The index is exercised against a temporary copy of the shape MIRU writes - `matches.json` naming
+ * The index is exercised against a temporary copy of the shape TUVO writes - `matches.json` naming
  * each title's TMDb id, and one cached answer beside it - so the reading is real files and the
  * decisions are pure. Nothing here talks to a provider, writes to the user's cache, or touches the
  * library, watch history or favourites.
@@ -62,7 +62,7 @@ function title(
   return { id, kind, entry: entry(id, `Title ${id}`, kind), rating, genres }
 }
 
-const workspace = path.join(os.tmpdir(), `miru-similarcheck-${process.pid}`)
+const workspace = path.join(os.tmpdir(), `tuvo-similarcheck-${process.pid}`)
 
 async function seedCache() {
   const metaDir = path.join(workspace, "meta")

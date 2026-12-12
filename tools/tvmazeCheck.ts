@@ -11,7 +11,7 @@
  * answered without a single request, nothing is written outside `tvmaze/`, no image is ever stored,
  * and a comparison never asks the primary provider to match or fetch.
  *
- * Run it with `npm run tvmazeCheck`. Set `MIRU_TVMAZE_LIVE=1` to add live reads.
+ * Run it with `npm run tvmazeCheck`. Set `TUVO_TVMAZE_LIVE=1` to add live reads.
  */
 import { promises as fs } from "node:fs"
 import path from "node:path"
@@ -328,7 +328,7 @@ same("no candidates means no show", chooseShow([], { title: "Anything" }), null)
 // ---------------------------------------------------------------- provider against a stubbed network
 
 const originalFetch = globalThis.fetch
-const base = path.join("node_modules", ".miru", "tvmaze-check")
+const base = path.join("node_modules", ".tuvo", "tvmaze-check")
 
 function json(body: unknown, status = 200, headers: Record<string, string> = {}) {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } })
@@ -694,7 +694,7 @@ await tvmaze.clearMatch(seriesItem)
 
 // ---------------------------------------------------------------- live reads
 
-if (process.env.MIRU_TVMAZE_LIVE === "1") {
+if (process.env.TUVO_TVMAZE_LIVE === "1") {
   globalThis.fetch = originalFetch
   const live = createTvmazeProvider({ cacheDir: path.join(base, "live"), apiKey: () => "", log: () => {} })
   const shows: { name: string; year: number }[] = [

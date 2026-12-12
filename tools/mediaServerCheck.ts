@@ -8,14 +8,14 @@ import { createMediaServer } from "../server/mediaServer"
 import { TICKS } from "../server/mediaLibrary"
 
 /**
- * Starts Miru's own server against a library made on the spot - one film, one show, a poster
+ * Starts Tuvo's own server against a library made on the spot - one film, one show, a poster
  * beside the film - and asks it the questions the app asks: who are you, sign me in, what is in the
  * library, give me a frame, stream me the file, transcode it, hand me the subtitles, remember where
  * I stopped. Nothing here talks to Jellyfin; ffmpeg makes the media and does the transcoding.
  */
 
-const workspace = path.join(process.cwd(), "node_modules", ".miru", "mediaServerCheck")
-const ffmpeg = process.env.MIRU_FFMPEG || "ffmpeg"
+const workspace = path.join(process.cwd(), "node_modules", ".tuvo", "mediaServerCheck")
+const ffmpeg = process.env.TUVO_FFMPEG || "ffmpeg"
 
 let failures = 0
 
@@ -197,7 +197,7 @@ async function main() {
 
   // A key in the environment would let the server ask a real provider about the collections these
   // checks build: nothing here talks to the network, so the key is taken out of the picture first.
-  delete process.env.MIRU_TMDB_KEY
+  delete process.env.TUVO_TMDB_KEY
   delete process.env.TMDB_API_KEY
 
   // TheIntroDB answers only for what a file does not name, and is never asked during a scan. A
@@ -209,7 +209,7 @@ async function main() {
     response.end(JSON.stringify({ intro: [], credits: [{ start_ms: 500, end_ms: 3900 }] }))
   })
   await new Promise<void>((resolve) => introStub.listen(0, "127.0.0.1", () => resolve()))
-  process.env.MIRU_INTRODB_URL = `http://127.0.0.1:${(introStub.address() as AddressInfo).port}/v4`
+  process.env.TUVO_INTRODB_URL = `http://127.0.0.1:${(introStub.address() as AddressInfo).port}/v4`
 
   // Everything the server says is kept, so a scan that failed without failing a request is still
   // visible to the checks: a library can be committed before the work after the commit throws.
@@ -1066,7 +1066,7 @@ async function main() {
     // client's own copy, which the collection checks have finished reading by now. The route is
     // how a viewer's choice reaches a running client; the same call is what makes TheIntroDB
     // reachable for the show.
-    const setMatch = await json(`/miru/meta/${seriesId}/match`, {
+    const setMatch = await json(`/tuvo/meta/${seriesId}/match`, {
       method: "POST",
       body: JSON.stringify({ tmdbId: "7001", kind: "tv", title: "Sample Show" }),
     })
@@ -1208,7 +1208,7 @@ async function main() {
   } finally {
     await running.close().catch(() => {})
     await new Promise<void>((resolve) => introStub.close(() => resolve()))
-    delete process.env.MIRU_INTRODB_URL
+    delete process.env.TUVO_INTRODB_URL
     await fs.rm(workspace, { recursive: true, force: true })
   }
 

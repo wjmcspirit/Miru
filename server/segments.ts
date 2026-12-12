@@ -4,7 +4,7 @@ import path from "node:path"
 /**
  * Media segments: the intro, recap and credits points the server hands to the app.
  *
- * Miru does not analyse audio yet. What it can answer honestly comes from two places: the chapter
+ * Tuvo does not analyse audio yet. What it can answer honestly comes from two places: the chapter
  * markers already inside the file (a chapter called "Intro" or "End Credits" is a real answer), and
  * one range per show set by the household in the server dashboard. A chapter answer is only used
  * for a type nobody has set by hand, so an explicit choice always wins.

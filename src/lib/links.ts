@@ -9,7 +9,7 @@ const Links = registerPlugin<LinksPlugin>("Links")
 /**
  * Hand a trailer to the app that owns it.
  *
- * Miru plays trailers in a YouTube embed, but the video belongs to YouTube: when the embed
+ * Tuvo plays trailers in a YouTube embed, but the video belongs to YouTube: when the embed
  * cannot play on a television - the studio blocks it outside youtube.com, the WebView lacks
  * the codec, the network drops - the YouTube app is the one path that still shows the
  * trailer. Only the shell can start another app, so it is asked here.

@@ -7,7 +7,7 @@ import type { LibraryEntry } from "./mediaLibrary"
  *
  * `<rating>` is the critic or provider score, on the ten-point scale most NFO writers use.
  * `<userrating>` is the owner's own score. Neither is ever rewritten by a scan: the personal rating
- * is a separate record, and only this module writes the one tag Miru is allowed to update.
+ * is a separate record, and only this module writes the one tag Tuvo is allowed to update.
  */
 export interface NfoRatings {
   critic?: number
@@ -60,7 +60,7 @@ function nfoRoot(type: string | undefined) {
   return "movie"
 }
 
-/** The NFO Miru updates for this entry, if it has one or can make one beside its media. */
+/** The NFO Tuvo updates for this entry, if it has one or can make one beside its media. */
 export function nfoFileFor(entry: LibraryEntry): string | undefined {
   if (entry.nfo) return entry.nfo
   if (!entry.file) return undefined

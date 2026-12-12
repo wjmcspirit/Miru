@@ -1,4 +1,4 @@
-package app.miru.tv;
+package app.tuvo.tv;
 
 import android.app.Activity;
 import android.graphics.Color;
@@ -46,7 +46,7 @@ import java.util.Map;
 
 @CapacitorPlugin(name = "NativePlayer")
 public class NativePlayerPlugin extends Plugin {
-    private static final String TAG = "MiruPlayer";
+    private static final String TAG = "TuvoPlayer";
     private final Handler handler = new Handler(Looper.getMainLooper());
     private ExoPlayer player;
     private PlayerView view;

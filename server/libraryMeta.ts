@@ -4,7 +4,7 @@ import type { LibraryEntry, MediaItem } from "./mediaLibrary"
 import type { ArtworkImage, MetaDetails, MetaEpisode, MetaMatch, MetadataProvider } from "./metadata"
 
 /**
- * Metadata and artwork management: the library-wide view of what Miru knows about its titles, the
+ * Metadata and artwork management: the library-wide view of what Tuvo knows about its titles, the
  * corrections people make to it, and the bulk work that fills the gaps.
  *
  * Three stores sit beside the library, never inside it:

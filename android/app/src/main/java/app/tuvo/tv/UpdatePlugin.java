@@ -1,4 +1,4 @@
-package app.miru.tv;
+package app.tuvo.tv;
 
 import android.content.Context;
 import android.content.Intent;
@@ -24,9 +24,9 @@ public class UpdatePlugin extends Plugin {
     /**
      * The staged APK lives in the app's files directory, never the cache: Android may
      * clear the cache while the TV installer is still reading the file, and a failed
-     * install leaves the viewer without a working Miru.
+     * install leaves the viewer without a working Tuvo.
      */
-    static final String STAGED_APK = "miru-update.apk";
+    static final String STAGED_APK = "tuvo-update.apk";
 
     static File stagedApk(Context context) {
         return new File(context.getFilesDir(), STAGED_APK);
@@ -43,7 +43,7 @@ public class UpdatePlugin extends Plugin {
         }
     }
 
-    /** Updates come from the Miru server on the home network, with HTTPS allowed for hosted installs. */
+    /** Updates come from the Tuvo server on the home network, with HTTPS allowed for hosted installs. */
     private static boolean isTrustedUpdateUrl(String address) {
         try {
             Uri uri = Uri.parse(address);
@@ -92,9 +92,9 @@ public class UpdatePlugin extends Plugin {
         }
         result.put(
             "version",
-            context.getSharedPreferences("miru.updater", Context.MODE_PRIVATE).getString("installedVersion", "")
+            context.getSharedPreferences("tuvo.updater", Context.MODE_PRIVATE).getString("installedVersion", "")
         );
-        context.getSharedPreferences("miru.updater", Context.MODE_PRIVATE)
+        context.getSharedPreferences("tuvo.updater", Context.MODE_PRIVATE)
             .edit()
             .remove("installedVersion")
             .apply();

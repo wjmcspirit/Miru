@@ -1,11 +1,11 @@
 /**
  * Whether the viewer has already answered "who's watching?" in this launch.
  *
- * Miru signs the last profile in by itself. Turning that off has to mean the picker is
+ * Tuvo signs the last profile in by itself. Turning that off has to mean the picker is
  * shown once per launch, not once per screen: the answer is kept in the WebView session, so
  * it survives every route change and is gone again the next time the app is started.
  */
-const CHOSEN = "miru.profileChosen"
+const CHOSEN = "tuvo.profileChosen"
 
 export function profileChosen() {
   try {

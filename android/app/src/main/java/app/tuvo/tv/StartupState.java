@@ -1,4 +1,4 @@
-package app.miru.tv;
+package app.tuvo.tv;
 
 import android.app.ActivityManager;
 import android.app.ApplicationExitInfo;
@@ -20,12 +20,12 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Miru keeps its session in WebView local storage, so a WebView store damaged by an
+ * Tuvo keeps its session in WebView local storage, so a WebView store damaged by an
  * abrupt kill (Android terminates the app to install an in-place update, or the renderer
  * dies) can crash every launch with nothing on screen but the splash.
  *
  * Each launch marks itself pending and the web app clears the mark once it has painted.
- * If the mark is still set on the next launch, the previous run died before Miru was
+ * If the mark is still set on the next launch, the previous run died before Tuvo was
  * up, so the store is cleared here, from onCreate() ahead of any WebView in this process.
  *
  * The store is never touched while a WebView is alive: deleting the WebView's data
@@ -35,7 +35,7 @@ import java.util.Locale;
  * more than once resets everything the app owns instead of the store alone.
  */
 final class StartupState {
-    private static final String FILE = "miru.startup";
+    private static final String FILE = "tuvo.startup";
     private static final String PENDING = "pending";
     private static final String RECOVERED = "recovered";
     private static final String FAILURES = "failures";
@@ -89,7 +89,7 @@ final class StartupState {
     }
 
     /**
-     * Records a failure raised while Miru was already up (a screen that threw, a
+     * Records a failure raised while Tuvo was already up (a screen that threw, a
      * renderer Android reclaimed after a normal start). The reason is kept for the next
      * launch to report, but the launch is not counted as an early death: an app that was
      * up does not have a store that needs clearing.
@@ -122,7 +122,7 @@ final class StartupState {
     static boolean healIfPending(Context context) {
         SharedPreferences prefs = prefs(context);
         if (!prefs.getBoolean(PENDING, false)) return false;
-        // Android ends a running Miru to install an update. That is a planned stop, not a
+        // Android ends a running Tuvo to install an update. That is a planned stop, not a
         // launch that failed: the next launch must keep its session and start normally.
         if (wasPackageUpdate(context)) {
             prefs.edit()
@@ -168,7 +168,7 @@ final class StartupState {
 
     /**
      * Bounds how often one launch may restart itself. A renderer that dies immediately
-     * after every restart would otherwise restart Miru forever.
+     * after every restart would otherwise restart Tuvo forever.
      */
     static boolean allowRestart() {
         long now = System.currentTimeMillis();
@@ -181,7 +181,7 @@ final class StartupState {
     }
 
     /**
-     * Asks the next launch to clear everything Miru owns. The clear itself runs there,
+     * Asks the next launch to clear everything Tuvo owns. The clear itself runs there,
      * before any WebView exists: clearing the store from here, with the WebView provider
      * still running, is what damages it in the first place.
      */
@@ -197,7 +197,7 @@ final class StartupState {
      * a recovery.
      *
      * A launch that has already failed to come up more than once means the WebView data is
-     * not the whole problem, so everything else Miru owns goes too, leaving a state
+     * not the whole problem, so everything else Tuvo owns goes too, leaving a state
      * equal to a fresh install.
      */
     private static void wipe(Context context, boolean everything) {
@@ -267,7 +267,7 @@ final class StartupState {
         return reason == ApplicationExitInfo.REASON_PACKAGE_STATE_CHANGE || reason == 16;
     }
 
-    /** The newest exit record for Miru's own process, or null when Android has none. */
+    /** The newest exit record for Tuvo's own process, or null when Android has none. */
     private static ApplicationExitInfo lastOwnExit(Context context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null;
         try {
@@ -282,10 +282,10 @@ final class StartupState {
     }
 
     /**
-     * The record for Miru's own process. Android keeps an entry for every process of the
+     * The record for Tuvo's own process. Android keeps an entry for every process of the
      * package, and the WebView runs its renderer in a separate one that ends itself whenever
      * the view goes away. Taking the newest entry regardless would therefore report the
-     * renderer leaving as though it were Miru ending, which is how "Miru closed the
+     * renderer leaving as though it were Tuvo ending, which is how "Tuvo closed the
      * last run itself" can appear above a crash that really killed it. A device that names
      * its processes differently falls back to the newest entry, as before.
      */

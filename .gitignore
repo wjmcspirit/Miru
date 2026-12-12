@@ -10,11 +10,12 @@ android/app/release
 # Screenshots and logs captured from a television by tools/tv.ps1. They are test output, not
 # source: they are large, they are machine-specific, and they are never worth committing.
 test-results/
-# Miru's own media server: the transcodes, artwork and watch state it keeps, and the folder
+# Tuvo's own media server: the transcodes, artwork and watch state it keeps, and the folder
 # it reads by default. Neither is source.
+.tuvo-server/
+# A checkout made before the rename keeps its cache in these folders. They hold state.json - live
+# tokens and watch history - so they are never source and must never be committed.
 .miru-server/
-# A checkout made before the rename keeps its cache in this folder. It holds state.json - live
-tokens and watch history - so it is never source and must never be committed.
 .mirufin-server/
 media/
 # The built Windows server and its installer: the executable carries a Node runtime and the msi
@@ -24,6 +25,6 @@ installer/dist/
 # Old installers, APKs and logs kept while checking a release by hand.
 work/
 # Screenshots captured while checking the interface: test output, not source.
-.miru-shots/
+.tuvo-shots/
 /item-band-*.png
 /tmp-*.png

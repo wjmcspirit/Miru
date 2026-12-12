@@ -45,7 +45,7 @@ function check(name: string, ok: boolean, detail = "") {
 
 /** The browsers this knows how to drive, in the order it looks for them. */
 function findBrowser() {
-  const named = process.env.MIRU_CHROME
+  const named = process.env.TUVO_CHROME
   if (named) return existsSync(named) ? named : null
   const candidates = [
     `${process.env.ProgramFiles}\\Google\\Chrome\\Application\\chrome.exe`,
@@ -268,7 +268,7 @@ async function waitFor<T>(what: string, attempt: () => Promise<T | null>, timeou
  */
 async function measureAll(browser: string, probe: string, panels: Panel[], query = "") {
   const port = 9400 + Math.floor(Math.random() * 400)
-  const profile = mkdtempSync(join(tmpdir(), "miru-fold-"))
+  const profile = mkdtempSync(join(tmpdir(), "tuvo-fold-"))
   const child = spawn(
     browser,
     [
@@ -554,7 +554,7 @@ interface SeasonReport {
  */
 async function measurePage<T>(browser: string, probe: string, panels: Panel[], query = "") {
   const port = 9400 + Math.floor(Math.random() * 400)
-  const profile = mkdtempSync(join(tmpdir(), "miru-season-"))
+  const profile = mkdtempSync(join(tmpdir(), "tuvo-season-"))
   const child = spawn(
     browser,
     [
@@ -622,7 +622,7 @@ const probe = pathToFileURL(resolve("tools/foldProbe.html")).href
 const browser = findBrowser()
 if (!browser) {
   console.log("FAIL no browser to measure with")
-  console.log("     set MIRU_CHROME to a Chrome or Edge executable, or open")
+  console.log("     set TUVO_CHROME to a Chrome or Edge executable, or open")
   console.log(`     ${probe} by hand and read the report it prints.`)
   throw new Error("no browser to measure with")
 }
@@ -981,9 +981,9 @@ const bundlerArgs = [
   "src/lib/remote.ts",
   "--bundle",
   "--format=iife",
-  "--global-name=miruRemote",
+  "--global-name=tuvoRemote",
   "--log-level=warning",
-  "--outfile=node_modules/.miru/remoteProbe.js",
+  "--outfile=node_modules/.tuvo/remoteProbe.js",
 ]
 execFileSync(
   process.platform === "win32" ? process.execPath : bundler,

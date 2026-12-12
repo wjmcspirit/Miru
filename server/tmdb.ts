@@ -201,7 +201,7 @@ export interface MetaDetails {
   /** The title's own site, when the provider reports one. */
   homepage?: string
   /**
-   * Image URLs a provider reports without MIRU adopting them. Reported for evaluation only: never
+   * Image URLs a provider reports without TUVO adopting them. Reported for evaluation only: never
    * downloaded, cached, displayed or chosen, because providing a URL is not a licence.
    */
   sourceImages?: string[]
