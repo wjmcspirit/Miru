@@ -2326,11 +2326,11 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     const args = [
       "-hide_banner", "-loglevel", "error", "-nostdin", "-rw_timeout", "20000000",
       "-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "3",
-      "-i", input, "-map", "0:v:0?", "-map", "0:a:0?",
+      "-fflags", "+genpts+discardcorrupt", "-i", input, "-map", "0:v:0?", "-map", "0:a:0?",
       ...(await encoderArgs("h264")).args, "-pix_fmt", "yuv420p",
       "-profile:v", "high", "-level", "4.1", "-force_key_frames", "expr:gte(t,n_forced*4)",
-      "-c:a", "aac", "-b:a", "192k", "-ac", "2",
-      "-f", "hls", "-hls_time", "4", "-hls_list_size", "6",
+      "-c:a", "aac", "-b:a", "192k", "-ac", "2", "-af", "aresample=async=1000",
+      "-f", "hls", "-hls_time", "4", "-hls_list_size", "12",
       "-hls_flags", "delete_segments+append_list+omit_endlist",
       "-hls_segment_filename", path.join(dir, "seg%05d.ts"), playlist,
     ]
