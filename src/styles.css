@@ -11168,3 +11168,44 @@ html .shell .detail.browse-page .browse-hero.stage-copy .hero-title {
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), 0 0 14px rgba(0, 229, 255, 0.25);
 }
 @media (hover: none) { .episode .episode-play svg { width: 44px; height: 44px; padding: 12px 10px 12px 14px; } }
+
+/* ---- A collection's head is a film's head ------------------------------------------------------
+   Same poster size, same top edge, the pill first, then the logo or name, the synopsis and the
+   button row under it. The older compact collection head is kept only for handhelds. */
+html:not(.handheld):not(.phone-portrait) .detail.collection-page .detail-hero.stage-copy {
+  min-height: 0;
+  padding-top: 0;
+  gap: 0;
+  align-content: start;
+  margin-bottom: 18px;
+}
+html:not(.handheld):not(.phone-portrait) .detail.collection-page .detail-layout {
+  grid-template-columns: clamp(320px, 19vw, 370px) minmax(0, 1fr);
+  gap: 0;
+  align-items: start;
+}
+html:not(.handheld):not(.phone-portrait) .detail.collection-page .detail-layout > .poster-lg {
+  width: clamp(320px, 19vw, 370px);
+}
+html:not(.handheld):not(.phone-portrait) .detail.collection-page .detail-layout > .detail-copy {
+  padding: 0 var(--strip-pad) 16px;
+  gap: 8px;
+  max-width: 760px;
+}
+
+/* The category word is a blue pill on a film and on a collection, as it is on a show. */
+html .detail.movie-page .detail-copy > .eyebrow {
+  display: inline-block;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0;
+  padding: 3px 10px 4px;
+  border-radius: 999px;
+  background: #00e5ff;
+  -webkit-text-fill-color: #061018;
+  color: #061018;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-shadow: none;
+  box-shadow: 0 4px 14px rgba(0, 229, 255, 0.28);
+}
