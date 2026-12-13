@@ -246,7 +246,7 @@ h1, h2, h3 {
    row of posters - fits a 16:9 television without an immediate scroll. */
 .search-screen {
   position: relative;
-  margin-top: -20px;
+  margin-top: 12px;
   margin-bottom: -52px;
 }
 .search-body { position: relative; z-index: 1; }
