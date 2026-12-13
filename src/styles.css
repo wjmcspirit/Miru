@@ -11066,3 +11066,14 @@ html.phone-portrait .mobile-tab.active {
     linear-gradient(#151b29, #151b29) padding-box,
     linear-gradient(135deg, #ff6b00 0%, #ff8a3d 45%, #00e5ff 100%) border-box;
 }
+
+/* A title's own page: the featured poster is the biggest picture on it, clearly larger than the
+   season and episode posters below. Phones, handhelds, episodes, people and collections keep
+   their own sizes. */
+html:not(.handheld):not(.phone-portrait) .detail:not(.person-page):not(.collection-page):not(.episode-page) .detail-layout:not(.episode-layout) > .poster-lg {
+  width: clamp(320px, 19vw, 370px);
+}
+html:not(.handheld):not(.phone-portrait) .detail:not(.person-page):not(.collection-page):not(.episode-page) .detail-layout:not(.episode-layout) {
+  grid-template-columns: clamp(320px, 19vw, 370px) minmax(0, 1fr);
+}
+html:not(.handheld):not(.phone-portrait) .series-poster { width: clamp(320px, 19vw, 370px); }
