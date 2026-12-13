@@ -11108,10 +11108,18 @@ html:not(.handheld):not(.phone-portrait) .shell.full-bleed > .main > .season-pag
 .detail.browse-page .browse-hero .hero-title h1 { margin: 0; }
 html .shell .detail.browse-page .browse-hero.stage-copy .hero-title {
   display: flex;
-  align-items: flex-end;
-  justify-content: flex-start;
+  flex-direction: column;
+  /* The title box is a column: its cross axis is the horizontal one, so the logo is held to the left
+     edge of the copy with flex-start, and sits on the bottom of the box with justify-content. */
+  align-items: flex-start;
+  justify-content: flex-end;
   height: 104px;
   min-height: 0;
+  margin-top: 14px;
+}
+html .shell .detail.browse-page .browse-hero.stage-copy .hero-title .logo-title {
+  width: auto;
+  object-position: left bottom;
 }
 
 /* A play icon over each episode still, shown when the card is hovered or has the remote. */
