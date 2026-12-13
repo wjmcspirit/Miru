@@ -7157,22 +7157,22 @@ body { background: var(--bg); }
   z-index: 0;
   top: 50%;
   right: clamp(26px, 5vw, 88px);
-  width: clamp(180px, 16vw, 300px);
-  height: 88%;
+  /* The same picture as the portrait on the left: its width, its 2:3 shape, sharp and unshaded. */
+  width: 205px;
+  aspect-ratio: 2 / 3;
   overflow: hidden;
-  border-radius: 16px;
-  opacity: 0.52;
+  border-radius: var(--card-radius, 8px);
+  background: #101216;
   pointer-events: none;
   transform: translateY(-50%);
-  -webkit-mask-image: linear-gradient(180deg, transparent, #000 12%, #000 82%, transparent);
-  mask-image: linear-gradient(180deg, transparent, #000 12%, #000 82%, transparent);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.5);
 }
-.person-profile .person-side-portrait img { width: 100%; height: 100%; object-fit: cover; object-position: center 24%; }
+.person-profile .person-side-portrait img { width: 100%; height: 100%; object-fit: cover; }
 .person-profile .detail-layout { position: relative; z-index: 1; }
 /* The bio never runs under the picture on the right: the column leaves the picture's width, its
    distance from the edge and a gap clear of its own, whatever the window. */
 .person-profile .detail-layout {
-  padding-right: max(0px, calc(clamp(180px, 16vw, 300px) + clamp(26px, 5vw, 88px) + 32px - var(--strip-pad)));
+  padding-right: max(0px, calc(205px + clamp(26px, 5vw, 88px) + 32px - var(--strip-pad)));
 }
 .person-name {
   margin: 0;
