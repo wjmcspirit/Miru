@@ -664,7 +664,9 @@ function renderStartupSection() {
 function renderAccountSection() {
   return '<section class="settings-section">' +
     '<div class="block"><h3>Sign-in</h3>' +
-      '<div class="setting"><div class="setting-copy"><span class="setting-name">Account name</span><span class="hint">Every television and phone signs in with this name.</span></div><span class="mono">' + esc(state.userName) + '</span></div>' +
+      '<form id="name-form"><div class="field" style="margin:0"><label for="account-name">Account name</label><input id="account-name" type="text" maxlength="40" value="' + esc(state.userName) + '" /></div>' +
+      '<p class="hint">Every television and phone signs in with this name. Changing it keeps your watch history, favorites and signed-in devices.</p>' +
+      '<div class="actions"><span class="spacer"></span><button class="btn primary" id="save-name" type="submit">Save name</button></div><div class="error" id="name-err"></div><div class="hint" id="name-note"></div></form>' +
     '</div>' +
     '<div class="block"><h3>Password</h3>' +
       // A real form, so Enter in either box saves. Plain divs left Enter doing nothing at all,
@@ -968,6 +970,23 @@ function wire(view) {
         target.textContent = error.message;
       }
     };
+    const saveName = async () => {
+      const name = document.getElementById('account-name').value.trim();
+      const target = document.getElementById('name-err');
+      target.textContent = '';
+      if (!name) { target.textContent = 'Type a name first.'; return; }
+      if (name === state.userName) { target.textContent = 'That is already the name.'; return; }
+      try {
+        await api('/config', { method: 'POST', body: JSON.stringify({ userName: name }) });
+        await load();
+        const note = document.getElementById('name-note');
+        if (note) note.textContent = 'Name saved. Sign in with it from now on.';
+      } catch (error) {
+        target.textContent = error.message;
+      }
+    };
+    const nameForm = document.getElementById('name-form');
+    if (nameForm) nameForm.onsubmit = (event) => { event.preventDefault(); void saveName(); };
     const passwordForm = document.getElementById('password-form');
     if (passwordForm) passwordForm.onsubmit = (event) => { event.preventDefault(); void savePassword(); };
     return;
