@@ -11077,3 +11077,15 @@ html:not(.handheld):not(.phone-portrait) .detail:not(.person-page):not(.collecti
   grid-template-columns: clamp(320px, 19vw, 370px) minmax(0, 1fr);
 }
 html:not(.handheld):not(.phone-portrait) .series-poster { width: clamp(320px, 19vw, 370px); }
+
+/* A movie's head and a show's head read the same: same poster width, the same distance from the
+   poster to the copy, and the copy starts at the top edge of the poster on both. */
+html:not(.handheld):not(.phone-portrait) .detail.movie-page .detail-layout:not(.episode-layout) {
+  gap: 0;
+}
+html:not(.handheld):not(.phone-portrait) .detail.movie-page .detail-layout:not(.episode-layout) > .detail-copy {
+  padding: 0 var(--strip-pad) 16px;
+  gap: 8px;
+  max-width: 760px;
+}
+html:not(.handheld):not(.phone-portrait) .detail.movie-page .detail-hero { padding-top: 0; }
