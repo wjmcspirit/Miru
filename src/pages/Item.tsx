@@ -12,7 +12,7 @@ import { useBrowseStage, useCollectionStage, useFilmographyStage, usePinnedArt, 
 import { useThemeSong } from "../components/Theme"
 import { Synopsis } from "../components/Synopsis"
 import { TitleLogo } from "../components/Title"
-import { TitleCast } from "../components/TitleMeta"
+import { EpisodeCastRow, TitleCast } from "../components/TitleMeta"
 import * as api from "../lib/api"
 import { mergeMeta, type MetaResult } from "../lib/meta"
 import { collectionSizeLabel, collectionStageItem, collectionYears, collectionsLibrary, loadCollections } from "../lib/collections"
@@ -1480,6 +1480,9 @@ function EpisodeList({
           <EpisodeCard key={episode.Id} episode={episode} series={series} onPoint={() => setSpotId(episode.Id)} />
         ))}
       </div>
+      {/* Who is in the episode the row is on: guest stars change from episode to episode, so this
+          follows the same still the banner above describes. */}
+      <EpisodeCastRow key={spot.Id} cast={spot.EpisodeCast} />
     </>
   )
 }
@@ -1811,6 +1814,9 @@ function EpisodeCard({
     >
       <span className="episode-art">
         <MediaImage src={image} fallback={seriesArt && seriesArt !== image ? seriesArt : null} alt="" loading="lazy" />
+        <span className="episode-play" aria-hidden="true">
+          <PlayIcon />
+        </span>
         {episode.UserData?.Played && (
           <span className="played-mark" aria-hidden="true">
             <CheckIcon />

@@ -52,6 +52,8 @@ export interface EpisodeFacts {
   overview?: string
   airDate?: string
   rating?: number
+  /** Who appears in this one episode, as the provider lists it. */
+  cast?: { name: string; role?: string; photo?: string; personId?: string }[]
 }
 
 /**
@@ -522,6 +524,7 @@ export function createLibraryMeta(options: Options) {
     }
     const next: MediaItem = { ...item }
     if (seriesName) next.SeriesName = seriesName
+    if (facts.cast?.length) next.EpisodeCast = facts.cast
     if (facts.name) next.Name = facts.name
     if (!item.Overview && facts.overview) next.Overview = facts.overview
     if (!item.PremiereDate && facts.airDate) next.PremiereDate = facts.airDate
@@ -615,6 +618,7 @@ export function createLibraryMeta(options: Options) {
           if (episode.overview) facts.overview = episode.overview
           if (episode.airDate) facts.airDate = episode.airDate
           if (typeof episode.rating === "number" && episode.rating > 0) facts.rating = episode.rating
+          if (episode.cast?.length) facts.cast = episode.cast.map((c) => ({ name: c.name, role: c.role, photo: c.photo, personId: c.personId }))
           if (Object.keys(facts).length === 0) continue
           rows[index] = facts
           described += 1

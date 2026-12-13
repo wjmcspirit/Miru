@@ -11145,3 +11145,16 @@ html .shell .detail.browse-page .browse-hero.stage-copy .hero-title {
   height: 104px;
   min-height: 0;
 }
+
+/* A play icon over each episode still, shown when the card is hovered or has the remote. */
+.episode .episode-art { position: relative; }
+.episode .episode-play {
+  position: absolute; inset: 0; display: grid; place-items: center; opacity: 0;
+  background: rgba(0, 0, 0, 0.28); transition: opacity 0.15s ease; pointer-events: none;
+}
+.episode .episode-play svg {
+  width: 52px; height: 52px; padding: 13px; box-sizing: border-box; border-radius: 50%;
+  background: rgba(10, 14, 24, 0.72); color: #fff; border: 2px solid rgba(255, 255, 255, 0.85);
+}
+.episode:hover .episode-play, .episode:focus .episode-play, .episode:focus-visible .episode-play, .episode.dpad-focus .episode-play { opacity: 1; }
+@media (hover: none) { .episode .episode-play { opacity: 0.9; background: transparent; } .episode .episode-play svg { width: 40px; height: 40px; padding: 10px; } }

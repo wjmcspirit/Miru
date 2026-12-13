@@ -138,6 +138,8 @@ export interface MetaEpisode {
   airDate?: string
   runtime?: number
   rating?: number
+  /** Guest stars and the cast the provider lists for this one episode. */
+  cast?: MetaCredit[]
   /** The provider's own episode identifier, when it has one. */
   id?: string
   /** The season the provider filed this episode under, exactly as it stated it. */
@@ -403,6 +405,7 @@ interface SeasonAnswer {
     air_date?: string
     runtime?: number
     vote_average?: number
+    guest_stars?: CastAnswer[]
   }[]
 }
 
@@ -693,6 +696,12 @@ export function createMetadata(options: Options) {
         photo: person.profile_path ? `${IMAGE}/w185${person.profile_path}` : undefined,
         personId: person.id ? String(person.id) : undefined,
       }))
+  }
+
+  /** One episode's own guest stars, in the provider's billing order. */
+  function guestCast(list?: CastAnswer[]): MetaCredit[] | undefined {
+    const cast = castOf({ credits: { cast: list } })
+    return cast.length ? cast : undefined
   }
 
   function crewJobs(answer: { credits?: { crew?: CrewAnswer[] } }, jobs: string[]): string[] {
@@ -1180,6 +1189,7 @@ export function createMetadata(options: Options) {
           airDate: episode.air_date || undefined,
           runtime: episode.runtime || undefined,
           rating: episode.vote_average || undefined,
+          cast: guestCast(episode.guest_stars),
         }
       }
       return map

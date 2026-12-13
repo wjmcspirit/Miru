@@ -165,6 +165,8 @@ export interface Item {
   Genres?: string[]
   GenreItems?: { Id?: string; Name?: string }[]
   People?: Person[]
+  /** Guest stars for this one episode. */
+  EpisodeCast?: { name: string; role?: string; photo?: string; personId?: string }[]
   Studios?: { Id?: string; Name?: string }[]
   Taglines?: string[]
   RemoteTrailers?: { Name?: string; Url?: string }[]

@@ -40,6 +40,24 @@ export function TitleCast({ meta }: { meta?: MetaResult | null }) {
   )
 }
 
+/** The people in one episode alone: its guest stars, shown under the row of stills. */
+export function EpisodeCastRow({ cast }: { cast?: { name: string; role?: string; photo?: string; personId?: string }[] }) {
+  const list = (cast || []).slice(0, CAST_LIMIT)
+  if (list.length === 0) return null
+  return (
+    <section className="people-row episode-cast">
+      <div className="row-head">
+        <h2>Cast in this episode</h2>
+      </div>
+      <div className="scroller">
+        {list.map((person) => (
+          <PersonLink key={`${person.personId || person.name}:${person.role || ""}`} person={person} />
+        ))}
+      </div>
+    </section>
+  )
+}
+
 function PersonLink({ person }: { person: { name: string; role?: string; photo?: string; personId?: string } }) {
   const body = (
     <>
