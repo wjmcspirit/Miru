@@ -8001,7 +8001,7 @@ html.handheld .player .transport { gap: 8px 12px; }
 html.handheld .player .transport-primary,
 html.handheld .player .transport-secondary { gap: 6px; }
 html.handheld .player .transport-btn { width: 46px; height: 46px; }
-html.handheld .player .transport-play { width: 56px; height: 56px; }
+html.handheld .player .transport-play { width: 60px; height: 60px; }
 html.handheld .player .transport-chip { min-height: 44px; padding: 0 9px; font-size: 12px; }
 html.handheld .row,
 html.handheld .season-block,
@@ -11158,3 +11158,13 @@ html .shell .detail.browse-page .browse-hero.stage-copy .hero-title {
 }
 .episode:hover .episode-play, .episode:focus .episode-play, .episode:focus-visible .episode-play, .episode.dpad-focus .episode-play { opacity: 1; }
 @media (hover: none) { .episode .episode-play { opacity: 0.9; background: transparent; } .episode .episode-play svg { width: 40px; height: 40px; padding: 10px; } }
+
+/* Play icon over episode stills: dark glass disc with the TUVO gradient ring. */
+.episode .episode-play svg {
+  width: 60px; height: 60px; padding: 11px 9px 11px 13px; box-sizing: border-box; border-radius: 50%;
+  color: #fff; fill: currentColor; border: 3px solid transparent;
+  background: linear-gradient(rgba(14, 19, 32, 0.82), rgba(14, 19, 32, 0.82)) padding-box,
+              linear-gradient(135deg, #ff6b00, #ff8a3d 45%, #00e5ff) border-box;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), 0 0 14px rgba(0, 229, 255, 0.25);
+}
+@media (hover: none) { .episode .episode-play svg { width: 44px; height: 44px; padding: 12px 10px 12px 14px; } }
