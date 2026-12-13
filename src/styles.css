@@ -9565,7 +9565,7 @@ body .stage { display: none !important; }
 .shell > .topnav .nav-mark { display: none; }
 .shell > .topnav .nav:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
 .shell > .topnav .nav.active {
-  background: #261911;
+  background: #151b29;
   border-color: #00e5ff;
   color: #ff6b00;
   box-shadow: none;
@@ -9663,7 +9663,7 @@ body .stage { display: none !important; }
   }
   .mobile-tab svg { width: 22px; height: 22px; flex: 0 0 22px; color: currentColor; }
   .mobile-tab span { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
-  .mobile-tab.active { color: #ff6b00; background: #261911; border-color: #00e5ff; }
+  .mobile-tab.active { color: #ff6b00; background: #151b29; border-color: #00e5ff; }
   .mobile-tab:focus-visible { outline: 2px solid #00e5ff; outline-offset: -4px; }
   .shell > .main,
   .shell.full-bleed > .main { padding-left: 0; padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
@@ -10409,7 +10409,7 @@ html.phone-portrait .mobile-tab {
 }
 html.phone-portrait .mobile-tab svg { flex: 0 0 22px; width: 22px; height: 22px; color: currentColor; }
 html.phone-portrait .mobile-tab span { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
-html.phone-portrait .mobile-tab.active { color: var(--ds-orange); background: #261911; border: 1.5px solid #00e5ff; border-radius: 14px; }
+html.phone-portrait .mobile-tab.active { color: var(--ds-orange); background: #151b29; border: 1.5px solid #00e5ff; border-radius: 14px; }
 html.phone-portrait .mobile-tab.is-disabled { opacity: 0.3; pointer-events: none; }
 html.phone-portrait .mobile-tab:focus-visible { outline: 2px solid var(--ds-blue); outline-offset: -4px; }
 
@@ -11004,7 +11004,7 @@ html.phone-portrait .mobile-sheet-row.is-disabled { opacity: 0.4; pointer-events
 :root {
   --brand-neon: #0077ff;
   --brand-neon-rgb: 0, 119, 255;
-  --nav-active-fill: #261911;
+  --nav-active-fill: #151b29;
 }
 /* Category tags: cyan words with a neon-blue hairline. */
 .hero.stage-copy .eyebrow,
@@ -11032,7 +11032,7 @@ html.phone-portrait .mobile-sheet-row.is-disabled { opacity: 0.4; pointer-events
 .shell .mobile-bottom-nav .nav.active {
   border: 1.5px solid transparent;
   background:
-    linear-gradient(#261911, #261911) padding-box,
+    linear-gradient(#151b29, #151b29) padding-box,
     linear-gradient(135deg, #ff6b00 0%, #ff8a3d 45%, #00e5ff 100%) border-box;
 }
 .shell > .topnav .nav.active svg,
@@ -11044,4 +11044,25 @@ html.phone-portrait .mobile-sheet-row.is-disabled { opacity: 0.4; pointer-events
   background-clip: text;
   -webkit-text-fill-color: transparent;
   color: transparent;
+}
+
+/* The active destination is marked by its gradient ring alone: no second solid focus ring on
+   top of it (a mouse click used to leave one), and a neutral navy fill rather than brown. */
+.shell > .topnav .nav.active,
+.shell > .topnav .nav.active:focus,
+.shell > .topnav .nav.active:focus-visible,
+.shell > .topnav .nav.active.dpad-focus,
+.shell .mobile-bottom-nav .nav.active,
+.shell .mobile-bottom-nav .nav.active:focus,
+.shell .mobile-bottom-nav .nav.active:focus-visible,
+.shell .mobile-bottom-nav .nav.active.dpad-focus {
+  outline: none;
+  box-shadow: 0 0 14px rgba(255, 107, 0, 0.22), 0 0 14px rgba(0, 229, 255, 0.16);
+}
+.mobile-tab.active,
+html.phone-portrait .mobile-tab.active {
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(#151b29, #151b29) padding-box,
+    linear-gradient(135deg, #ff6b00 0%, #ff8a3d 45%, #00e5ff 100%) border-box;
 }
