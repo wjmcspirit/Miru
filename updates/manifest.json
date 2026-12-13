@@ -4,7 +4,7 @@
                    "version":  "0.2.44",
                    "releaseDate":  "2026-12-11",
                    "releaseNotes":  "The TV remote can go back and forth between the rail and the page, Live TV fits on one screen, and every page sits on a clearer artwork backdrop.",
-                   "downloadUrl":  "https://github.com/wjmcspirit/Miru/releases/latest/download/Tuvo-Server.msi",
+                   "downloadUrl":  "https://github.com/wjmcspirit/Tuvo/releases/latest/download/Tuvo-Server.msi",
                    "size":  37388288,
                    "sha256":  "98f6b7d019fb169e19c236e138e67560fc0925c108fe81377e63a3724a543ce4"
                },
@@ -12,7 +12,7 @@
                     "version":  "0.2.44",
                     "releaseDate":  "2026-12-11",
                     "releaseNotes":  "The TV remote can go back and forth between the rail and the page, Live TV fits on one screen, and every page sits on a clearer artwork backdrop.",
-                    "downloadUrl":  "https://github.com/wjmcspirit/Miru/releases/latest/download/tuvo.apk",
+                    "downloadUrl":  "https://github.com/wjmcspirit/Tuvo/releases/latest/download/tuvo.apk",
                     "size":  8691660,
                     "sha256":  "668aacebe8d578e888598a3652a66719fd618b536400a7e09a711beaeadaecf1"
                 }

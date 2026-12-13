@@ -10,7 +10,7 @@ const artifact = {
   version: "0.2.37",
   releaseDate: "2026-12-09",
   releaseNotes: "Safer updates",
-  downloadUrl: "https://github.com/wjmcspirit/Miru/releases/latest/download/tuvo.apk",
+  downloadUrl: "https://github.com/wjmcspirit/Tuvo/releases/latest/download/tuvo.apk",
   size: 1024,
   sha256: "a".repeat(64),
 }
@@ -19,7 +19,7 @@ const manifest = parseUpdateManifest({
   schemaVersion: 1,
   server: {
     ...artifact,
-    downloadUrl: "https://github.com/wjmcspirit/Miru/releases/latest/download/Tuvo-Server.msi",
+    downloadUrl: "https://github.com/wjmcspirit/Tuvo/releases/latest/download/Tuvo-Server.msi",
   },
   android: artifact,
 })

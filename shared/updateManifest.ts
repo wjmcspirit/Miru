@@ -1,5 +1,5 @@
 export const UPDATE_MANIFEST_URL =
-  "https://raw.githubusercontent.com/wjmcspirit/Miru/main/updates/manifest.json"
+  "https://raw.githubusercontent.com/wjmcspirit/Tuvo/main/updates/manifest.json"
 
 export interface UpdateArtifact {
   version: string
@@ -54,8 +54,8 @@ function artifact(value: unknown, extension: ".msi" | ".apk"): UpdateArtifact | 
   }
   const expectedPath =
     extension === ".apk"
-      ? "/wjmcspirit/Miru/releases/latest/download/tuvo.apk"
-      : "/wjmcspirit/Miru/releases/latest/download/Tuvo-Server.msi"
+      ? "/wjmcspirit/Tuvo/releases/latest/download/tuvo.apk"
+      : "/wjmcspirit/Tuvo/releases/latest/download/Tuvo-Server.msi"
   if (
     parsed.protocol !== "https:" ||
     parsed.hostname !== "github.com" ||
