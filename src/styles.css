@@ -11281,3 +11281,26 @@ html:not(.handheld) .shell .live-hero {
   z-index: 300;
   box-shadow: 0 0 0 100vmax rgba(5, 8, 15, 0.72), var(--shadow);
 }
+
+/* Every destination stays on the bar. The pill is never clipped or scrolled: when the names do not
+   fit beside the other pills, useCompactNav turns it into icons, each naming itself on hover or focus. */
+.shell > .topnav .nav-pill { max-width: none; overflow: visible; }
+.shell > .topnav .nav-pill.compact .nav { width: 46px; padding: 0; }
+.shell > .topnav .nav-pill.compact .nav-label {
+  position: absolute;
+  top: calc(100% + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 8px;
+  background: #121318;
+  color: #fff;
+  font-size: 14px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+}
+.shell > .topnav .nav-pill.compact .nav:hover .nav-label,
+.shell > .topnav .nav-pill.compact .nav:focus-visible .nav-label,
+.shell > .topnav .nav-pill.compact .nav.dpad-focus .nav-label { opacity: 1; }

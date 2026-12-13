@@ -1,5 +1,5 @@
 import { userImageUrl } from "../lib/images"
-import { useMemo, type ReactNode } from "react"
+import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react"
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom"
 import { isLiveTvLibrary, isMovieLibrary, isShowLibrary, navLabel, railEntries } from "../lib/homeLayout"
 import { isCollectionsLibrary } from "../lib/collections"
@@ -44,7 +44,36 @@ function NavItem({
   )
 }
 
+/**
+ * The top bar's destinations keep their names until the centred pill would run into the search,
+ * settings and profile pill (or the logo); only then do they become icons with a tooltip.
+ */
+function useCompactNav() {
+  const header = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const bar = header.current
+    const pill = bar?.querySelector<HTMLElement>(".nav-pill")
+    if (!bar || !pill) return
+    const fit = () => {
+      const sides = [...bar.querySelectorAll<HTMLElement>(":scope > .rail-brand, :scope > .utility-pill")]
+      const side = Math.max(0, ...sides.map((node) => node.offsetWidth))
+      const style = getComputedStyle(bar)
+      const room = bar.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 2 * side - 2 * (parseFloat(style.columnGap) || 0)
+      pill.classList.remove("compact")
+      if (pill.offsetWidth && Math.max(pill.scrollWidth, pill.offsetWidth) > room) pill.classList.add("compact")
+    }
+    fit()
+    const observer = new ResizeObserver(fit)
+    observer.observe(bar)
+    for (const node of bar.querySelectorAll(":scope > .rail-brand, :scope > .utility-pill")) observer.observe(node)
+    void document.fonts?.ready.then(fit)
+    return () => observer.disconnect()
+  })
+  return header
+}
+
 export function Shell() {
+  const topNav = useCompactNav()
   const { libraries, userName, userId } = useSession()
   const { prefs } = usePrefs()
   const location = useLocation()
@@ -119,7 +148,7 @@ export function Shell() {
           </linearGradient>
         </defs>
       </svg>
-      <header className="topnav">
+      <header className="topnav" ref={topNav}>
         <Link to="/" className="rail-brand" aria-label="TUVO home">
           {/* The supplied artwork, drawn as it is: never restyled, redrawn or given a tagline. */}
           <img className="brand-wide" src={LOGO_SRC} alt="" aria-hidden="true" decoding="async" />
