@@ -286,3 +286,39 @@ export function updateUser(id: string, patch: { permissions?: UserPermissions; p
     body: JSON.stringify({ id, ...patch }),
   })
 }
+
+/** Square-crops a chosen picture to 256 pixels and keeps it small, so it uploads fast on any link. */
+export async function shrinkPicture(file: File): Promise<Blob> {
+  const bitmap = await createImageBitmap(file)
+  const side = Math.min(bitmap.width, bitmap.height)
+  const canvas = document.createElement("canvas")
+  canvas.width = 256
+  canvas.height = 256
+  const context = canvas.getContext("2d")
+  if (!context) throw new Error("This device cannot prepare the picture.")
+  context.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, 256, 256)
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9))
+  if (!blob) throw new Error("This device cannot prepare the picture.")
+  return blob
+}
+
+export async function setUserPicture(id: string, picture: Blob | null) {
+  const authorization = authHeader(getToken())
+  const response = await fetch(jellyfinFetchUrl(`/Users/${id}/Images/Primary`), {
+    method: picture ? "POST" : "DELETE",
+    headers: { Authorization: authorization, "X-Emby-Authorization": authorization, ...(picture ? { "Content-Type": "image/jpeg" } : {}) },
+    body: picture ?? undefined,
+    cache: "no-store",
+    signal: AbortSignal.timeout(30_000),
+  })
+  if (!response.ok) {
+    let message = `Could not save the picture (${response.status}).`
+    try {
+      const body = (await response.json()) as { Message?: string }
+      if (body.Message) message = body.Message
+    } catch {
+      // The status says enough.
+    }
+    throw new Error(message)
+  }
+}
