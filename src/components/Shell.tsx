@@ -1,3 +1,4 @@
+import { userImageUrl } from "../lib/images"
 import { useMemo, type ReactNode } from "react"
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom"
 import { isLiveTvLibrary, isMovieLibrary, isShowLibrary, navLabel, railEntries } from "../lib/homeLayout"
@@ -44,7 +45,7 @@ function NavItem({
 }
 
 export function Shell() {
-  const { libraries, userName } = useSession()
+  const { libraries, userName, userId } = useSession()
   const { prefs } = usePrefs()
   const location = useLocation()
   const icon = 20
@@ -139,7 +140,17 @@ export function Shell() {
             <SettingsIcon size={icon} />
           </NavItem>
           <Link className="rail-profile" to="/profiles" title={`Profile: ${profileName}`} aria-label={`Profile: ${profileName}`}>
-            <span className="rail-avatar" aria-hidden="true">{profileName.slice(0, 1).toUpperCase()}</span>
+            <span className="rail-avatar" aria-hidden="true">
+              {profileName.slice(0, 1).toUpperCase()}
+              {userId ? (
+                <img
+                  className="rail-avatar-img"
+                  src={userImageUrl(userId)}
+                  alt=""
+                  onError={(event) => { event.currentTarget.style.display = "none" }}
+                />
+              ) : null}
+            </span>
           </Link>
         </div>
       </header>

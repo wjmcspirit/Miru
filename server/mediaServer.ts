@@ -2731,7 +2731,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         res.writeHead(200, {
           "Content-Type": pictureType(bytes) || "image/jpeg",
           "Content-Length": bytes.length,
-          "Cache-Control": "public, max-age=86400",
+          "Cache-Control": url.searchParams.has("tag") ? "public, max-age=86400" : "no-cache",
         })
         res.end(bytes)
         return

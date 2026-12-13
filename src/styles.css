@@ -11289,3 +11289,7 @@ html.television .shell .live-guide-channel-number { min-width: 20px; height: 20p
     box-shadow: none;
   }
 }
+
+/* The account's own picture sits over the initial in the menu bar. */
+.shell > .topnav .rail-avatar { position: relative; overflow: hidden; }
+.shell > .topnav .rail-avatar-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
