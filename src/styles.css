@@ -11269,3 +11269,15 @@ html:not(.handheld) .shell .live-hero {
 /* Live TV on a television: the same hero as the desktop - copy at the left, the programme's art as a
    framed card at the right, name, episode, details and a short synopsis - only shorter, so the guide
    still has room for its rows. */
+
+/* The update popup sits in the middle of the screen over a dimmed backdrop, where it cannot be missed
+   and the remote's one button closes it. */
+.update-pop {
+  right: auto;
+  bottom: auto;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 300;
+  box-shadow: 0 0 0 100vmax rgba(5, 8, 15, 0.72), var(--shadow);
+}
