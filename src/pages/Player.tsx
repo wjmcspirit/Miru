@@ -850,6 +850,9 @@ export function PlayerPage() {
         hls = new Hls({
           enableWorker: !Capacitor.isNativePlatform(),
           backBufferLength: 30,
+          // A live stream is held a little further back from its edge so a slow segment is
+          // absorbed by the buffer instead of freezing the picture.
+          ...(liveChannel ? { liveSyncDurationCount: 5, liveMaxLatencyDurationCount: 12, maxBufferLength: 40 } : {}),
           xhrSetup: (xhr) => {
             xhr.setRequestHeader("Authorization", authorization)
             xhr.setRequestHeader("X-Emby-Authorization", authorization)
