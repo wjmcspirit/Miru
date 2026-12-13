@@ -9818,7 +9818,7 @@ body .stage { display: none !important; }
   text-shadow: none;
 }
 .shell .hero.plex .overview {
-  max-width: 46ch;
+  max-width: 58ch;
   margin: 0;
   min-height: 0;
   color: var(--ds-body);
@@ -11227,8 +11227,8 @@ html:not(.handheld) .shell .live-hero {
 .live-hero-progress span { display: block; height: 100%; border-radius: 999px; background: #ff6b00; box-shadow: 0 0 10px rgba(255, 107, 0, 0.55); }
 
 /* Live hero: longer synopsis, click for the full text */
-/* Same synopsis as every other hero: 15px, 1.55 line height, three lines, 46ch wide. */
-.shell .live-hero-overview { max-width: 46ch; -webkit-line-clamp: 3; font-size: 15px; line-height: 1.55; }
+/* Same synopsis as every other hero: 15px, 1.55 line height, three lines, 58ch wide. */
+.shell .live-hero-overview { max-width: 58ch; -webkit-line-clamp: 3; font-size: 15px; line-height: 1.55; }
 .live-hero-overview-btn { background: none; border: 0; padding: 0; text-align: left; font: inherit; cursor: pointer; }
 .live-hero-overview-btn:hover, .live-hero-overview-btn:focus-visible { color: #fff; }
 .live-synopsis-backdrop { position: fixed; inset: 0; z-index: 300; display: grid; place-items: center; background: rgba(5, 8, 15, 0.7); }
