@@ -23,6 +23,7 @@ import {
   type UserItemData,
 } from "./mediaLibrary"
 import { handleAdmin, type AdminBridge, type AdminStats } from "./admin"
+import { AutoSkipStore, autoSig, createAutoSkip, type AutoJobEpisode } from "./autoSkip"
 import { SkipStore, segmentsFor, type MediaSegment, type SegmentType, type SkipRange } from "./segments"
 import { IntroDb } from "./introdb"
 import {
@@ -717,6 +718,29 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
   // Where intros and credits are for files that do not name them: asked once per episode, kept.
   const introDb = new IntroDb(path.join(cacheDir, "introdb.json"), { base: process.env.TUVO_INTRODB_URL, log })
   await introDb.load()
+  // Intros and credits found by listening to and watching the files, for what nothing else names.
+  const autoStore = new AutoSkipStore(path.join(cacheDir, "segments-auto.json"))
+  await autoStore.load()
+  const autoSkip = createAutoSkip({ ffmpeg, store: autoStore, log })
+  const looksForSkips = () => {
+    if (process.env.TUVO_AUTOSKIP === "0") return
+    const jobs: AutoJobEpisode[] = []
+    for (const entry of library.entries.values()) {
+      const item = entry.item
+      if (item.Type !== "Episode" || !entry.file || !item.SeasonId || entry.durationTicks <= 0) continue
+      const have = segmentsFor(item.Id, entry.durationTicks, entry.chapters || [], skips.forSeries(item.SeriesId))
+      jobs.push({
+        id: item.Id,
+        file: entry.file,
+        seasonId: item.SeasonId,
+        durationTicks: entry.durationTicks,
+        size: entry.size,
+        index: item.IndexNumber ?? 0,
+        has: { intro: have.some((x) => x.Type === "Intro"), outro: have.some((x) => x.Type === "Outro") },
+      })
+    }
+    if (jobs.length > 0) void autoSkip.start(jobs)
+  }
 
   let lastScan: string | null = null
   let library: MediaLibrary = { libraries: [], entries: new Map(), playable: [], skipped: [], errors: 0 }
@@ -729,8 +753,14 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
   // A title the matcher cannot place is not searched for again this run: an unmatched show would
   // otherwise cost a provider search on every episode start.
   const matchAttempted = new Set<string>()
+  const withAuto = (entry: LibraryEntry, current: MediaSegment[]): MediaSegment[] => {
+    const auto = autoStore
+      .segments(entry.item.Id, autoSig(entry.size, entry.durationTicks), entry.durationTicks)
+      .filter((segment) => !current.some((other) => other.Type === segment.Type))
+    return auto.length > 0 ? [...current, ...auto].sort((a, b) => a.StartTicks - b.StartTicks) : current
+  }
   const withIntroDb = async (entry: LibraryEntry, current: MediaSegment[]): Promise<MediaSegment[]> => {
-    if (process.env.TUVO_INTRODB === "0") return current
+    if (process.env.TUVO_INTRODB === "0") return withAuto(entry, current)
     const kinds: SegmentType[] = ["Recap", "Preview", "Intro", "Outro"]
     const missing = kinds.filter((type) => !current.some((segment) => segment.Type === type))
     if (missing.length === 0) return current
@@ -744,7 +774,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       matchAttempted.add(meta.Id)
       match = await metadata.match(meta).catch(() => null)
     }
-    if (!match) return current
+    if (!match) return withAuto(entry, current)
     const found = await introDb.segments({
       tmdbId: match.tmdbId,
       kind: match.kind,
@@ -754,7 +784,12 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       itemId: item.Id,
     })
     const extra = found.filter((segment) => missing.includes(segment.Type))
-    return extra.length > 0 ? [...current, ...extra].sort((a, b) => a.StartTicks - b.StartTicks) : current
+    const withFound = extra.length > 0 ? [...current, ...extra].sort((a, b) => a.StartTicks - b.StartTicks) : current
+    // Last: what listening to the files found, for the kinds still unanswered.
+    const auto = autoStore
+      .segments(item.Id, autoSig(entry.size, entry.durationTicks), entry.durationTicks)
+      .filter((segment) => !withFound.some((other) => other.Type === segment.Type))
+    return auto.length > 0 ? [...withFound, ...auto].sort((a, b) => a.StartTicks - b.StartTicks) : withFound
   }
 
   const user = () => {
@@ -945,6 +980,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       if (warmingReady) {
         void libraryMeta.warmLogos()
         warmLogoCopies()
+        looksForSkips()
       }
       // A film added or removed changes the collections: the next page builds them again.
       collections.invalidate()
@@ -3991,6 +4027,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
   warmingReady = true
   void libraryMeta.warmLogos()
   warmLogoCopies()
+  looksForSkips()
 
   // A broadcast that advertises a loopback address is a broadcast no television can use, so the
   // discovery responder only runs when the socket really is reachable, and it names the address the
