@@ -1,6 +1,7 @@
 import { promises as fs } from "node:fs"
 import path from "node:path"
 import { spawn } from "node:child_process"
+import os from "node:os"
 import { TICKS, type MediaSegment } from "./segments"
 
 /**
@@ -211,7 +212,14 @@ export function creditsStart(black: { start: number; end: number }[], duration: 
 
 function collect(binary: string, args: string[], wanted: "stdout" | "stderr"): Promise<Buffer | null> {
   return new Promise((resolve) => {
-    const child = spawn(binary, args, { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] })
+    // One thread at the lowest priority: this is background work and must never slow the viewer's
+    // own browsing or playback on a small PC.
+    const child = spawn(binary, ["-threads", "1", ...args], { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] })
+    try {
+      if (child.pid) os.setPriority(child.pid, os.constants.priority.PRIORITY_LOW)
+    } catch {
+      // A platform that refuses the change just runs it at normal priority.
+    }
     const chunks: Buffer[] = []
     const stream = wanted === "stdout" ? child.stdout : child.stderr
     stream?.on("data", (chunk: Buffer) => chunks.push(chunk))

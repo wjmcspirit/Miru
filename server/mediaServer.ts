@@ -4137,7 +4137,8 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
   warmingReady = true
   void libraryMeta.warmLogos()
   warmLogoCopies()
-  looksForSkips()
+  // Held back a few minutes after start so the first pages load without the scan beside them.
+  setTimeout(looksForSkips, 4 * 60_000).unref()
 
   // A broadcast that advertises a loopback address is a broadcast no television can use, so the
   // discovery responder only runs when the socket really is reachable, and it names the address the
