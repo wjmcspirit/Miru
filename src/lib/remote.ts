@@ -1900,6 +1900,25 @@ function railEntryAllowed(from: HTMLElement) {
   )
 }
 
+/**
+ * The top-bar tab a title page belongs to: a film opens under Movies, a show or season under TV
+ * Shows, a collection under Collections. The bar does not light one of them on a title's own
+ * page, so Up from the page would otherwise land on Home, or on wherever the viewer last passed.
+ */
+function ownTab(options: HTMLElement[]): HTMLElement | null {
+  const page = document.querySelector<HTMLElement>(".detail")
+  if (!page) return null
+  const wanted = page.classList.contains("collection-page")
+    ? /collection/i
+    : page.classList.contains("movie-page")
+      ? /^\s*movies?\s*$/i
+      : page.classList.contains("browse-page")
+        ? /tv\s*shows?|^\s*shows?\s*$|series/i
+        : null
+  if (!wanted) return null
+  return options.find((item) => item.classList.contains("nav") && wanted.test(item.getAttribute("aria-label") || item.textContent || "")) || null
+}
+
 function focusMenu(from: HTMLElement, side: HTMLElement[]) {
   // A sideways press can be answered from a scoped shelf or grid, where the rail's controls were
   // never measured. Read them from the rail itself then, so the first card can still leave.
@@ -1911,6 +1930,6 @@ function focusMenu(from: HTMLElement, side: HTMLElement[]) {
   // a title, a person, a season.
   const active = options.find((item) => item.classList.contains("nav") && item.classList.contains("active"))
   const remembered = alive(returnSide) ? returnSide : null
-  const tab = active || remembered || options.find((item) => item.classList.contains("nav"))
+  const tab = active || ownTab(options) || remembered || options.find((item) => item.classList.contains("nav"))
   if (tab) cross(from, tab)
 }
