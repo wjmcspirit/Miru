@@ -11209,3 +11209,51 @@ html .detail.movie-page .detail-copy > .eyebrow {
   text-shadow: none;
   box-shadow: 0 4px 14px rgba(0, 229, 255, 0.28);
 }
+
+/* ---- Live TV guide, redesigned ---------------------------------------------------------------
+   One guide, no repeated "on now" row: the timeline's NOW line already says what is on. The hero
+   is taller and uses a widescreen backdrop that fades into the page on the left, and the channel
+   column is only a square picture with the channel's number in a badge. */
+.live-guide-channel-name {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+.shell .live-guide { --guide-channel-w: clamp(84px, 6.4vw, 110px); --guide-row-h: clamp(72px, 9vh, 96px); }
+.shell .live-guide-channel {
+  position: sticky; justify-content: center; padding: 6px; background: transparent; border: 0;
+}
+.shell .live-guide-logo {
+  width: calc(var(--guide-row-h) - 14px); height: calc(var(--guide-row-h) - 14px); max-width: 100%;
+  aspect-ratio: 1 / 1; border-radius: 14px; object-fit: cover; background: #151b29;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.shell .live-guide-channel-number {
+  position: absolute; left: 2px; top: 2px; z-index: 1; display: grid; place-items: center;
+  min-width: 26px; height: 26px; padding: 0 6px; box-sizing: border-box; border-radius: 999px;
+  background: #0b0f19; color: #fff; border: 1.5px solid #00e5ff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  font-size: 0.78rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums;
+}
+.shell .live-guide-channel:focus-visible .live-guide-channel-number,
+.shell .live-guide-channel.dpad-focus .live-guide-channel-number { border-color: #ff6b00; }
+
+html:not(.television):not(.handheld) .shell .live-hero {
+  height: clamp(400px, calc(var(--app-height, 100dvh) * 0.54), 600px);
+  padding-bottom: 56px;
+}
+html:not(.television):not(.handheld) .shell .live-hero-art {
+  position: absolute; inset: 0 0 0 auto; grid-column: auto; grid-row: auto;
+  width: min(68%, 1300px); height: 100%; aspect-ratio: auto; justify-self: auto;
+  border: 0; border-radius: 0; background: transparent; box-shadow: none; z-index: 0;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 42%), linear-gradient(180deg, #000 70%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(90deg, transparent 0%, #000 42%), linear-gradient(180deg, #000 70%, transparent 100%);
+  mask-composite: intersect;
+}
+.live-hero-progress {
+  width: min(420px, 100%); height: 5px; border-radius: 999px; background: rgba(255, 255, 255, 0.18); overflow: hidden;
+}
+.live-hero-progress span { display: block; height: 100%; border-radius: 999px; background: #ff6b00; box-shadow: 0 0 10px rgba(255, 107, 0, 0.55); }
+html.television .shell .live-hero-progress { display: none; }
+html.television .shell .live-guide { --guide-channel-w: 72px; }
+html.television .shell .live-guide-logo { width: 44px; height: 44px; border-radius: 8px; }
+html.television .shell .live-guide-channel-number { min-width: 20px; height: 20px; font-size: 0.62rem; }
