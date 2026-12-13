@@ -53,6 +53,13 @@ export interface AdminBridge {
     series: () => { Id: string; Name: string; Skip: SkipRange | null }[]
     save: (seriesId: string, range: SkipRange) => Promise<void>
   }
+  /** Films placed in collections by hand. */
+  groups: {
+    films: () => { Id: string; Name: string; Year?: number }[]
+    names: () => Promise<string[]>
+    overrides: () => Promise<Record<string, string>>
+    set: (filmId: string, name: string | null) => Promise<void>
+  }
   version: string
   log: (message: string) => void
   updateAvailable: () => Promise<UpdateArtifact | null>
@@ -306,7 +313,7 @@ export async function handleAdmin(
     return { localUrl, urls: addresses }
   }
 
-  const stateOf = () => {
+  const stateOf = async () => {
     const stats = bridge.stats()
     const current = bridge.config()
     return {
@@ -322,6 +329,7 @@ export async function handleAdmin(
       tunarrXmltvUrl: current.tunarrXmltvUrl || "",
       folders: stats.folders,
       skips: bridge.skip.series().filter((entry) => entry.Skip).length,
+      collectionOverrides: Object.keys(await bridge.groups.overrides()).length,
       startAtLogin: current.startAtLogin,
       port: bridge.port(),
       host: bridge.host(),
@@ -334,7 +342,7 @@ export async function handleAdmin(
   }
 
   if (route === "/state" && method === "GET") {
-    json(res, 200, stateOf())
+    json(res, 200, await stateOf())
     return true
   }
 
@@ -359,6 +367,28 @@ export async function handleAdmin(
     } catch (error) {
       json(res, 500, { error: error instanceof Error ? error.message : "The update could not be started." })
     }
+    return true
+  }
+
+  if (route === "/groups" && method === "GET") {
+    json(res, 200, { films: bridge.groups.films(), names: await bridge.groups.names(), overrides: await bridge.groups.overrides() })
+    return true
+  }
+
+  if (route === "/groups" && method === "POST") {
+    const payload = await body(req)
+    const filmId = typeof payload.filmId === "string" ? payload.filmId : ""
+    if (!bridge.groups.films().some((film) => film.Id === filmId)) {
+      json(res, 404, { error: "That film is not in the library." })
+      return true
+    }
+    const name = payload.remove === true ? null : typeof payload.name === "string" ? payload.name.trim() : ""
+    if (name !== null && !name) {
+      json(res, 400, { error: "Type the collection's name first." })
+      return true
+    }
+    await bridge.groups.set(filmId, name)
+    json(res, 200, { ok: true })
     return true
   }
 

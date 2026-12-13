@@ -2480,6 +2480,16 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
           const saved = Boolean((options.store?.config().tmdbApiKey || "").trim())
           return { configured: environment || saved, saved, fromEnvironment: environment }
         },
+        groups: {
+          films: () =>
+            [...library.entries.values()]
+              .filter((entry) => entry.item.Type === "Movie")
+              .map((entry) => ({ Id: entry.item.Id, Name: entry.item.Name, Year: entry.item.ProductionYear }))
+              .sort((a, b) => a.Name.localeCompare(b.Name)),
+          names: async () => (await collectionIndex()).collections.map((entry) => entry.name),
+          overrides: () => collections.overrides(),
+          set: (filmId: string, name: string | null) => collections.setOverride(filmId, name),
+        },
         fanart: () => {
           const environment = Boolean(fanartKeyFromEnvironment())
           const saved = Boolean((options.store?.config().fanartApiKey || "").trim())
