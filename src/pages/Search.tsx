@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { createPortal } from "react-dom"
 import { Link, useSearchParams } from "react-router-dom"
 import { PosterCard } from "../components/Cards"
-import { usePinnedArt, useStageActions } from "../components/Stage"
+import { useStageActions } from "../components/Stage"
+import { useRandomStageArt } from "../components/useRandomStageArt"
 import { HomeIcon, LibraryIcon, MicIcon, SearchIcon } from "../components/Icons"
 import { Loading, Problem } from "../components/Status"
 import * as api from "../lib/api"
@@ -122,7 +123,7 @@ export function SearchPage() {
   const [recent, setRecent] = useState<string[]>(() => loadRecent())
   const term = text.trim()
   const { hover } = useStageActions()
-  usePinnedArt(null)
+  useRandomStageArt()
   useEffect(() => {
     hover(null)
   }, [hover])
