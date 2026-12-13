@@ -227,6 +227,24 @@ function notFound(res: ServerResponse) {
   sendJson(res, 404, { Message: "Not found." })
 }
 
+async function readBytes(req: IncomingMessage, limit: number) {
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of req) {
+    size += chunk.length
+    if (size > limit) throw new Error("That picture is too large.")
+    chunks.push(Buffer.from(chunk))
+  }
+  return Buffer.concat(chunks)
+}
+
+function pictureType(bytes: Buffer): string | null {
+  if (bytes.length > 12 && bytes[0] === 0xff && bytes[1] === 0xd8) return "image/jpeg"
+  if (bytes.length > 12 && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "image/png"
+  if (bytes.length > 12 && bytes.subarray(0, 4).toString() === "RIFF" && bytes.subarray(8, 12).toString() === "WEBP") return "image/webp"
+  return null
+}
+
 async function readJson(req: IncomingMessage) {
   const chunks: Buffer[] = []
   let size = 0
@@ -731,6 +749,19 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
   const introDb = new IntroDb(path.join(cacheDir, "introdb.json"), { base: process.env.TUVO_INTRODB_URL, log })
   await introDb.load()
   // Intros and credits found by listening to and watching the files, for what nothing else names.
+  // Profile pictures: one small file per account, named by the account's id. The tag is the file's
+  // modified time, so a new picture is fetched again and an unchanged one comes from the cache.
+  const avatarDir = path.join(cacheDir, "avatars")
+  const avatarTags = new Map<string, string>()
+  await fs.mkdir(avatarDir, { recursive: true })
+  for (const name of await fs.readdir(avatarDir).catch(() => [] as string[])) {
+    const stat = await fs.stat(path.join(avatarDir, name)).catch(() => null)
+    if (stat) avatarTags.set(name.replace(/\.[^.]+$/, ""), String(Math.round(stat.mtimeMs)))
+  }
+  const avatarFile = async (id: string) => {
+    const found = (await fs.readdir(avatarDir).catch(() => [] as string[])).find((name) => name.replace(/\.[^.]+$/, "") === id)
+    return found ? path.join(avatarDir, found) : null
+  }
   const autoStore = new AutoSkipStore(path.join(cacheDir, "segments-auto.json"))
   await autoStore.load()
   const autoSkip = createAutoSkip({ ffmpeg, store: autoStore, log })
@@ -813,14 +844,14 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         Name: found.name,
         HasPassword: found.hasPassword,
         HasPin: found.hasPin,
-        PrimaryImageTag: undefined,
+        PrimaryImageTag: avatarTags.get(found.id),
       }
     }
     return {
       Id: userId,
       Name: userName,
       HasPassword: Boolean(options.store ? Boolean(options.store.config().passwordHash) : password),
-      PrimaryImageTag: undefined,
+      PrimaryImageTag: avatarTags.get(userId),
     }
   }
 
@@ -1042,6 +1073,12 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       userId = md5(`${ID_SEEDS.user}${next.userName.toLowerCase()}`)
       // The owner's id comes from their name, so a rename must carry their history and devices over.
       store.moveUser(previousId, userId)
+      const picture = await avatarFile(previousId)
+      if (picture && previousId !== userId) {
+        await fs.rename(picture, path.join(avatarDir, `${userId}${path.extname(picture)}`)).catch(() => {})
+        avatarTags.set(userId, avatarTags.get(previousId) || String(Date.now()))
+        avatarTags.delete(previousId)
+      }
     }
     if (next.password !== undefined) {
       // An empty password means the server is open, not that its password is the empty string.
@@ -2675,10 +2712,30 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
           Name: entry.name,
           HasPassword: entry.hasPassword,
           HasPin: entry.hasPin,
-          PrimaryImageTag: undefined,
+          PrimaryImageTag: avatarTags.get(entry.id),
         })),
       )
       return
+    }
+
+    // A profile picture is shown on the sign-in screen, before anyone has signed in.
+    {
+      const picture = /^\/Users\/([0-9a-f]{32}|[0-9a-f]{24})\/Images\/Primary$/i.exec(url.pathname)
+      if (picture && method === "GET") {
+        const file = await avatarFile(picture[1].toLowerCase())
+        if (!file) {
+          notFound(res)
+          return
+        }
+        const bytes = await fs.readFile(file)
+        res.writeHead(200, {
+          "Content-Type": pictureType(bytes) || "image/jpeg",
+          "Content-Length": bytes.length,
+          "Cache-Control": "public, max-age=86400",
+        })
+        res.end(bytes)
+        return
+      }
     }
 
     if (url.pathname === "/Users/AuthenticateByName" && method === "POST") {
@@ -2715,6 +2772,43 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       return
     }
     viewer.enterWith(tokenUser)
+
+    {
+      const upload = /^\/Users\/([0-9a-f]{24,32})\/Images\/Primary$/i.exec(url.pathname)
+      if (upload && (method === "POST" || method === "DELETE")) {
+        const target = upload[1].toLowerCase()
+        // Anyone changes their own picture; the owner changes anyone's.
+        if (target !== tokenUser && tokenUser !== userId) {
+          sendJson(res, 403, { Message: "You can only change your own picture." })
+          return
+        }
+        const existing = await avatarFile(target)
+        if (method === "DELETE") {
+          if (existing) await fs.rm(existing, { force: true })
+          avatarTags.delete(target)
+          sendJson(res, 200, { ok: true })
+          return
+        }
+        let bytes: Buffer
+        try {
+          bytes = await readBytes(req, 3 * 1024 * 1024)
+        } catch (error) {
+          sendJson(res, 413, { Message: error instanceof Error ? error.message : "That picture is too large." })
+          return
+        }
+        const kind = pictureType(bytes)
+        if (!kind) {
+          sendJson(res, 400, { Message: "Choose a JPEG, PNG or WebP picture." })
+          return
+        }
+        if (existing) await fs.rm(existing, { force: true })
+        const extension = kind === "image/png" ? "png" : kind === "image/webp" ? "webp" : "jpg"
+        await fs.writeFile(path.join(avatarDir, `${target}.${extension}`), bytes)
+        avatarTags.set(target, String(Date.now()))
+        sendJson(res, 200, { ok: true, tag: avatarTags.get(target) })
+        return
+      }
+    }
 
     if (url.pathname.startsWith("/tuvo/features") && options.store) {
       if (tokenUser !== userId) {

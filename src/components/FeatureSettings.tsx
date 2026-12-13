@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react"
 import { Choice, SettingsRow, Switch } from "./SettingsControls"
 import * as features from "../lib/features"
+import { MediaImage } from "./Cards"
+import { userImageUrl } from "../lib/images"
 
 type Kind = "live" | "remote" | "sharing"
 
@@ -605,6 +607,7 @@ function SharingSettings() {
   const [inviteMessage, setInviteMessage] = useState("")
   const [pinFor, setPinFor] = useState("")
   const [pin, setPin] = useState("")
+  const [pictureVersion, setPictureVersion] = useState(() => String(Date.now()))
   const [renameFor, setRenameFor] = useState("")
   const [renameTo, setRenameTo] = useState("")
   const [localName, setLocalName] = useState("")
@@ -822,6 +825,12 @@ function SharingSettings() {
           <div className="feature-list">
             {state.sharing.users.map((user) => (
               <div className="feature-row feature-user" key={user.id}>
+                <MediaImage
+                  src={userImageUrl(user.id, pictureVersion)}
+                  alt=""
+                  className="avatar"
+                  label={(user.name || "?").slice(0, 1).toUpperCase()}
+                />
                 <span>
                   <strong>{user.name}</strong>
                   <span className="hint">
@@ -832,6 +841,25 @@ function SharingSettings() {
                     {user.permissions.liveTv ? " · Live TV" : ""}
                     {user.hasPin ? " · PIN set" : ""}
                   </span>
+                </span>
+                <span className="feature-actions">
+                  <label className="btn tiny" style={{ cursor: "pointer" }}>
+                    Change picture
+                    <input
+                      type="file"
+                      accept="image/*"
+                      hidden
+                      onChange={(event) => {
+                        const file = event.target.files?.[0]
+                        event.target.value = ""
+                        if (!file) return
+                        void run(async () => {
+                          await features.setUserPicture(user.id, await features.shrinkPicture(file))
+                          setPictureVersion(String(Date.now()))
+                        }, "Picture saved.")
+                      }}
+                    />
+                  </label>
                 </span>
                 {renameFor === user.id ? (
                   <span className="feature-actions">
