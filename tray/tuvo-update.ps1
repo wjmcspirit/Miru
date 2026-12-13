@@ -52,7 +52,7 @@ try {
   if (
     $uri.Scheme -ne "https" -or
     $uri.Host -ne "github.com" -or
-    $uri.AbsolutePath -ne "/wjmcspirit/Miru/releases/latest/download/Tuvo-Server.msi" -or
+    $uri.AbsolutePath -ne "/wjmcspirit/Tuvo/releases/latest/download/Tuvo-Server.msi" -or
     $uri.UserInfo -or
     $uri.Query -or
     $uri.Fragment

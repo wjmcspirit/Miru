@@ -9,8 +9,8 @@ param(
   [string]$AndroidApk,
   [string]$ReleaseNotes = "",
   [string]$MinimumSupportedVersion,
-  [string]$ServerDownloadUrl = "https://github.com/wjmcspirit/Miru/releases/latest/download/Tuvo-Server.msi",
-  [string]$AndroidDownloadUrl = "https://github.com/wjmcspirit/Miru/releases/latest/download/tuvo.apk",
+  [string]$ServerDownloadUrl = "https://github.com/wjmcspirit/Tuvo/releases/latest/download/Tuvo-Server.msi",
+  [string]$AndroidDownloadUrl = "https://github.com/wjmcspirit/Tuvo/releases/latest/download/tuvo.apk",
   [string]$OutputPath = "updates/manifest.json"
 )
 
@@ -25,9 +25,9 @@ function New-Artifact([string]$file, [string]$url, [string]$extension) {
   if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Artifact not found: $file" }
   $parsed = [Uri]$url
   $expectedPath = if ($extension -eq "apk") {
-    "/wjmcspirit/Miru/releases/latest/download/tuvo.apk"
+    "/wjmcspirit/Tuvo/releases/latest/download/tuvo.apk"
   } else {
-    "/wjmcspirit/Miru/releases/latest/download/Tuvo-Server.msi"
+    "/wjmcspirit/Tuvo/releases/latest/download/Tuvo-Server.msi"
   }
   if (
     $parsed.Scheme -ne "https" -or
