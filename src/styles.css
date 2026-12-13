@@ -11286,3 +11286,11 @@ html:not(.handheld) .shell .live-hero {
    become icons alone (the Shell measures this and sets the class); each keeps its name as a tooltip. */
 .shell > .topnav.nav-compact .nav-pill .nav { width: 44px; min-width: 44px; padding: 0; gap: 0; }
 .shell > .topnav.nav-compact .nav-pill .nav-label { display: none; }
+
+/* One logo box on every hero - Home, the libraries, Collections and Favorites. A logo is as wide as
+   the copy allows or as tall as the box allows, so a squarish one carries the same weight as a long
+   one, and the lines under it sit in the same place on every page. */
+@media (min-width: 900px) and (min-height: 500px) {
+  html:not(.handheld) .shell .hero.plex .hero-title { height: 150px; min-height: 150px; align-items: flex-end; justify-content: flex-start; }
+  html:not(.handheld) .shell .hero.plex .hero-title .logo-title { width: 100%; height: 100%; max-width: 560px; max-height: 150px; object-fit: contain; object-position: left bottom; }
+}
