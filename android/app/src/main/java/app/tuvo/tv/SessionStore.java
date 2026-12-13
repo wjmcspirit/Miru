@@ -1,4 +1,4 @@
-package app.miru.tv;
+package app.tuvo.tv;
 
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -6,7 +6,7 @@ import android.content.SharedPreferences;
 /**
  * The saved server and sign-in, kept beside the WebView's own store rather than only inside it.
  *
- * The session lives in the WebView's local storage, and that store is not permanent. Miru
+ * The session lives in the WebView's local storage, and that store is not permanent. Tuvo
  * clears it to repair a launch that died before the app came up, and a store damaged by an
  * abrupt kill can stop keeping anything at all. Either way the viewer was asked to sign in
  * again on the next launch, which is what this copy is for: the shell hands it back to a web
@@ -16,7 +16,7 @@ import android.content.SharedPreferences;
  * that path still leaves the app equal to a fresh install.
  */
 final class SessionStore {
-    private static final String FILE = "miru.session";
+    private static final String FILE = "tuvo.session";
     private static final String SERVER = "server";
     private static final String SERVER_NAME = "serverName";
     private static final String SERVER_VERSION = "serverVersion";

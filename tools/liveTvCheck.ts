@@ -99,7 +99,7 @@ check(
   "styles.css",
 )
 check(
-  "the live bar is 3dp white track with Miru orange fill, and the copy is brand blue and grey",
+  "the live bar is 3dp white track with Tuvo orange fill, and the copy is brand blue and grey",
   /\.live-channel-progress \{[^}]*height: 3px;[^}]*background: rgba\(255, 255, 255, 0\.2\);/s.test(homeStyles) &&
     /\.live-channel-progress > span \{[^}]*background: #ff8a00;/s.test(homeStyles) &&
     /\.live-channel-copy-channel \{[^}]*color: #00b7ff;/s.test(homeStyles) &&

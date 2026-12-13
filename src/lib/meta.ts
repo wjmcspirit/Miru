@@ -1,7 +1,7 @@
 import type { Item } from "./types"
 
 /**
- * The metadata a Miru server can add to a title it found by file name.
+ * The metadata a Tuvo server can add to a title it found by file name.
  *
  * Deliberately separate from `Item`: the library's own record is what the server can serve without
  * the internet, and these details arrive later, may be missing, and are never written into the

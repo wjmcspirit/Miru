@@ -141,7 +141,7 @@ same("two equally plausible titles are not guessed", tied, null)
 const wrongYear = chooseMatch([{ tmdbId: "Q1", kind: "movie", title: "The Thing", year: 2011 }], { title: "The Thing", year: 1982 })
 same("a remake is not chosen for the original", wrongYear, null)
 
-const provider = createWikidataProvider({ cacheDir: "node_modules/.miru/wikidata-check", apiKey: () => "", log: () => {} })
+const provider = createWikidataProvider({ cacheDir: "node_modules/.tuvo/wikidata-check", apiKey: () => "", log: () => {} })
 same("the provider identifies itself", [provider.id, provider.name], ["wikidata", "Wikidata"])
 same("it is keyless and always configured", provider.configured(), true)
 same("it declares CC0 attribution", provider.attribution.licence, "CC0 1.0")

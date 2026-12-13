@@ -8,7 +8,7 @@ import { MediaImage } from "../components/Cards"
 import { useSession } from "../session"
 
 export function LoginPage() {
-  // The brand line is Miru only. The server's own self-reported name (which
+  // The brand line is Tuvo only. The server's own self-reported name (which
   // can be anything, including another product's name) is never painted here.
   const { serverUrl, userId, userName, accessToken, login, accept } = useSession()
   const navigate = useNavigate()

@@ -542,7 +542,7 @@ function providerIdsOf(item: MetaItem): Record<string, string> {
 }
 
 function userAgent() {
-  return process.env.MIRU_TVMAZE_USER_AGENT || "TUVO/0.2.4 (local media library; TVmaze shadow metadata)"
+  return process.env.TUVO_TVMAZE_USER_AGENT || "TUVO/0.2.4 (local media library; TVmaze shadow metadata)"
 }
 
 export function createTvmazeProvider(options: MetadataProviderOptions): MetadataProvider {

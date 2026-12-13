@@ -10,7 +10,7 @@ $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 if (Test-Path variable:PSNativeCommandUseErrorActionPreference) { $PSNativeCommandUseErrorActionPreference = $false }
 
-$home_ = Join-Path $env:APPDATA "Miru"
+$home_ = Join-Path $env:APPDATA "Tuvo"
 $logDir = Join-Path $home_ "logs"
 $inProgress = Join-Path $home_ "update-in-progress.json"
 $completed = Join-Path $home_ "update-complete.json"
@@ -52,7 +52,7 @@ try {
   if (
     $uri.Scheme -ne "https" -or
     $uri.Host -ne "github.com" -or
-    $uri.AbsolutePath -ne "/wjmcspirit/miru/releases/latest/download/Miru-Server.msi" -or
+    $uri.AbsolutePath -ne "/wjmcspirit/Miru/releases/latest/download/Tuvo-Server.msi" -or
     $uri.UserInfo -or
     $uri.Query -or
     $uri.Fragment
@@ -62,7 +62,7 @@ try {
 
   [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
   $token = [Guid]::NewGuid().ToString("N")
-  $msi = Join-Path (Join-Path $home_ "updates") ("Miru-Server-" + $Version + "-" + $token + ".msi")
+  $msi = Join-Path (Join-Path $home_ "updates") ("Tuvo-Server-" + $Version + "-" + $token + ".msi")
   $response = Invoke-WebRequest -Uri $uri -OutFile $msi -UseBasicParsing -TimeoutSec 180 -PassThru
   $finalUri = $response.BaseResponse.ResponseUri
   if (-not $finalUri -or $finalUri.Scheme -ne "https" -or -not (Trusted-Host $finalUri.Host)) {

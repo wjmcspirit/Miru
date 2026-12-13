@@ -23,7 +23,7 @@ const GROUPS: { title: string; types: string[] }[] = [
   { title: "Videos", types: ["Video"] },
 ]
 
-const RECENT = "miru.searches"
+const RECENT = "tuvo.searches"
 const KEY_ROWS = ["ABCDEFG", "HIJKLMN", "OPQRSTU", "VWXYZ12", "3456789"]
 const PICK_MIN = 124
 const PICK_GAP = 12

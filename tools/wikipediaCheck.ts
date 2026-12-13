@@ -10,7 +10,7 @@
  * The isolation checks are the point of the last group: no TMDb host is ever contacted, nothing is
  * written to `meta/`, and a comparison never asks the primary provider to match or fetch.
  *
- * Run it with `npm run wikipediaCheck`. Set `MIRU_WIKIPEDIA_LIVE=1` to add live reads.
+ * Run it with `npm run wikipediaCheck`. Set `TUVO_WIKIPEDIA_LIVE=1` to add live reads.
  */
 import { promises as fs } from "node:fs"
 import path from "node:path"
@@ -240,7 +240,7 @@ same("a missing entity names nothing", sitelinkTitle({}, "Q999"), null)
 // ---------------------------------------------------------------- provider against a stubbed network
 
 const originalFetch = globalThis.fetch
-const base = path.join("node_modules", ".miru", "wikipedia-check")
+const base = path.join("node_modules", ".tuvo", "wikipedia-check")
 
 function json(body: unknown, status = 200, headers: Record<string, string> = {}) {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } })
@@ -575,7 +575,7 @@ same("the attribution is reported", comparison.wikipedia.attribution?.licence, L
 
 // ---------------------------------------------------------------- live reads
 
-if (process.env.MIRU_WIKIPEDIA_LIVE === "1") {
+if (process.env.TUVO_WIKIPEDIA_LIVE === "1") {
   globalThis.fetch = originalFetch
   const live = createWikipediaProvider({ cacheDir: path.join(base, "live"), apiKey: () => "", log: () => {} })
   const titles: { name: string; type: "Movie" | "Series"; year: number }[] = [

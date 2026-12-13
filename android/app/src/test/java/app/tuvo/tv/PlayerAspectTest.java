@@ -1,4 +1,4 @@
-package app.miru.tv;
+package app.tuvo.tv;
 
 import static org.junit.Assert.assertEquals;
 

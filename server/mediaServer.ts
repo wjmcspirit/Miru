@@ -1,3 +1,5 @@
+import "./legacyEnv"
+import { ID_SEEDS, LEGACY_PREFIX } from "../shared/legacyNames"
 import { createHash, randomBytes } from "node:crypto"
 import { AsyncLocalStorage } from "node:async_hooks"
 import { createReadStream, promises as fs, readdirSync, statSync } from "node:fs"
@@ -34,14 +36,14 @@ import {
   type MetaKind,
 } from "./metadata"
 import { createLibraryMeta } from "./libraryMeta"
-import { MIRU_PRODUCT_VERSION } from "../shared/productVersion"
+import { TUVO_PRODUCT_VERSION } from "../shared/productVersion"
 import { fetchUpdateManifest, isNewerProductVersion, type UpdateArtifact } from "../shared/updateManifest"
 import { COLLECTIONS_LIBRARY_ID, createCollections, type CollectionIndex } from "./collections"
 import { createWorth, selectWorth, WORTH_LIMIT, WORTH_MIN_ROW, type WorthFilm } from "./worth"
 import { selectSimilar, SIMILAR_LIMIT } from "./similar"
 import { writeNfoUserRating } from "./nfoRatings"
 import { createScanJob, type ScanState } from "./scanJob"
-import { hashPassword, isLoopbackHost, serverAddresses, type MiruConfig } from "./config"
+import { hashPassword, isLoopbackHost, serverAddresses, type TuvoConfig } from "./config"
 import { discoverServers } from "./discover"
 import { tunarrChannel, tunarrChannels, tunarrConfigured, tunarrLibrary, tunarrPrograms, type TunarrChannel } from "./tunarr"
 import { enrichGuidePrograms } from "./guideMeta"
@@ -69,12 +71,12 @@ import {
 } from "./features"
 
 /**
- * The tray can start Miru before a user's updated PATH is visible to background processes.
+ * The tray can start Tuvo before a user's updated PATH is visible to background processes.
  * Resolve the common Windows package-manager installs as well as ordinary PATH entries so live
  * transcodes do not silently fail with `spawn ffmpeg ENOENT`.
  */
 function resolveFfmpeg(preferred?: string) {
-  const explicit = (preferred || process.env.MIRU_FFMPEG || "").trim()
+  const explicit = (preferred || process.env.TUVO_FFMPEG || "").trim()
   const candidates: string[] = []
   if (explicit) candidates.push(explicit)
   const executable = process.platform === "win32" ? "ffmpeg.exe" : "ffmpeg"
@@ -107,7 +109,7 @@ function resolveFfmpeg(preferred?: string) {
 }
 
 /**
- * Miru's own media server: the library on this machine, answered in the shapes the client
+ * Tuvo's own media server: the library on this machine, answered in the shapes the client
  * already speaks. There is no Jellyfin behind this and no database to install - the video files
  * are the library, ffmpeg is the transcoder, and one JSON file remembers where a viewer stopped.
  */
@@ -452,8 +454,8 @@ export interface MediaServerOptions {
   requestShutdown?: () => void
   /** The settings file of an installed server; its values are live, not fixed at start. */
   store?: {
-    config: () => MiruConfig
-    save: (config: MiruConfig) => Promise<void>
+    config: () => TuvoConfig
+    save: (config: TuvoConfig) => Promise<void>
   }
   /** Checks the password the way the settings file stores it. */
   verifyPassword?: (password: string) => boolean
@@ -480,26 +482,26 @@ export interface MediaServer {
 function isInstalledTrayServer() {
   return (
     process.platform === "win32" &&
-    process.env.MIRU_TRAY_SERVER === "1" &&
-    path.basename(process.execPath).toLowerCase() === "miru server.exe"
+    process.env.TUVO_TRAY_SERVER === "1" &&
+    path.basename(process.execPath).toLowerCase() === "tuvo server.exe"
   )
 }
 
 export async function createMediaServer(options: MediaServerOptions = {}): Promise<MediaServer> {
-  const cacheDir = options.cacheDir ?? path.join(process.cwd(), ".miru-server")
+  const cacheDir = options.cacheDir ?? path.join(process.cwd(), ".tuvo-server")
   let roots = options.roots ?? defaultLibraryPaths()
   const log = options.log ?? ((message: string) => console.log(message))
   const ffmpeg = resolveFfmpeg(options.ffmpeg)
-  let userName = options.userName || process.env.MIRU_USER || "TUVO"
-  let password = options.password ?? process.env.MIRU_PASSWORD ?? ""
-  let serverName = options.serverName || process.env.MIRU_SERVER_NAME || "TUVO SERVER"
-  const serverId = process.env.MIRU_SERVER_ID || md5(`miru-server:${os.hostname()}`)
-  let userId = md5(`miru-user:${userName.toLowerCase()}`)
+  let userName = options.userName || process.env.TUVO_USER || "TUVO"
+  let password = options.password ?? process.env.TUVO_PASSWORD ?? ""
+  let serverName = options.serverName || process.env.TUVO_SERVER_NAME || "TUVO SERVER"
+  const serverId = process.env.TUVO_SERVER_ID || md5(`${ID_SEEDS.server}${os.hostname()}`)
+  let userId = md5(`${ID_SEEDS.user}${userName.toLowerCase()}`)
   const webDir = options.webDir ?? path.join(process.cwd(), "dist")
 
   // The TMDb key never leaves this process: the browser only ever asks for the answer. It is read
   // from the environment of an installed server, or from the settings file a fresh install writes.
-  const tmdbKeyFromEnvironment = () => (process.env.MIRU_TMDB_KEY || process.env.TMDB_API_KEY || "").trim()
+  const tmdbKeyFromEnvironment = () => (process.env.TUVO_TMDB_KEY || process.env.TMDB_API_KEY || "").trim()
   // A newly matched title's missing artwork is downloaded once the match is saved. The artwork
   // store is built below, so this stays empty until it exists on the next line after it.
   let autoArtwork: ((id: string) => void) | null = null
@@ -675,7 +677,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
   const skips = new SkipStore(path.join(cacheDir, "segments.json"))
   await skips.load()
   // Where intros and credits are for files that do not name them: asked once per episode, kept.
-  const introDb = new IntroDb(path.join(cacheDir, "introdb.json"), { base: process.env.MIRU_INTRODB_URL, log })
+  const introDb = new IntroDb(path.join(cacheDir, "introdb.json"), { base: process.env.TUVO_INTRODB_URL, log })
   await introDb.load()
 
   let lastScan: string | null = null
@@ -690,7 +692,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
   // otherwise cost a provider search on every episode start.
   const matchAttempted = new Set<string>()
   const withIntroDb = async (entry: LibraryEntry, current: MediaSegment[]): Promise<MediaSegment[]> => {
-    if (process.env.MIRU_INTRODB === "0") return current
+    if (process.env.TUVO_INTRODB === "0") return current
     const kinds: SegmentType[] = ["Recap", "Preview", "Intro", "Outro"]
     const missing = kinds.filter((type) => !current.some((segment) => segment.Type === type))
     if (missing.length === 0) return current
@@ -950,7 +952,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     if (next.userName) {
       updated.userName = next.userName
       userName = next.userName
-      userId = md5(`miru-user:${next.userName.toLowerCase()}`)
+      userId = md5(`${ID_SEEDS.user}${next.userName.toLowerCase()}`)
     }
     if (next.password !== undefined) {
       // An empty password means the server is open, not that its password is the empty string.
@@ -1402,7 +1404,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     } catch {
       // Not beside it: an ordinary PATH entry is the next place to look.
     }
-    return process.env.MIRU_FFPROBE || (process.platform === "win32" ? "ffprobe.exe" : "ffprobe")
+    return process.env.TUVO_FFPROBE || (process.platform === "win32" ? "ffprobe.exe" : "ffprobe")
   })()
 
   /** Pictures being written, by the file they are written to, so two asks of one picture are one run. */
@@ -2226,7 +2228,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     })
     child.on("close", () => {
       encoding.exited = true
-      if (process.env.MIRU_TUNARR_DEBUG) {
+      if (process.env.TUVO_TUNARR_DEBUG) {
         const last = encoding.stderr.split(/\r?\n/).filter(Boolean).slice(-2).join(" | ")
         tunarrTrace(`ffmpeg exited channel=${channel.Id}${last ? ": " + last : ""}`)
       }
@@ -2365,7 +2367,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         ...CORS,
         "content-type": WEB_MIME[path.extname(file).toLowerCase()] || "application/octet-stream",
         "content-length": body.length,
-          "cache-control": ["index.html", "miru-update.json", "miru.apk"].includes(path.basename(file))
+          "cache-control": ["index.html", "tuvo-update.json", "tuvo.apk"].includes(path.basename(file))
             ? "no-store"
             : "public, max-age=600",
       })
@@ -2396,11 +2398,11 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
 
   /**
    * Where a Live TV request stopped, for when a player on the television refuses a channel and the
-   * ordinary log says nothing. Written only with MIRU_TUNARR_DEBUG=1, so a normal server run never
+   * ordinary log says nothing. Written only with TUVO_TUNARR_DEBUG=1, so a normal server run never
    * mentions it, and the player's key is blanked from every address before it is logged.
    */
   const tunarrTrace = (message: string) => {
-    if (process.env.MIRU_TUNARR_DEBUG) log("[tunarr] " + message)
+    if (process.env.TUVO_TUNARR_DEBUG) log("[tunarr] " + message)
   }
   const redacted = (value: string) => value.replace(/([?&]api_key=)[^&]*/g, "$1…")
 
@@ -2410,6 +2412,8 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     // The web app can be reached through a /jf prefix as well, which is what the desktop dev
     // server uses; the same routes answer either way.
     if (url.pathname.startsWith("/jf/")) url.pathname = url.pathname.slice(3)
+    // An app built before the rename still asks for the old route prefix; the same routes answer either way.
+    if (url.pathname.startsWith(LEGACY_PREFIX.route)) url.pathname = `/tuvo/${url.pathname.slice(LEGACY_PREFIX.route.length)}`
     const parts = url.pathname.split("/").filter(Boolean)
     const method = (req.method || "GET").toUpperCase()
     const q = (name: string) => url.searchParams.get(name) || ""
@@ -2428,7 +2432,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
 
     if (options.store) {
       const bridge: AdminBridge = {
-        version: MIRU_PRODUCT_VERSION,
+        version: TUVO_PRODUCT_VERSION,
         config: () => options.store!.config(),
         persist: (next) => options.store!.save(next),
         apply,
@@ -2454,13 +2458,13 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         stats,
         port: () => boundPort || Number(options.port) || 8096,
         host: () => boundHost || options.host || "127.0.0.1",
-        launcher: () => options.launcher ?? path.join(process.cwd(), "Miru Server.vbs"),
+        launcher: () => options.launcher ?? path.join(process.cwd(), "Tuvo Server.vbs"),
         asset: assetUrl,
         log,
         updateAvailable: async () => {
           if (!isInstalledTrayServer()) return null
-          const launcher = options.launcher ?? path.join(process.cwd(), "Miru Server.vbs")
-          const updater = path.join(path.dirname(launcher), "tray", "miru-update.ps1")
+          const launcher = options.launcher ?? path.join(process.cwd(), "Tuvo Server.vbs")
+          const updater = path.join(path.dirname(launcher), "tray", "tuvo-update.ps1")
           try {
             await fs.access(updater)
           } catch {
@@ -2468,12 +2472,12 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
           }
           const manifest = await fetchUpdateManifest()
           const update = manifest?.server
-          return update && isNewerProductVersion(update.version, MIRU_PRODUCT_VERSION) ? update : null
+          return update && isNewerProductVersion(update.version, TUVO_PRODUCT_VERSION) ? update : null
         },
         installUpdate: async (update: UpdateArtifact) => {
           if (!isInstalledTrayServer()) throw new Error("Windows updates are available from the TUVO SERVER tray build.")
-          const launcher = options.launcher ?? path.join(process.cwd(), "Miru Server.vbs")
-          const updater = path.join(path.dirname(launcher), "tray", "miru-update.ps1")
+          const launcher = options.launcher ?? path.join(process.cwd(), "Tuvo Server.vbs")
+          const updater = path.join(path.dirname(launcher), "tray", "tuvo-update.ps1")
           const child = spawn(
             "powershell.exe",
             [
@@ -2608,7 +2612,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     }
     viewer.enterWith(tokenUser)
 
-    if (url.pathname.startsWith("/miru/features") && options.store) {
+    if (url.pathname.startsWith("/tuvo/features") && options.store) {
       if (tokenUser !== userId) {
         sendJson(res, 403, { Message: "Only the server owner can change these settings." })
         return
@@ -2902,7 +2906,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
      * and kind. A title that merely shares a name is never offered as something the viewer owns,
      * and nothing here decides what is playable beyond the library's own items.
      */
-    if (parts[0] === "miru" && parts[1] === "person" && parts[2] && method === "GET") {
+    if (parts[0] === "tuvo" && parts[1] === "person" && parts[2] && method === "GET") {
       const personId = parts[2]
       const profile =
         metadata.capabilities.people && metadata.person ? await metadata.person(personId).catch(() => null) : null
@@ -2935,7 +2939,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       return
     }
 
-    if (parts[0] === "miru" && parts[1] === "meta") {
+    if (parts[0] === "tuvo" && parts[1] === "meta") {
       const itemId = parts[2] || ""
       if (itemId === "search" && method === "GET") {
         const kind = q("kind") === "tv" || q("kind") === "movie" ? (q("kind") as MetaKind) : undefined
@@ -3116,7 +3120,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
      * corrections and choices made against a single title. Every answer here reads the library and
      * the two stores beside it; nothing in this block writes to a media file or to watch history.
      */
-    if (parts[0] === "miru" && parts[1] === "manage") {
+    if (parts[0] === "tuvo" && parts[1] === "manage") {
       try {
         if (!parts[2] && method === "GET") {
           sendJson(res, 200, await libraryMeta.overview())
@@ -3996,7 +4000,7 @@ function startDiscovery(serverId: string, serverName: string, port: number, host
           Address: url,
           Id: serverId,
           Name: serverName,
-          // Says that a reply on the discovery port is Miru's, not another product's that is
+          // Says that a reply on the discovery port is Tuvo's, not another product's that is
           // running on the same computer.
           ProductName: "TUVO SERVER",
           EndpointAddress: url,
@@ -4027,25 +4031,25 @@ function portIsFree(port: number, host: string) {
 }
 
 export function defaultLibraryPaths() {
-  const raw = (process.env.MIRU_LIBRARY || "").split(/[;,]/).map((value) => value.trim()).filter(Boolean)
+  const raw = (process.env.TUVO_LIBRARY || "").split(/[;,]/).map((value) => value.trim()).filter(Boolean)
   return raw.length > 0 ? raw : [path.join(process.cwd(), "media")]
 }
 
 export async function startFromEnvironment() {
-  const port = Number(process.env.MIRU_PORT) || 8096
-  const host = process.env.MIRU_HOST || "127.0.0.1"
+  const port = Number(process.env.TUVO_PORT) || 8096
+  const host = process.env.TUVO_HOST || "127.0.0.1"
   const roots = defaultLibraryPaths()
   console.log(`TUVO SERVER: reading ${roots.join(", ")}`)
   const started = await createMediaServer({
     roots,
     host,
     port,
-    discovery: process.env.MIRU_DISCOVERY !== "0",
+    discovery: process.env.TUVO_DISCOVERY !== "0",
     log: (message) => console.log(message),
   }).catch((error: NodeJS.ErrnoException) => {
     if (error.code === "EADDRINUSE") {
       console.error(
-        `Port ${port} is already in use. Stop whatever is on it, or start with MIRU_PORT=8099 and enter that address in the app.`,
+        `Port ${port} is already in use. Stop whatever is on it, or start with TUVO_PORT=8099 and enter that address in the app.`,
       )
     } else {
       console.error(error.message)
@@ -4061,7 +4065,7 @@ export async function startFromEnvironment() {
     .catch(() => ({ ServerName: undefined }))
   console.log(`${info.ServerName || "TUVO SERVER"} is serving at ${network[0] || localUrl}`)
   console.log(`Library: ${roots.join(", ")}   (rescan: POST /Library/Refresh)`)
-  if (network.length === 0) console.log("For a television on the network, start with MIRU_HOST=0.0.0.0")
+  if (network.length === 0) console.log("For a television on the network, start with TUVO_HOST=0.0.0.0")
 
   const stop = () => {
     void started.close().then(() => process.exit(0))

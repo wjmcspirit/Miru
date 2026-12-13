@@ -1713,7 +1713,7 @@ function EpisodeWatched({
  * and `Unfavorite episode` name the thing being hearted, where the title's own control says only
  * `Favorite`, and this one stands with the episode's other control rather than among the season's
  * actions. The heart, the app's `.btn.icon-btn` shape and the `on` state are the same ones every
- * other favorite in Miru is drawn with, so it is the app's heart and not a second design.
+ * other favorite in Tuvo is drawn with, so it is the app's heart and not a second design.
  *
  * It is an action rather than a state - `Unfavorite episode` on an episode that is hearted, as
  * `Mark Unwatched` stands on one that is watched - because a press here is what the viewer is
@@ -2120,7 +2120,7 @@ function PersonBody({ person }: { person: Item }) {
   const rows = filmographyRows(items)
   // What the library does not hold. The filmography above already lists everything it does, so a
   // recognised title the viewer owns is not drawn a second time here: the page draws each item
-  // once, and this row is left holding the works with nowhere to go inside Miru.
+  // once, and this row is left holding the works with nowhere to go inside Tuvo.
   const elsewhere = (known || []).filter((work) => !knownForCredit(work, credits))
   const empty = rows.length === 0 && known !== null && elsewhere.length === 0
 
@@ -2139,7 +2139,7 @@ function PersonBody({ person }: { person: Item }) {
             ))}
           </Row>
         ))}
-        {/* Last, because it is the only row whose cards lead out of Miru: the titles the
+        {/* Last, because it is the only row whose cards lead out of Tuvo: the titles the
             viewer can actually open are above it, and this one arrives whenever the lookup
             answers without pushing them anywhere. */}
         {elsewhere.length > 0 && (
@@ -2325,7 +2325,7 @@ function libraryTarget(item: Item, libraries: Item[]) {
  * Two rows rather than one strip: the cast is the long one, and the crew - the director first,
  * then the writers - would otherwise sit at the far end of it, which is where a television
  * remote is least likely to arrive. Both rows are the same card, with the same portrait, the
- * same name and the same focus ring, and each card opens that person's own page inside Miru.
+ * same name and the same focus ring, and each card opens that person's own page inside Tuvo.
  */
 function PeopleRows({ people }: { people: Item["People"] }) {
   const { cast, crew } = creditsOf(people)

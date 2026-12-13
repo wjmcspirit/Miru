@@ -26,13 +26,14 @@ $ErrorActionPreference = 'Stop'
 if (Test-Path variable:PSNativeCommandUseErrorActionPreference) { $PSNativeCommandUseErrorActionPreference = $false }
 Set-Location $PSScriptRoot
 
-$REPO = 'wjmcspirit/miru'
+$REPO = 'wjmcspirit/Miru'
 # The certificate every release has been signed with. A build signed by anything else would
 # be refused by the television as an update, so it is checked rather than assumed.
 $RELEASE_CERT_SHA256 = '97998D1CDD2C54A0538446A68C02B7B8B59C8E492BC68487879FDDAB47075C8B'
 # The installed television app runs under this ID. Publishing an APK with a different package
-# would install a second app instead of updating the one the viewer already has.
-$EXPECTED_APP_ID = 'app.miru.tv'
+# would install a second app instead of updating the one the viewer already has. The ID follows
+# the app's name and must not change again.
+$EXPECTED_APP_ID = 'app.tuvo.tv'
 
 function Step($text) { Write-Host "==> $text" -ForegroundColor Cyan }
 function Note($text) { Write-Host "    $text" }
@@ -44,8 +45,8 @@ if ((git status --porcelain)) {
 }
 
 $branch = (git rev-parse --abbrev-ref HEAD).Trim()
-# Publish where this branch already lives. The repository moved from mirufin/master to
-# Miru/main, and a hard-coded master would push the tag to the old repository while the
+# Publish where this branch already lives. The repository moved from its earlier name to
+# Tuvo/main, and a hard-coded master would push the tag to the old repository while the
 # release pointed at a branch that does not exist, so the remote and branch are read from
 # the branch's own upstream instead of being assumed.
 $remoteName = git config "branch.$branch.remote"
@@ -93,15 +94,15 @@ Note "JDK: $javaHome (Java $(Get-JdkMajor $javaHome))"
 
 $gradleFile = 'android\app\build.gradle'
 $versionFile = 'shared\productVersion.ts'
-$legacyUpdateManifest = 'public\miru-update.json'
+$legacyUpdateManifest = 'public\tuvo-update.json'
 $updateManifest = 'updates\manifest.json'
 $versionFiles = @($gradleFile, $versionFile, 'package.json', 'package-lock.json', $legacyUpdateManifest, $updateManifest)
-# public\miru.apk is the APK the server offers to televisions. It must not be copied into
+# public\tuvo.apk is the APK the server offers to televisions. It must not be copied into
 # the Android app's assets, where it would both bloat the APK and ship a stale copy of itself.
-$publicApk = 'public\miru.apk'
+$publicApk = 'public\tuvo.apk'
 # Keep the stash outside public/: anything under public/ is copied into dist and then synced
 # into the Android assets, which is the problem this stash exists to prevent.
-$publicApkStash = Join-Path ([System.IO.Path]::GetTempPath()) "miru-public-$PID.apk"
+$publicApkStash = Join-Path ([System.IO.Path]::GetTempPath()) "tuvo-public-$PID.apk"
 
 trap {
     # A release that did not finish must not leave a version bump behind that was never
@@ -165,7 +166,7 @@ Set-Version 'package-lock.json' '(?m)^(  "version": ")[^"]+' ('${1}' + $nextName
 Set-Version 'package-lock.json' '(?m)^(      "version": ")[^"]+' ('${1}' + $nextName)
 # Older TUVO clients still ask their configured server for this single-version manifest.
 Set-Version $legacyUpdateManifest '("version":")[^"]+' ('${1}' + $nextName)
-Set-Version $versionFile '(MIRU_PRODUCT_VERSION\s*=\s*")[^"]+' ('${1}' + $nextName)
+Set-Version $versionFile '(TUVO_PRODUCT_VERSION\s*=\s*")[^"]+' ('${1}' + $nextName)
 
 # ---------------------------------------------------------------- build and sign
 
@@ -201,8 +202,8 @@ if (-not (Test-Path $apk)) { throw "The build finished without producing $apk." 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip = [System.IO.Compression.ZipFile]::OpenRead($apk)
 try {
-    if ($zip.Entries | Where-Object { $_.FullName -eq 'assets/public/miru.apk' }) {
-        throw 'The APK contains the server update APK in its assets. It was built with public/miru.apk present, so it was not published.'
+    if ($zip.Entries | Where-Object { $_.FullName -eq 'assets/public/tuvo.apk' }) {
+        throw 'The APK contains the server update APK in its assets. It was built with public/tuvo.apk present, so it was not published.'
     }
 } finally {
     $zip.Dispose()
@@ -232,13 +233,13 @@ if ($digest -ne $RELEASE_CERT_SHA256) {
 
 Step 'Building and checking the Windows installer'
 $distribution = Join-Path (Get-Location) 'distribution'
-$permanentApk = Join-Path $distribution "Miru-v$nextName.apk"
-$permanentMsi = Join-Path $distribution "Miru-Server-v$nextName.msi"
+$permanentApk = Join-Path $distribution "Tuvo-v$nextName.apk"
+$permanentMsi = Join-Path $distribution "Tuvo-Server-v$nextName.msi"
 if ((Test-Path $permanentApk) -or (Test-Path $permanentMsi)) {
     throw "A permanent distribution artifact for v$nextName already exists. It was not overwritten."
 }
 
-$releaseStage = Join-Path ([System.IO.Path]::GetTempPath()) "miru-release-build-$PID"
+$releaseStage = Join-Path ([System.IO.Path]::GetTempPath()) "tuvo-release-build-$PID"
 if (Test-Path $releaseStage) { throw "Release staging directory already exists and was preserved: $releaseStage" }
 New-Item -ItemType Directory -Force -Path $releaseStage | Out-Null
 $releaseMsiDir = Join-Path $releaseStage 'distribution'
@@ -262,7 +263,7 @@ try {
         Move-Item -LiteralPath $serverPublicBackup -Destination $publicApk
     }
 }
-$releaseMsi = Join-Path $releaseMsiDir "Miru-Server-v$nextName.msi"
+$releaseMsi = Join-Path $releaseMsiDir "Tuvo-Server-v$nextName.msi"
 if (-not (Test-Path $releaseMsi)) { throw "The Windows installer build did not produce $releaseMsi." }
 
 Step 'Preparing local distributions and update manifest data'
@@ -296,7 +297,7 @@ Step 'Publishing the GitHub release'
 # request that arrives on a pipe with "refusing to work with credential missing protocol field" -
 # and answers the identical request on a file handle, which is what a console hands it. The file
 # holds the question only, never the answer, and it is removed as soon as the answer has been read.
-$ask = Join-Path ([System.IO.Path]::GetTempPath()) "miru-credential-$PID.txt"
+$ask = Join-Path ([System.IO.Path]::GetTempPath()) "tuvo-credential-$PID.txt"
 Set-Content -Path $ask -Value "protocol=https`nhost=github.com`n" -Encoding Ascii -NoNewline
 try {
     $credential = (& $env:ComSpec /c "git credential fill < `"$ask`"" 2>$null)
@@ -321,12 +322,12 @@ Changes
 
 $($changes -join "`n")
 
-Install this release with the Downloader app: https://github.com/$REPO/releases/latest/download/miru.apk
+Install this release with the Downloader app: https://github.com/$REPO/releases/latest/download/tuvo.apk
 
 Downloads
 
-Stable APK for this release: TUVO for Android (miru.apk), release-signed.
-Windows server installer: TUVO SERVER (Miru-Server.msi).
+Stable APK for this release: TUVO for Android (tuvo.apk), release-signed.
+Windows server installer: TUVO SERVER (Tuvo-Server.msi).
 The in-app updater verifies each download's size and SHA-256 before installing it.
 Development builds of master are published separately as the dev-latest pre-release and are debug-signed.
 "@
@@ -354,20 +355,20 @@ if (-not $release) {
 
 # Replacing the asset makes a second run of this script safe.
 foreach ($asset in $release.assets) {
-    if ($asset.name -in @('miru.apk', 'Miru-Server.msi')) {
+    if ($asset.name -in @('tuvo.apk', 'Tuvo-Server.msi')) {
         Invoke-RestMethod -Method Delete -Uri "https://api.github.com/repos/$REPO/releases/assets/$($asset.id)" -Headers $headers | Out-Null
     }
 }
 $uploaded = Invoke-RestMethod -Method Post `
-    -Uri "https://uploads.github.com/repos/$REPO/releases/$($release.id)/assets?name=miru.apk" `
+    -Uri "https://uploads.github.com/repos/$REPO/releases/$($release.id)/assets?name=tuvo.apk" `
     -Headers $headers -ContentType 'application/vnd.android.package-archive' -InFile $apk
-Note "Attached miru.apk ($($uploaded.size) bytes)"
+Note "Attached tuvo.apk ($($uploaded.size) bytes)"
 $uploadedMsi = Invoke-RestMethod -Method Post `
-    -Uri "https://uploads.github.com/repos/$REPO/releases/$($release.id)/assets?name=Miru-Server.msi" `
+    -Uri "https://uploads.github.com/repos/$REPO/releases/$($release.id)/assets?name=Tuvo-Server.msi" `
     -Headers $headers -ContentType 'application/octet-stream' -InFile $releaseMsi
-Note "Attached Miru-Server.msi ($($uploadedMsi.size) bytes)"
+Note "Attached Tuvo-Server.msi ($($uploadedMsi.size) bytes)"
 
-# The checkout's server offers public/miru.apk to older clients. The release is live, so that file
+# The checkout's server offers public/tuvo.apk to older clients. The release is live, so that file
 # must be this release too: it was held out of the app's assets, not away from the server.
 Copy-Item -LiteralPath $apk -Destination $publicApk -Force
 Note "Server update APK set to $nextName"

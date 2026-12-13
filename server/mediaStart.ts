@@ -1,3 +1,4 @@
+import "./legacyEnv"
 import { startServer } from "./start"
 
 /**

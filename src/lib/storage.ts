@@ -1,16 +1,36 @@
 import { normalizeLibraryViews } from "./libraryView"
 import type { AspectMode, HomeCardSize, HomeCardStyle, HomeRowSetting, NavItemSetting, Preferences, RatingsDisplay, RepeatMode, SegmentType, SkipMode, TranscodeCodec } from "./types"
+import { LEGACY_PREFIX } from "../../shared/legacyNames"
 import { generateUuid } from "./uuid"
 
-const SERVER = "miru.server"
-const SERVER_NAME = "miru.serverName"
-const SERVER_VERSION = "miru.serverVersion"
-const TOKEN = "miru.token"
-const USER_ID = "miru.userId"
-const USER_NAME = "miru.userName"
-const DEVICE = "miru.device"
-const PREFS = "miru.prefs"
-const SKIP_SCHEMA = "miru.skipSchema"
+/**
+ * A device that signed in before the rename keeps its saved server, sign-in, device id and settings
+ * under the old key prefix. They are copied across once, the first time this file loads, so an update
+ * never signs anyone out or resets their preferences.
+ */
+function adoptLegacyKeys() {
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith(LEGACY_PREFIX.storageKey)) continue
+      const next = `tuvo.${key.slice(LEGACY_PREFIX.storageKey.length)}`
+      if (localStorage.getItem(next) === null) localStorage.setItem(next, localStorage.getItem(key) ?? "")
+      localStorage.removeItem(key)
+    }
+  } catch {
+    // Storage may be unavailable; the app then starts clean, as it would on a new device.
+  }
+}
+adoptLegacyKeys()
+
+const SERVER = "tuvo.server"
+const SERVER_NAME = "tuvo.serverName"
+const SERVER_VERSION = "tuvo.serverVersion"
+const TOKEN = "tuvo.token"
+const USER_ID = "tuvo.userId"
+const USER_NAME = "tuvo.userName"
+const DEVICE = "tuvo.device"
+const PREFS = "tuvo.prefs"
+const SKIP_SCHEMA = "tuvo.skipSchema"
 const SKIP_SCHEMA_VERSION = "3"
 
 const SKIP_MODES: SkipMode[] = ["ask", "auto", "off"]
@@ -96,11 +116,12 @@ export function normalizeServer(input: string) {
 
 export function setServerCookie(url: string) {
   const secure = window.location.protocol === "https:" ? "; Secure" : ""
-  document.cookie = `miru_server=${encodeURIComponent(url)}; Path=/; Max-Age=31536000; SameSite=Strict${secure}`
+  document.cookie = `tuvo_server=${encodeURIComponent(url)}; Path=/; Max-Age=31536000; SameSite=Strict${secure}`
 }
 
 export function clearServerCookie() {
-  document.cookie = "miru_server=; Path=/; Max-Age=0; SameSite=Strict"
+  document.cookie = "tuvo_server=; Path=/; Max-Age=0; SameSite=Strict"
+  document.cookie = `${LEGACY_PREFIX.serverCookie}=; Path=/; Max-Age=0; SameSite=Strict`
 }
 
 export function getDeviceId() {

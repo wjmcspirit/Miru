@@ -1,3 +1,4 @@
+import { ID_SEEDS } from "../shared/legacyNames"
 import { createHash } from "node:crypto"
 import { promises as fs } from "node:fs"
 import path from "node:path"
@@ -6,7 +7,7 @@ import type { ChapterMark } from "./segments"
 import { readNfoRatings } from "./nfoRatings"
 
 /**
- * Miru's own library: folders of films and shows on this machine, read into the shapes the
+ * Tuvo's own library: folders of films and shows on this machine, read into the shapes the
  * client already asks a server for. There is no Jellyfin here and no database - the files are the
  * library, and what is on disk at the moment of a scan is what a viewer sees.
  */
@@ -232,8 +233,8 @@ const VIDEO_EXT = new Set([
 const SUBTITLE_EXT = new Set([".srt", ".vtt", ".ass", ".ssa"])
 const TEXT_SUBTITLE = new Set(["subrip", "srt", "ass", "ssa", "webvtt", "mov_text", "text", "subviewer", "microdvd"])
 
-export const MOVIE_LIBRARY_ID = id("miru:library:movies")
-export const SHOW_LIBRARY_ID = id("miru:library:shows")
+export const MOVIE_LIBRARY_ID = id(ID_SEEDS.movieLibrary)
+export const SHOW_LIBRARY_ID = id(ID_SEEDS.showLibrary)
 
 function id(value: string) {
   return createHash("md5").update(value).digest("hex")
@@ -607,7 +608,7 @@ export interface ScanOptions {
  * folder with one film in it is named after the folder, so `Heat (1995)/movie.mkv` is Heat.
  */
 export async function scanLibrary(options: ScanOptions): Promise<MediaLibrary> {
-  const ffprobe = options.ffprobe || process.env.MIRU_FFPROBE || "ffprobe"
+  const ffprobe = options.ffprobe || process.env.TUVO_FFPROBE || "ffprobe"
   const log = options.log || (() => {})
 
   // What the scan has done so far, all of it counted from the work. `filesTotal` stays null until

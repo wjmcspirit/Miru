@@ -17,13 +17,13 @@ export default defineConfig({
   },
   plugins: [
     {
-      name: "miru-jellyfin",
+      name: "tuvo-jellyfin",
       configureServer: attach,
       configurePreviewServer: attach,
     },
     {
       // The boot splash is plain HTML, outside the bundle, so its logo URL is stamped here.
-      name: "miru-build-id",
+      name: "tuvo-build-id",
       transformIndexHtml: (html) => html.replaceAll("__BUILD_ID__", buildId),
     },
     react(),

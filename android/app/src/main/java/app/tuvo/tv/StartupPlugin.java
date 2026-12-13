@@ -1,4 +1,4 @@
-package app.miru.tv;
+package app.tuvo.tv;
 
 import android.app.Activity;
 import android.content.Context;

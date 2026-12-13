@@ -65,8 +65,8 @@ function framed(id: string, name: string, added: string, patch: Partial<Item> = 
  */
 function installStore() {
   const store = new Map<string, string>([
-    ["miru.server", "http://server"],
-    ["miru.token", "token"],
+    ["tuvo.server", "http://server"],
+    ["tuvo.token", "token"],
   ])
   ;(globalThis as unknown as { localStorage: Storage }).localStorage = {
     get length() {

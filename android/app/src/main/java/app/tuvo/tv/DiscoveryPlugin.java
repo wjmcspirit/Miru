@@ -1,4 +1,4 @@
-package app.miru.tv;
+package app.tuvo.tv;
 
 import android.content.Context;
 import android.net.wifi.WifiManager;
@@ -74,7 +74,7 @@ public class DiscoveryPlugin extends Plugin {
         if (context == null) return null;
         WifiManager wifi = (WifiManager) context.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
         if (wifi == null) return null;
-        WifiManager.MulticastLock lock = wifi.createMulticastLock("miru-discovery");
+        WifiManager.MulticastLock lock = wifi.createMulticastLock("tuvo-discovery");
         lock.setReferenceCounted(false);
         return lock;
     }
@@ -83,7 +83,7 @@ public class DiscoveryPlugin extends Plugin {
         try {
             JSONObject body = new JSONObject(message);
             // Every reply is handed over and checked against the server's own public info, so a
-            // Miru server is found even when another product answers this port first.
+            // Tuvo server is found even when another product answers this port first.
             String address = cleanAddress(body.optString("Address", ""));
             if (address.isEmpty()) return;
             String id = body.optString("Id", address);

@@ -125,7 +125,7 @@ export interface Item {
   CriticRating?: number
   /** The signed-in viewer's own score, when one is set. */
   UserRating?: number
-  /** The mean of every Miru account that has rated this title. */
+  /** The mean of every Tuvo account that has rated this title. */
   ServerAverageRating?: number
   ServerRatingCount?: number
   OfficialRating?: string
@@ -240,7 +240,7 @@ export type HomeStyle = "cinema" | "compact"
 /** How much room Home puts between its rows, and how tightly a strip is packed. */
 export type HomeDensity = "comfortable" | "compact"
 
-/** Which scores are drawn with a title. "both" is what Miru has always shown. */
+/** Which scores are drawn with a title. "both" is what Tuvo has always shown. */
 export type RatingsDisplay = "both" | "community" | "critic" | "none"
 
 /** The codec the server should use when it has to transcode for this device. */

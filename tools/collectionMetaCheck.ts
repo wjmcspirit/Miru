@@ -38,7 +38,7 @@ function same(name: string, actual: unknown, expected: unknown) {
   check(name, got === wanted, `got ${got}, wanted ${wanted}`)
 }
 
-const workspace = path.join(process.cwd(), "node_modules", ".miru", "collectionMetaCheck")
+const workspace = path.join(process.cwd(), "node_modules", ".tuvo", "collectionMetaCheck")
 const cacheDir = path.join(workspace, "cache")
 const metaDir = path.join(cacheDir, "meta")
 

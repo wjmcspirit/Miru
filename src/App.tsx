@@ -141,7 +141,7 @@ function ServerDiscovery() {
       .then((info) => {
         if (cancel) return
         // An address that answers as Jellyfin is someone else's server: its sign-in refuses the
-        // Miru password, so a Miru server found nearby is offered instead.
+        // Tuvo password, so a Tuvo server found nearby is offered instead.
         if (isJellyfin(info)) return offerAnother()
       })
       .catch(offerAnother)

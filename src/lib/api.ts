@@ -388,7 +388,7 @@ export async function guidePrograms(userId: string, start: Date, end: Date, chan
 }
 
 /**
- * The hours the tuner's guide holds. Miru Server answers with the first start and last end it
+ * The hours the tuner's guide holds. Tuvo Server answers with the first start and last end it
  * read from Tunarr, which is a rolling window rather than a schedule of past days - the guide
  * uses it to keep its own controls inside the listings that exist.
  */
@@ -772,23 +772,23 @@ export function similar(userId: string, itemId: string) {
  * page shows as a note rather than an error.
  */
 export function metadata(itemId: string) {
-  return request<MetaResult>(`/miru/meta/${itemId}`)
+  return request<MetaResult>(`/tuvo/meta/${itemId}`)
 }
 
 /** Playable YouTube trailers for one title, resolved by the server's configured metadata provider. */
 export function metadataTrailers(itemId: string) {
-  return request<MetaTrailer[]>(`/miru/meta/${itemId}/trailers`)
+  return request<MetaTrailer[]>(`/tuvo/meta/${itemId}/trailers`)
 }
 
 /** Titles the provider knows, for correcting a match by hand. */
 export function metadataSearch(query: string, kind: MetaKind) {
   const params = new URLSearchParams({ q: query, kind })
-  return request<{ configured: boolean; results: MetaCandidate[]; message?: string }>(`/miru/meta/search?${params}`)
+  return request<{ configured: boolean; results: MetaCandidate[]; message?: string }>(`/tuvo/meta/search?${params}`)
 }
 
 /** Remember the viewer's choice, so a re-scan never replaces it. */
 export function metadataMatch(itemId: string, candidate: MetaCandidate) {
-  return request<MetaResult>(`/miru/meta/${itemId}/match`, {
+  return request<MetaResult>(`/tuvo/meta/${itemId}/match`, {
     method: "POST",
     body: JSON.stringify({
       tmdbId: candidate.tmdbId,
@@ -801,15 +801,15 @@ export function metadataMatch(itemId: string, candidate: MetaCandidate) {
 
 /** Forget the match entirely, leaving the title as the library alone describes it. */
 export function metadataUnmatch(itemId: string) {
-  return request<MetaResult>(`/miru/meta/${itemId}/unmatch`, { method: "POST" })
+  return request<MetaResult>(`/tuvo/meta/${itemId}/unmatch`, { method: "POST" })
 }
 
 /**
- * The metadata manager. Everything under `/miru/manage` is one library-wide view, one page of
+ * The metadata manager. Everything under `/tuvo/manage` is one library-wide view, one page of
  * titles, or one title's own correction, and none of it touches media files or watch history.
  */
 export function manageOverview() {
-  return request<ManageOverview>("/miru/manage")
+  return request<ManageOverview>("/tuvo/manage")
 }
 
 export function manageItems(query: { filter?: ManageFilter; q?: string; skip?: number; limit?: number }) {
@@ -818,58 +818,58 @@ export function manageItems(query: { filter?: ManageFilter; q?: string; skip?: n
   if (query.q) params.set("q", query.q)
   if (query.skip) params.set("skip", String(query.skip))
   if (query.limit) params.set("limit", String(query.limit))
-  return request<ManagePage>(`/miru/manage/items?${params}`)
+  return request<ManagePage>(`/tuvo/manage/items?${params}`)
 }
 
 export function manageArtwork(itemId: string) {
-  return request<ManageArtwork>(`/miru/manage/item/${itemId}/images`)
+  return request<ManageArtwork>(`/tuvo/manage/item/${itemId}/images`)
 }
 
 export function manageSetArtwork(itemId: string, kind: "poster" | "backdrop", path: string | null) {
-  return request<ManageArtwork>(`/miru/manage/item/${itemId}/artwork`, {
+  return request<ManageArtwork>(`/tuvo/manage/item/${itemId}/artwork`, {
     method: "POST",
     body: JSON.stringify({ kind, path }),
   })
 }
 
 export function manageEdit(itemId: string) {
-  return request<ManageEditView>(`/miru/manage/item/${itemId}/edit`)
+  return request<ManageEditView>(`/tuvo/manage/item/${itemId}/edit`)
 }
 
 export function manageSaveEdit(itemId: string, fields: Record<string, unknown>) {
-  return request<ManageEditView>(`/miru/manage/item/${itemId}/edit`, {
+  return request<ManageEditView>(`/tuvo/manage/item/${itemId}/edit`, {
     method: "POST",
     body: JSON.stringify({ fields }),
   })
 }
 
 export function manageResetEdit(itemId: string, field?: string) {
-  return request<ManageEditView>(`/miru/manage/item/${itemId}/reset`, {
+  return request<ManageEditView>(`/tuvo/manage/item/${itemId}/reset`, {
     method: "POST",
     body: JSON.stringify({ field }),
   })
 }
 
 export function manageRefresh(itemId: string) {
-  return request<{ ok: boolean }>(`/miru/manage/item/${itemId}/refresh`, { method: "POST" })
+  return request<{ ok: boolean }>(`/tuvo/manage/item/${itemId}/refresh`, { method: "POST" })
 }
 
 export function manageJob() {
-  return request<{ configured: boolean; job: ManageJob | null }>("/miru/manage/job")
+  return request<{ configured: boolean; job: ManageJob | null }>("/tuvo/manage/job")
 }
 
 export function manageStartJob(
   mode: "refresh" | "identify" | "repair" | "artwork",
   scope: "all" | "unmatched" | "missing-poster" | "missing-backdrop" | "missing-artwork",
 ) {
-  return request<{ job: ManageJob | null }>("/miru/manage/job", {
+  return request<{ job: ManageJob | null }>("/tuvo/manage/job", {
     method: "POST",
     body: JSON.stringify({ mode, scope }),
   })
 }
 
 export function manageJobControl(action: "pause" | "resume" | "cancel" | "retry") {
-  return request<{ job: ManageJob | null }>(`/miru/manage/job/${action}`, { method: "POST" })
+  return request<{ job: ManageJob | null }>(`/tuvo/manage/job/${action}`, { method: "POST" })
 }
 
 export function children(userId: string, parentId: string, playlist = false) {
@@ -942,7 +942,7 @@ export function collectionItems(userId: string, collectionId: string) {
  */
 export function person(id: string) {
   return request<{ configured: boolean; person: PersonProfile | null; library: PersonLibraryEntry[] }>(
-    `/miru/person/${encodeURIComponent(id)}`,
+    `/tuvo/person/${encodeURIComponent(id)}`,
   )
 }
 
@@ -1075,7 +1075,7 @@ export async function favorites(userId: string): Promise<Favorites> {
 /**
  * Whether this server has already refused to answer for people in this run of the app.
  *
- * The refusal is an answer: Miru has no favorite people, and Jellyfin older than 10.9 has no such
+ * The refusal is an answer: Tuvo has no favorite people, and Jellyfin older than 10.9 has no such
  * endpoint. Asking again on every visit would put a request that cannot succeed on the path of a
  * screen the viewer opens all evening, and a 404 in the console that means nothing is wrong.
  */
@@ -1408,7 +1408,7 @@ async function requestPlayback(request: PlaybackRequest) {
     EnableTranscoding: live ? !directOnly : true,
     AllowVideoStreamCopy: live ? true : request.direct,
     AllowAudioStreamCopy: live ? true : request.direct,
-    // A Miru server reads this to choose its output codec. Jellyfin ignores it and reads the
+    // A Tuvo server reads this to choose its output codec. Jellyfin ignores it and reads the
     // transcoding profile above instead.
     SupportsHevc: useHevc,
     DeviceProfile: profile,
@@ -1766,7 +1766,7 @@ function liveChannelPlan(
 ): { url: string; mode: PlaybackPlan["mode"]; mimeType?: string; liveStream: "transcode" | "direct" } {
   // Tunarr's HTTP endpoint is a tuner transport, not a browser/player-ready file: it carries the
   // channel's own encode, which some tuners deliver as 10-bit H.264 that a television cannot
-  // decode. So a Tunarr channel starts on Miru's HLS transcode and *stays* on it: a retry asks the
+  // decode. So a Tunarr channel starts on Tuvo's HLS transcode and *stays* on it: a retry asks the
   // server for the same 8-bit H.264 encode again (a cold ffmpeg can serve an empty playlist on the
   // first ask) instead of handing the raw stream to a player that may only fail on it.
   if (source.DirectStreamUrl?.startsWith("/Tunarr/Stream/")) {

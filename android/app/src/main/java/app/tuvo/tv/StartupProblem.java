@@ -1,4 +1,4 @@
-package app.miru.tv;
+package app.tuvo.tv;
 
 import android.app.Activity;
 import android.app.ActivityManager;
@@ -9,7 +9,7 @@ import android.view.ViewGroup;
 import android.widget.TextView;
 
 /**
- * The screen Miru shows when a launch does not come up.
+ * The screen Tuvo shows when a launch does not come up.
  *
  * Everything on it is read from the device: Android's own record of why the last run ended
  * (an uncaught error, a native crash, an out-of-memory kill or an app that stopped

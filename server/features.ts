@@ -1,3 +1,4 @@
+import { ID_SEEDS } from "../shared/legacyNames"
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto"
 import { promises as fs } from "node:fs"
 import path from "node:path"
@@ -7,16 +8,16 @@ import tls from "node:tls"
 import { gunzipSync } from "node:zlib"
 import { spawn } from "node:child_process"
 import type { IncomingMessage, ServerResponse } from "node:http"
-import { dataDir, hashPassword, passwordMatches, type MiruConfig } from "./config"
+import { dataDir, hashPassword, passwordMatches, type TuvoConfig } from "./config"
 import type { TunarrProgram } from "./tunarr"
 
 /**
- * The three server capabilities that make Miru a household media server rather than one screen's
+ * The three server capabilities that make Tuvo a household media server rather than one screen's
  * player: Live TV sources and recordings, remote access, and local accounts with invitations.
  *
  * Everything here is self-hosted. Sources are read from the owner's own network or playlist URLs,
  * remote access is the owner's own Tailscale network or reverse proxy, and invitations are stored
- * in the same settings file as the library. No Miru service is contacted.
+ * in the same settings file as the library. No Tuvo service is contacted.
  */
 
 export type LiveSourceKind = "m3u" | "hdhomerun"
@@ -144,8 +145,8 @@ export interface FeatureLibrary {
 }
 
 export interface FeatureStore {
-  config: () => MiruConfig
-  save: (config: MiruConfig) => Promise<void>
+  config: () => TuvoConfig
+  save: (config: TuvoConfig) => Promise<void>
 }
 
 export interface FeatureOptions {
@@ -165,7 +166,7 @@ const OWNER_PERMISSIONS: UserPermissions = {
 
 const INVITE_DAYS = 7
 
-export function featureConfig(config: MiruConfig): FeatureConfig {
+export function featureConfig(config: TuvoConfig): FeatureConfig {
   const live = config.liveTv || ({} as Partial<LiveTvConfig>)
   const remote = config.remoteAccess || ({} as Partial<RemoteAccessConfig>)
   const sharing = config.sharing || ({} as Partial<SharingConfig>)
@@ -201,7 +202,7 @@ export function featureConfig(config: MiruConfig): FeatureConfig {
   }
 }
 
-function withFeatures(config: MiruConfig, features: FeatureConfig): MiruConfig {
+function withFeatures(config: TuvoConfig, features: FeatureConfig): TuvoConfig {
   return {
     ...config,
     liveTv: features.liveTv,
@@ -211,11 +212,11 @@ function withFeatures(config: MiruConfig, features: FeatureConfig): MiruConfig {
   }
 }
 
-export function ownerId(config: MiruConfig) {
-  return createHash("md5").update(`miru-user:${config.userName.toLowerCase()}`).digest("hex")
+export function ownerId(config: TuvoConfig) {
+  return createHash("md5").update(`${ID_SEEDS.user}${config.userName.toLowerCase()}`).digest("hex")
 }
 
-export function ownerUser(config: MiruConfig) {
+export function ownerUser(config: TuvoConfig) {
   return {
     id: ownerId(config),
     name: config.userName,
@@ -227,7 +228,7 @@ export function ownerUser(config: MiruConfig) {
   }
 }
 
-export function allUsers(config: MiruConfig) {
+export function allUsers(config: TuvoConfig) {
   return [ownerUser(config), ...featureConfig(config).users.map((user) => publicUser(user))]
 }
 
@@ -243,13 +244,13 @@ function publicUser(user: LocalUser) {
   }
 }
 
-export function findUser(config: MiruConfig, id: string) {
+export function findUser(config: TuvoConfig, id: string) {
   if (id === ownerId(config)) return ownerUser(config)
   const user = featureConfig(config).users.find((entry) => entry.id === id)
   return user ? publicUser(user) : null
 }
 
-export function permissionsFor(config: MiruConfig, id: string): UserPermissions {
+export function permissionsFor(config: TuvoConfig, id: string): UserPermissions {
   if (id === ownerId(config)) return OWNER_PERMISSIONS
   return featureConfig(config).users.find((entry) => entry.id === id)?.permissions || {
     libraries: [],
@@ -259,14 +260,14 @@ export function permissionsFor(config: MiruConfig, id: string): UserPermissions 
   }
 }
 
-export function canViewLibrary(config: MiruConfig, id: string, libraryId: string) {
+export function canViewLibrary(config: TuvoConfig, id: string, libraryId: string) {
   if (id === ownerId(config)) return true
   // An empty list means no libraries, not every library. The invitation UI starts with every
   // library checked, so an owner who unchecks them all is deliberately granting nothing.
   return permissionsFor(config, id).libraries.includes(libraryId)
 }
 
-export function canWatchLiveTv(config: MiruConfig, id: string) {
+export function canWatchLiveTv(config: TuvoConfig, id: string) {
   return id === ownerId(config) || permissionsFor(config, id).liveTv
 }
 
@@ -285,7 +286,7 @@ const RATING_RANK: Record<string, number> = {
 }
 
 /** Whether an account's rating cap allows a title. A title with no rating is not hidden. */
-export function canViewRating(config: MiruConfig, id: string, rating?: string) {
+export function canViewRating(config: TuvoConfig, id: string, rating?: string) {
   if (id === ownerId(config)) return true
   const cap = permissionsFor(config, id).maxRating.trim().toUpperCase()
   if (!cap || !rating) return true
@@ -295,7 +296,7 @@ export function canViewRating(config: MiruConfig, id: string, rating?: string) {
   return value <= allowed
 }
 
-export function verifyUser(config: MiruConfig, name: string, password: string) {
+export function verifyUser(config: TuvoConfig, name: string, password: string) {
   if (name.toLowerCase() === config.userName.toLowerCase()) {
     return passwordMatches(config, password) ? ownerUser(config) : null
   }
@@ -315,7 +316,7 @@ export function verifyUser(config: MiruConfig, name: string, password: string) {
 }
 
 export function createInvite(
-  config: MiruConfig,
+  config: TuvoConfig,
   email: string,
   permissions: UserPermissions,
 ): { invite: Invite; link: string } {
@@ -332,12 +333,12 @@ export function createInvite(
 }
 
 export function acceptInvite(
-  config: MiruConfig,
+  config: TuvoConfig,
   token: string,
   name: string,
   password: string,
   pin?: string,
-): { config: MiruConfig; user: LocalUser } | { error: string } {
+): { config: TuvoConfig; user: LocalUser } | { error: string } {
   const features = featureConfig(config)
   const invite = features.sharing.invites.find((entry) => entry.token === token)
   if (!invite) return { error: "This invitation is not valid." }
@@ -380,10 +381,10 @@ export function acceptInvite(
 }
 
 export function updateUser(
-  config: MiruConfig,
+  config: TuvoConfig,
   id: string,
   patch: { permissions?: Partial<UserPermissions>; pin?: string; remove?: boolean },
-): MiruConfig {
+): TuvoConfig {
   const features = featureConfig(config)
   if (patch.remove) {
     return withFeatures(config, { ...features, users: features.users.filter((entry) => entry.id !== id) })
@@ -637,7 +638,7 @@ async function hdHomeRunChannels(source: LiveSource): Promise<ParsedChannel[]> {
 }
 
 function channelId(sourceId: string, channel: ParsedChannel) {
-  return md5(`miru-live:${sourceId}:${channel.tvgId || channel.number}:${channel.name}`)
+  return md5(`${ID_SEEDS.liveChannel}${sourceId}:${channel.tvgId || channel.number}:${channel.name}`)
 }
 
 function mapGuide(channels: LiveChannel[], programs: ParsedProgram[]): TunarrProgram[] {
@@ -653,7 +654,7 @@ function mapGuide(channels: LiveChannel[], programs: ParsedProgram[]): TunarrPro
       const channel = byTvg.get(key) || byNumber.get(key)
       if (!channel) return null
       return {
-        Id: md5(`miru-program:${channel.id}:${program.start}:${program.title}`),
+        Id: md5(`${ID_SEEDS.liveProgram}${channel.id}:${program.start}:${program.title}`),
         Name: program.title,
         Type: "Program" as const,
         ChannelId: channel.id,
@@ -673,7 +674,7 @@ export interface LiveRefreshResult {
   errors: string[]
 }
 
-export async function refreshLiveTv(config: MiruConfig): Promise<LiveRefreshResult> {
+export async function refreshLiveTv(config: TuvoConfig): Promise<LiveRefreshResult> {
   const features = featureConfig(config)
   const previous = new Map(features.liveTv.channels.map((channel) => [channel.id, channel]))
   const channels: LiveChannel[] = []
@@ -755,20 +756,20 @@ export function publicLiveChannel(channel: LiveChannel) {
   }
 }
 
-export function liveTvConfigured(config: MiruConfig) {
+export function liveTvConfigured(config: TuvoConfig) {
   const features = featureConfig(config)
   return features.liveTv.sources.some((source) => source.enabled) || Boolean(config.tunarrPlaylistUrl)
 }
 
-export function liveChannel(config: MiruConfig, id: string) {
+export function liveChannel(config: TuvoConfig, id: string) {
   return featureConfig(config).liveTv.channels.find((channel) => channel.id === id) || null
 }
 
-export function liveChannels(config: MiruConfig) {
+export function liveChannels(config: TuvoConfig) {
   return featureConfig(config).liveTv.channels.filter((channel) => !channel.hidden)
 }
 
-export async function livePrograms(config: MiruConfig) {
+export async function livePrograms(config: TuvoConfig) {
   const features = featureConfig(config)
   const result = await refreshLiveTv(config).catch(() => null)
   if (result) return result.programs
@@ -784,8 +785,8 @@ function safeName(value: string) {
 }
 
 export function startDvr(options: {
-  config: () => MiruConfig
-  save: (config: MiruConfig) => Promise<void>
+  config: () => TuvoConfig
+  save: (config: TuvoConfig) => Promise<void>
   ffmpeg: string
   log: (message: string) => void
 }) {
@@ -1059,7 +1060,7 @@ export async function sendInviteMail(smtp: SmtpConfig, to: string, link: string,
   const buffer = { text: "" }
   try {
     await smtpRead(socket, buffer)
-    await smtpCommand(socket, buffer, `EHLO ${serverName.replace(/[^\w.-]/g, "") || "miru.local"}`)
+    await smtpCommand(socket, buffer, `EHLO ${serverName.replace(/[^\w.-]/g, "") || "tuvo.local"}`)
     if (!smtp.secure && smtp.port === 587) {
       await smtpCommand(socket, buffer, "STARTTLS")
       const secured = tls.connect({ socket, servername: smtp.host })
@@ -1068,7 +1069,7 @@ export async function sendInviteMail(smtp: SmtpConfig, to: string, link: string,
         secured.once("error", reject)
       })
       socket = secured as unknown as net.Socket
-      await smtpCommand(socket, buffer, `EHLO ${serverName.replace(/[^\w.-]/g, "") || "miru.local"}`)
+      await smtpCommand(socket, buffer, `EHLO ${serverName.replace(/[^\w.-]/g, "") || "tuvo.local"}`)
     }
     if (smtp.user) {
       await smtpCommand(socket, buffer, "AUTH LOGIN")
@@ -1199,8 +1200,8 @@ export async function handleFeatures(
   method: string,
   options: FeatureOptions,
 ): Promise<boolean> {
-  if (!url.pathname.startsWith("/miru/features")) return false
-  const route = url.pathname.slice("/miru/features".length) || "/"
+  if (!url.pathname.startsWith("/tuvo/features")) return false
+  const route = url.pathname.slice("/tuvo/features".length) || "/"
   const config = options.store.config()
   const features = featureConfig(config)
   const save = async (next: FeatureConfig) => options.store.save(withFeatures(options.store.config(), next))

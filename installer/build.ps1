@@ -7,11 +7,11 @@
 
     Usage:  .\installer\build.ps1
             .\installer\build.ps1 -SkipApp -WebDir C:\build\dist
-            .\installer\build.ps1 -StageDir C:\temp\miru-build -DistributionDir C:\Miru\distribution
+            .\installer\build.ps1 -StageDir C:\temp\tuvo-build -DistributionDir C:\Tuvo\distribution
 #>
 param(
     [switch]$SkipApp,
-    [string]$StageDir = (Join-Path $env:TEMP "miru-server-build-$PID"),
+    [string]$StageDir = (Join-Path $env:TEMP "tuvo-server-build-$PID"),
     [string]$DistributionDir = (Join-Path $PSScriptRoot '..\distribution'),
     [string]$WebDir = (Join-Path $PSScriptRoot '..\dist')
 )
@@ -65,21 +65,21 @@ if (-not (Test-Path (Join-Path $distRoot 'index.html'))) { throw "The web app wa
 # they describe the version in package.json before either is packed into the executable.
 $version = (Get-Content 'package.json' -Raw | ConvertFrom-Json).version
 $productVersionText = Get-Content 'shared\productVersion.ts' -Raw
-$productVersion = [regex]::Match($productVersionText, 'MIRU_PRODUCT_VERSION\s*=\s*"([^"]+)"').Groups[1].Value
+$productVersion = [regex]::Match($productVersionText, 'TUVO_PRODUCT_VERSION\s*=\s*"([^"]+)"').Groups[1].Value
 if ($productVersion -ne $version) { throw "shared/productVersion.ts says $productVersion but package.json says $version." }
-$updatePath = Join-Path $distRoot 'miru-update.json'
+$updatePath = Join-Path $distRoot 'tuvo-update.json'
 if (-not (Test-Path $updatePath)) { throw "The update manifest was not found at $updatePath." }
 $updateVersion = (Get-Content $updatePath -Raw | ConvertFrom-Json).version
 if ($updateVersion -ne $version) {
     throw "The update manifest says $updateVersion but package.json says $version. Rebuild the web app before packaging the server."
 }
 
-$apkPath = Join-Path $distRoot 'miru.apk'
+$apkPath = Join-Path $distRoot 'tuvo.apk'
 if (-not (Test-Path $apkPath)) { throw "The update APK was not found at $apkPath." }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $apkZip = [System.IO.Compression.ZipFile]::OpenRead($apkPath)
 try {
-    $entry = $apkZip.GetEntry('assets/public/miru-update.json')
+    $entry = $apkZip.GetEntry('assets/public/tuvo-update.json')
     if (-not $entry) { throw 'The update APK has no version manifest in its assets.' }
     $reader = New-Object System.IO.StreamReader($entry.Open())
     try { $apkVersion = ($reader.ReadToEnd() | ConvertFrom-Json).version } finally { $reader.Dispose() }
@@ -132,32 +132,32 @@ Step 'Making the executable'
 & node --experimental-sea-config "$work\sea-config.json"
 if ($LASTEXITCODE -ne 0) { throw 'The single-file build failed.' }
 
-$exe = Join-Path $out 'Miru Server.exe'
+$exe = Join-Path $out 'Tuvo Server.exe'
 Copy-Item (Get-Command node).Source $exe -Force
 & (Join-Path (Get-Location) 'node_modules\.bin\postject.cmd') $exe NODE_SEA_BLOB "$work\sea-prep.blob" `
     --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2
 if ($LASTEXITCODE -ne 0) { throw 'The server could not be attached to the executable.' }
 
 Step 'Staging the installer files'
-Copy-Item 'Miru Server.vbs' (Join-Path $out 'Miru Server.vbs') -Force
+Copy-Item 'Tuvo Server.vbs' (Join-Path $out 'Tuvo Server.vbs') -Force
 New-Item -ItemType Directory -Force -Path (Join-Path $out 'tray') | Out-Null
-Copy-Item 'tray\miru.ps1' (Join-Path $out 'tray\miru.ps1') -Force
+Copy-Item 'tray\tuvo.ps1' (Join-Path $out 'tray\tuvo.ps1') -Force
 Copy-Item 'tray\tuvo-tray.ico' (Join-Path $out 'tray\tuvo-tray.ico') -Force
-Copy-Item 'tray\miru-update.ps1' (Join-Path $out 'tray\miru-update.ps1') -Force
+Copy-Item 'tray\tuvo-update.ps1' (Join-Path $out 'tray\tuvo-update.ps1') -Force
 
 Step 'Building the installer'
 $wix = (Get-Command wix.exe -ErrorAction SilentlyContinue)
 if (-not $wix) { $wix = Join-Path $env:USERPROFILE '.dotnet\tools\wix.exe' } else { $wix = $wix.Source }
 if (-not (Test-Path $wix)) { throw 'The WiX Toolset was not found. Install it with: dotnet tool install --global wix' }
-$msi = Join-Path $out 'Miru Server.msi'
-& $wix build 'installer\miru.wxs' -arch x64 -d "Version=$version" -d "SourceDir=$out\" -o $msi
+$msi = Join-Path $out 'Tuvo Server.msi'
+& $wix build 'installer\tuvo.wxs' -arch x64 -d "Version=$version" -d "SourceDir=$out\" -o $msi
 if ($LASTEXITCODE -ne 0) { throw 'The installer could not be built.' }
 
 Note "Server:    $exe ($([Math]::Round((Get-Item $exe).Length / 1MB, 1)) MB)"
 Note "Installer: $msi ($([Math]::Round((Get-Item $msi).Length / 1MB, 1)) MB)"
 Note 'Both are unsigned, so Windows SmartScreen asks before running them the first time.'
 
-$permanentMsi = Join-Path $distribution ("Miru-Server-v$version.msi")
+$permanentMsi = Join-Path $distribution ("Tuvo-Server-v$version.msi")
 if (Test-Path $permanentMsi) {
     throw "A distribution artifact already exists and was not overwritten: $permanentMsi. Choose another -DistributionDir."
 }

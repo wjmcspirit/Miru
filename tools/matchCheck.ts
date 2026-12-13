@@ -1,5 +1,5 @@
 /**
- * A focused check of how Miru identifies a title: which ids the scan reads out of the library, and
+ * A focused check of how Tuvo identifies a title: which ids the scan reads out of the library, and
  * how the matcher uses them.
  *
  * Sonarr and Radarr already know what a title is, and write the provider's id into the NFO or the
@@ -40,10 +40,10 @@ function same(name: string, actual: unknown, expected: unknown) {
   check(name, got === wanted, `got ${got}, wanted ${wanted}`)
 }
 
-const workspace = path.join(process.cwd(), "node_modules", ".miru", "matchCheck")
+const workspace = path.join(process.cwd(), "node_modules", ".tuvo", "matchCheck")
 const libraryDir = path.join(workspace, "library")
 const cacheDir = path.join(workspace, "cache")
-const ffmpeg = process.env.MIRU_FFMPEG || "ffmpeg"
+const ffmpeg = process.env.TUVO_FFMPEG || "ffmpeg"
 
 /** Every request the matcher makes, in order, as `path?query`. */
 const asked: string[] = []

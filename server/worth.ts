@@ -5,7 +5,7 @@ import type { LibraryEntry } from "./mediaLibrary"
 /**
  * What is worth watching tonight, read from what the library already knows.
  *
- * MIRU already holds a provider answer for every film and show it has matched: `meta/movie-<tmdbId>.json`
+ * TUVO already holds a provider answer for every film and show it has matched: `meta/movie-<tmdbId>.json`
  * and `meta/tv-<tmdbId>.json` carry the audience score and the genres the provider reported. Those
  * two facts are enough to draw a shelf the viewer has not been shown - the rating says whether a
  * title is any good, the genre says whether it is the same kind of thing twice - and neither needs

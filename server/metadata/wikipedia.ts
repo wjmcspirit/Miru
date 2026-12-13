@@ -41,7 +41,7 @@ import {
  *      attribution is a licence violation. Wikipedia text is not public domain, and no image is
  *      ever lifted from an article page — artwork is outside this provider entirely.
  *
- * Only English Wikipedia is read. The rest of Miru speaks English and has no per-user language
+ * Only English Wikipedia is read. The rest of Tuvo speaks English and has no per-user language
  * setting to honour, so a second language would silently change what a page says.
  */
 
@@ -491,7 +491,7 @@ function providerIdsOf(item: MetaItem): Record<string, string> {
 
 function userAgent() {
   return (
-    process.env.MIRU_WIKIPEDIA_USER_AGENT ||
+    process.env.TUVO_WIKIPEDIA_USER_AGENT ||
     "TUVO/0.2.4 (local media library; Wikipedia shadow metadata)"
   )
 }

@@ -1,4 +1,4 @@
-import type { MiruConfig } from "./config"
+import type { TuvoConfig } from "./config"
 
 export interface TunarrChannel {
   Id: string
@@ -55,7 +55,7 @@ function extinfName(line: string) {
   return comma < 0 ? "" : decode(line.slice(comma + 1).trim())
 }
 
-export function tunarrConfigured(config: MiruConfig) {
+export function tunarrConfigured(config: TuvoConfig) {
   return Boolean(config.tunarrPlaylistUrl?.trim())
 }
 
@@ -74,7 +74,7 @@ async function fetchText(endpointValue: string, label: string) {
   return response.text()
 }
 
-export async function tunarrChannels(config: MiruConfig, force = false): Promise<TunarrChannel[]> {
+export async function tunarrChannels(config: TuvoConfig, force = false): Promise<TunarrChannel[]> {
   if (!tunarrConfigured(config)) return []
   if (!force && channelCache && Date.now() - channelCache.at < 20_000) return channelCache.items
   const playlistUrl = config.tunarrPlaylistUrl!.trim()
@@ -181,7 +181,7 @@ function xmltvDate(value: string) {
   return new Date(Date.UTC(+y, +mo - 1, +d, +h, +mi - offset, +s)).toISOString()
 }
 
-export async function tunarrPrograms(config: MiruConfig, channels: TunarrChannel[], force = false): Promise<TunarrProgram[]> {
+export async function tunarrPrograms(config: TuvoConfig, channels: TunarrChannel[], force = false): Promise<TunarrProgram[]> {
   const xmltvUrl = config.tunarrXmltvUrl?.trim()
   if (!xmltvUrl || !channels.length) return []
   if (!force && guideCache && Date.now() - guideCache.at < 60_000) return guideCache.items
@@ -214,7 +214,7 @@ export async function tunarrPrograms(config: MiruConfig, channels: TunarrChannel
   return output
 }
 
-export async function tunarrChannel(config: MiruConfig, id: string) {
+export async function tunarrChannel(config: TuvoConfig, id: string) {
   return (await tunarrChannels(config)).find((channel) => channel.Id === id) || null
 }
 

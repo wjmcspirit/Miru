@@ -30,7 +30,7 @@ function same(name: string, actual: unknown, expected: unknown) {
   check(name, got === wanted, `got ${got}, wanted ${wanted}`)
 }
 
-const dir = await fs.mkdtemp(path.join(os.tmpdir(), "miru-introdb-"))
+const dir = await fs.mkdtemp(path.join(os.tmpdir(), "tuvo-introdb-"))
 const file = path.join(dir, "introdb.json")
 
 interface Call {

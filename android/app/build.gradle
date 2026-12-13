@@ -1,13 +1,13 @@
 apply plugin: 'com.android.application'
 
 android {
-    namespace = "app.miru.tv"
+    namespace = "app.tuvo.tv"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        // The installed phone and TV copies use this older ID. Changing it would install a second
-        // app and leave the saved server, sign-in and watch history behind. The source namespace
-        // stays app.miru.tv; only the package that Android updates has to remain the same.
-        applicationId "app.miru.tv"
+        // The app's ID follows its name. Copies installed under the earlier name are a different app
+        // to Android: this one installs beside them rather than updating them, and starts signed
+        // out. From here on, this ID is the one Android updates, so it must not change again.
+        applicationId "app.tuvo.tv"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 141
@@ -67,15 +67,15 @@ dependencies {
 apply from: 'capacitor.build.gradle'
 
 // `npx cap sync android` copies everything under public/ into the web assets, including
-// public/miru.apk - the APK the server offers to televisions. An app that packs that file ships a
+// public/tuvo.apk - the APK the server offers to televisions. An app that packs that file ships a
 // stale copy of itself and grows by its size; a release built that way once came out at 17 MB.
 // release.ps1 moves the file aside for its own build, and this stops any other build from quietly
 // shipping it.
-def nestedUpdateApk = file('src/main/assets/public/miru.apk')
+def nestedUpdateApk = file('src/main/assets/public/tuvo.apk')
 tasks.register('checkNoNestedUpdateApk') {
     doLast {
         if (nestedUpdateApk.exists()) {
-            throw new GradleException('src/main/assets/public/miru.apk is present: cap sync copied the update APK into the web assets. Remove it before building (release.ps1 keeps it out of the way).')
+            throw new GradleException('src/main/assets/public/tuvo.apk is present: cap sync copied the update APK into the web assets. Remove it before building (release.ps1 keeps it out of the way).')
         }
     }
 }

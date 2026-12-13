@@ -21,7 +21,7 @@ interface DiscoveryPlugin {
 
 const Discovery = registerPlugin<DiscoveryPlugin>("Discovery")
 
-/** The ports a Miru server listens on: its own, then the spares it falls back to. */
+/** The ports a Tuvo server listens on: its own, then the spares it falls back to. */
 const CANDIDATE_PORTS = [8096, 8097, 8098, 8099]
 
 function timeoutSignal(ms: number) {
@@ -31,19 +31,19 @@ function timeoutSignal(ms: number) {
 }
 
 /**
- * Jellyfin answers the same requests and the same discovery broadcast that Miru does, so a
- * viewer who picks it lands on Jellyfin's sign-in page and their Miru password is refused - which
- * looks exactly like a password that stopped working. Miru only ever serves its own library, so
+ * Jellyfin answers the same requests and the same discovery broadcast that Tuvo does, so a
+ * viewer who picks it lands on Jellyfin's sign-in page and their Tuvo password is refused - which
+ * looks exactly like a password that stopped working. Tuvo only ever serves its own library, so
  * another product's server is never offered or accepted as one of ours.
  */
 export function isJellyfin(info: ServerInfo | null | undefined) {
   return /jellyfin/i.test(info?.ProductName || "")
 }
 
-/** A Miru server names itself; anything that does not is not this app's server. */
-function isMiru(info: ServerInfo) {
+/** A Tuvo server names itself; anything that does not is not this app's server. */
+function isTuvo(info: ServerInfo) {
   if (isJellyfin(info)) return false
-  return !info.ProductName || /miru/i.test(info.ProductName)
+  return !info.ProductName || /tuvo/i.test(info.ProductName)
 }
 
 export async function probeServerInfo(address: string): Promise<ServerInfo | null> {
@@ -77,8 +77,8 @@ async function webServers(): Promise<FoundServer[]> {
 
 /**
  * A television asks the discovery port who is on the network, but a Jellyfin that is also running
- * holds that port and answers instead, so Miru is never heard from. Every machine that answered is
- * therefore also tried on the ports Miru listens on, which finds Miru beside Jellyfin on the same
+ * holds that port and answers instead, so Tuvo is never heard from. Every machine that answered is
+ * therefore also tried on the ports Tuvo listens on, which finds Tuvo beside Jellyfin on the same
  * computer.
  */
 async function nativeServers(): Promise<FoundServer[]> {
@@ -108,12 +108,12 @@ async function nativeServers(): Promise<FoundServer[]> {
   return [...candidates.values()]
 }
 
-/** Keeps only the servers that answer as Miru, with the name each one reports for itself. */
-async function keepMiru(candidates: FoundServer[]): Promise<FoundServer[]> {
+/** Keeps only the servers that answer as Tuvo, with the name each one reports for itself. */
+async function keepTuvo(candidates: FoundServer[]): Promise<FoundServer[]> {
   const checked = await Promise.all(
     candidates.map(async (candidate) => {
       const info = await probeServerInfo(candidate.address)
-      if (!info || !isMiru(info)) return null
+      if (!info || !isTuvo(info)) return null
       const address = candidate.address.replace(/\/+$/, "")
       const server: FoundServer = {
         name: brandServerName(info.ServerName || candidate.name),
@@ -132,5 +132,5 @@ async function keepMiru(candidates: FoundServer[]): Promise<FoundServer[]> {
 
 export async function discoverServers(): Promise<FoundServer[]> {
   const candidates = Capacitor.isNativePlatform() ? await nativeServers() : await webServers()
-  return keepMiru(candidates)
+  return keepTuvo(candidates)
 }

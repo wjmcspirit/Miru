@@ -1,4 +1,4 @@
-package app.miru.tv;
+package app.tuvo.tv;
 
 import android.content.Intent;
 import android.content.pm.PackageInfo;
@@ -56,7 +56,7 @@ public class MainActivity extends BridgeActivity {
                 // Only a press the page actually took is swallowed here. A press it ignored has
                 // to fall through to the rest of the window, or a WebView that comes back from
                 // the screensaver without its input state leaves the remote with no effect at
-                // all - which is exactly what a frozen Miru looks like.
+                // all - which is exactly what a frozen Tuvo looks like.
                 if (webView.dispatchKeyEvent(event)) return true;
             }
         }
@@ -65,7 +65,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         // The launcher heals before it hands over, and reports a launch that died early
-        // without creating a WebView. This is repeated for the launches that start Miru
+        // without creating a WebView. This is repeated for the launches that start Tuvo
         // directly, such as the restart after an in-app update.
         StartupState.healIfPending(this);
         StartupState.markPending(this);
@@ -190,7 +190,7 @@ public class MainActivity extends BridgeActivity {
 
     /**
      * Android WebView paints its own giant "default video poster" (a round play
-     * button) over any <video> until frames arrive. Miru's player video
+     * button) over any <video> until frames arrive. Tuvo's player video
      * fills the screen, so that native poster flashes across the whole display
      * while playback spins up. A transparent poster removes it; the native
      * player surface covers the web layer during startup anyway.
@@ -295,7 +295,7 @@ public class MainActivity extends BridgeActivity {
 
     /**
      * The WebView renderer runs in its own process: when it dies (a damaged store, or the
-     * system reclaiming memory) Android takes Miru down with it unless the event is
+     * system reclaiming memory) Android takes Tuvo down with it unless the event is
      * handled. Restart into a clean task instead.
      *
      * The store is deliberately not cleared here. A wipe only happens from onCreate()
@@ -317,7 +317,7 @@ public class MainActivity extends BridgeActivity {
                 return true;
             }
             // A renderer that dies again immediately after every restart would restart
-            // Miru forever, so past the budget the app is left closed instead and the
+            // Tuvo forever, so past the budget the app is left closed instead and the
             // next launch heals it.
             if (StartupState.allowRestart()) {
                 Intent restart = new Intent(getApplicationContext(), MainActivity.class);

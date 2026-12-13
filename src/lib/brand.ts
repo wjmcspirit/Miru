@@ -4,6 +4,6 @@
  */
 export function brandServerName(name: string | null | undefined): string {
   const value = (name || "").trim()
-  if (!value || value === "Miru" || value === "Miru Server") return "TUVO SERVER"
-  return value.replace(/\s+Miru$/i, " TUVO")
+  if (!value || value === "Tuvo" || value === "Tuvo Server") return "TUVO SERVER"
+  return value.replace(/\s+Tuvo$/i, " TUVO")
 }

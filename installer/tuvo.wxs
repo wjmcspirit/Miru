@@ -3,7 +3,7 @@
   The Windows installer for TUVO SERVER.
 
   It installs per user, into the user's own local folder, so it needs no administrator and it
-  leaves the settings the server keeps in %APPDATA%\Miru alone - an upgrade, or an uninstall and
+  leaves the settings the server keeps in %APPDATA%\Tuvo alone - an upgrade, or an uninstall and
   a reinstall, finds the same folders, password and watch history afterwards.
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
@@ -32,7 +32,7 @@
     <Icon Id="TuvoAppIcon" SourceFile="$(var.SourceDir)tray\tuvo-tray.ico" />
 
     <StandardDirectory Id="LocalAppDataFolder">
-      <Directory Id="INSTALLFOLDER" Name="Miru Server">
+      <Directory Id="INSTALLFOLDER" Name="Tuvo Server">
         <Directory Id="TrayFolder" Name="tray" />
       </Directory>
     </StandardDirectory>
@@ -54,21 +54,21 @@
   <Fragment>
     <ComponentGroup Id="ServerFiles">
       <Component Id="ServerExecutable" Directory="INSTALLFOLDER" Guid="1b4c8a10-6d2f-4f43-9a55-7c1f0e2d3a44">
-        <File Id="ServerExe" Source="$(var.SourceDir)Miru Server.exe" />
-        <RegistryValue Root="HKCU" Key="Software\Miru\Server" Name="server" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+        <File Id="ServerExe" Source="$(var.SourceDir)Tuvo Server.exe" />
+        <RegistryValue Root="HKCU" Key="Software\Tuvo\Server" Name="server" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
         <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
       </Component>
       <Component Id="ServerLauncher" Directory="INSTALLFOLDER" Guid="2c5d9b21-7e3a-4b54-8b66-8d2f1f3e4b55">
-        <File Id="LauncherVbs" Source="$(var.SourceDir)Miru Server.vbs" />
-        <RegistryValue Root="HKCU" Key="Software\Miru\Server" Name="launcher" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="LauncherVbs" Source="$(var.SourceDir)Tuvo Server.vbs" />
+        <RegistryValue Root="HKCU" Key="Software\Tuvo\Server" Name="launcher" Type="integer" Value="1" KeyPath="yes" />
       </Component>
       <Component Id="ServerTray" Directory="TrayFolder" Guid="3d6eac32-8f4b-4c65-9c77-9e3a2a4f5c66">
-        <File Id="TrayScript" Source="$(var.SourceDir)tray\miru.ps1" />
+        <File Id="TrayScript" Source="$(var.SourceDir)tray\tuvo.ps1" />
         <File Id="TrayIcon" Source="$(var.SourceDir)tray\tuvo-tray.ico" />
         <!-- The server checks for this beside the tray launcher before it offers an update. The
              build stages it, so the component has to install it as well. -->
-        <File Id="TrayUpdateScript" Source="$(var.SourceDir)tray\miru-update.ps1" />
-        <RegistryValue Root="HKCU" Key="Software\Miru\Server" Name="tray" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="TrayUpdateScript" Source="$(var.SourceDir)tray\tuvo-update.ps1" />
+        <RegistryValue Root="HKCU" Key="Software\Tuvo\Server" Name="tray" Type="integer" Value="1" KeyPath="yes" />
         <RemoveFolder Id="RemoveTrayFolder" On="uninstall" />
       </Component>
     </ComponentGroup>
@@ -81,11 +81,11 @@
           Id="TrayLink"
           Name="TUVO SERVER"
           Description="Start TUVO SERVER in the system tray"
-          Target="[INSTALLFOLDER]Miru Server.vbs"
+          Target="[INSTALLFOLDER]Tuvo Server.vbs"
           Icon="TuvoAppIcon"
           WorkingDirectory="INSTALLFOLDER" />
         <RemoveFolder Id="RemoveProgramMenuDir" On="uninstall" />
-        <RegistryValue Root="HKCU" Key="Software\Miru\Server" Name="installed" Type="integer" Value="1" KeyPath="yes" />
+        <RegistryValue Root="HKCU" Key="Software\Tuvo\Server" Name="installed" Type="integer" Value="1" KeyPath="yes" />
       </Component>
     </ComponentGroup>
   </Fragment>

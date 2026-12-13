@@ -1,3 +1,4 @@
+import { LEGACY_PREFIX } from "../shared/legacyNames"
 import http from "node:http"
 import https from "node:https"
 import type { IncomingMessage, ServerResponse } from "node:http"
@@ -52,7 +53,7 @@ export function jellyfinProxy(req: IncomingMessage, res: ServerResponse, next: (
     return
   }
 
-  const server = cookie(req.headers.cookie, "miru_server")
+  const server = cookie(req.headers.cookie, "tuvo_server") || cookie(req.headers.cookie, LEGACY_PREFIX.serverCookie)
   if (!server) {
     res.statusCode = 400
     res.setHeader("content-type", "text/plain; charset=utf-8")
@@ -86,7 +87,7 @@ export function jellyfinProxy(req: IncomingMessage, res: ServerResponse, next: (
     const cleaned = headers.cookie
       .split(";")
       .map((part) => part.trim())
-      .filter((part) => part && !part.startsWith("miru_server="))
+      .filter((part) => part && !part.startsWith("tuvo_server=") && !part.startsWith(`${LEGACY_PREFIX.serverCookie}=`))
       .join("; ")
     if (cleaned) headers.cookie = cleaned
     else delete headers.cookie

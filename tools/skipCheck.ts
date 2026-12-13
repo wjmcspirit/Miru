@@ -107,7 +107,7 @@ same("whole seconds are kept", cleanSkip({ introStart: 5.6, introEnd: 65.4, cred
 same("summary reads like a sentence", skipSummary({ introStart: 15, introEnd: 95, creditsOffset: 90 }), "intro 0:15–1:35 · credits 1:30 from the end")
 
 // The store keeps only what a person typed, and a rescan does not touch it.
-const dir = await fs.mkdtemp(path.join(os.tmpdir(), "miru-skip-"))
+const dir = await fs.mkdtemp(path.join(os.tmpdir(), "tuvo-skip-"))
 const file = path.join(dir, "segments.json")
 const store = new SkipStore(file)
 await store.load()

@@ -2,7 +2,7 @@
  * A focused check of the worth watching shelf: what it reads from the cache, how it chooses, and
  * what it will not do.
  *
- * The cache is a temporary copy of the shape MIRU writes - `matches.json` naming each title's TMDb
+ * The cache is a temporary copy of the shape TUVO writes - `matches.json` naming each title's TMDb
  * id, and one `movie-<id>.json` or `tv-<id>.json` beside it holding the provider's answer - so the
  * reading is exercised against real files. The choices are pure decisions over that data and are
  * asked directly. Nothing here touches the user's library, watch history or favourites, and nothing
@@ -60,7 +60,7 @@ function film(
   return { id, kind, entry: entry(id, `Title ${id}`, kind), rating, genres: [genre, ...extra] }
 }
 
-const workspace = path.join(os.tmpdir(), `miru-worthcheck-${process.pid}`)
+const workspace = path.join(os.tmpdir(), `tuvo-worthcheck-${process.pid}`)
 
 async function seedCache() {
   const metaDir = path.join(workspace, "meta")

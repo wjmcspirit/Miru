@@ -2,7 +2,7 @@
  * A focused check of the two rules the season browsing page has to get right: which season a
  * series page browses, and where a season begins when it is played.
  *
- * Both are Miru's own decisions rather than the server's, so both are run here against the
+ * Both are Tuvo's own decisions rather than the server's, so both are run here against the
  * real module. `resolveSeason` is what makes a series page always browse a season - the one
  * the address asks for while the server still reports it, and otherwise the first one it
  * reports - which is what keeps the episode row, and the actions under it, on the page
@@ -706,7 +706,7 @@ check(
     !/\.season-tab\.on[^{]*\{[^}]*outline/.test(css),
   "styles.css",
 )
-/* The palette's interactive accent is MIRU blue, so the browsed season is marked in it and nothing
+/* The palette's interactive accent is TUVO blue, so the browsed season is marked in it and nothing
    draws a second colour of its own. This assertion used to name the violet the tabs were drawn in
    before the palette was consolidated; it now names the approved blue they are drawn in. */
 check(

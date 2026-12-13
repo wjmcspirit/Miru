@@ -2608,7 +2608,7 @@ html.remote .card { transition: none; }
 }
 .ph.avatar .ph-mark { width: 48%; max-width: 26px; }
 .ph.avatar .ph-title { display: none; }
-/* External Known For card without artwork: a poster-style title card instead of the Miru mark. */
+/* External Known For card without artwork: a poster-style title card instead of the Tuvo mark. */
 .ph.ph-known {
   background:
     radial-gradient(130% 100% at 24% 6%, hsl(var(--known-hue, 224) 68% 32% / 0.55), transparent 60%),
@@ -5292,7 +5292,7 @@ button.text-link {
  *
  * They are drawn as the page's own sections - a heading, then a panel of facts
  * on the page's raised surface - rather than as a database table, so a title
- * with a provider looks like every other Miru page and a title without one
+ * with a provider looks like every other Tuvo page and a title without one
  * simply has fewer sections. The cast strip reuses `.people-row` and `.person`
  * so its portraits are the same size and shape as the library's own cast.
  * ------------------------------------------------------------------------- */
@@ -5445,7 +5445,7 @@ button.text-link {
  * double as filters, one line of bulk actions, then the titles themselves as
  * rows that keep their poster small and their actions in reach. It uses the
  * same surfaces, radius and muted steps as the rest of the app so it reads as
- * another part of Miru, not a settings screen bolted on.
+ * another part of Tuvo, not a settings screen bolted on.
  * ------------------------------------------------------------------------- */
 .manage {
   display: grid;
@@ -8145,7 +8145,7 @@ html.television:not(.handheld) .side.nav-icons .side-nav .nav-label {
 }
 
 /* ---- Home's Live TV row --------------------------------------------------------------------- */
-/* A card with no owner art is still a Miru card: a deep field with the brand's two lights, a
+/* A card with no owner art is still a Tuvo card: a deep field with the brand's two lights, a
    centred station bug and the programme's name. The channel's own banner, when it has one, is
    dimmed behind the same template instead of being passed off as official key art. */
 .live-channel-art {
@@ -8369,7 +8369,7 @@ html.television:not(.handheld) .side.nav-icons .side-nav .nav-label {
   -webkit-backdrop-filter: blur(10px);
 }
 .live-channel-network svg { opacity: 0.9; }
-/* Line 1 is the programme, line 2 the channel in Miru blue, line 3 the episode and time left. */
+/* Line 1 is the programme, line 2 the channel in Tuvo blue, line 3 the episode and time left. */
 .live-channel-copy-channel {
   display: flex;
   align-items: center;
@@ -8409,7 +8409,7 @@ html.television:not(.handheld) .side.nav-icons .side-nav .nav-label {
   min-height: 2.6em;
   color: #9ca3af;
 }
-/* A 3dp live bar: white track and Miru orange progress, so Live never reads as watched playback. */
+/* A 3dp live bar: white track and Tuvo orange progress, so Live never reads as watched playback. */
 .live-channel-progress {
   position: absolute;
   left: 0;
@@ -8426,7 +8426,7 @@ html.television:not(.handheld) .side.nav-icons .side-nav .nav-label {
   background: #ff6b00;
   box-shadow: 0 0 8px rgba(255, 107, 0, 0.55);
 }
-/* Focus: 2dp Miru blue, a 1.04 lift and a faint blue glow. Orange stays the live moment's own. */
+/* Focus: 2dp Tuvo blue, a 1.04 lift and a faint blue glow. Orange stays the live moment's own. */
 .card.live-channel:focus,
 .card.live-channel:focus-visible,
 .card.live-channel.dpad-focus {
@@ -9334,7 +9334,7 @@ body.plex-home .shell { background: #0a0d14; }
 .row-head .see-all.dpad-focus { color: #fff; }
 
 /* ============================================================================================
-   MIRU — ONE DESIGN SYSTEM
+   TUVO — ONE DESIGN SYSTEM
 
    One ink, one rail, one utility pill and one framed feature on every screen. The canvas is a
    solid #0a0d14: no page stretches its artwork behind the words. The rail is the mark and the

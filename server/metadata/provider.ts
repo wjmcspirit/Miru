@@ -20,7 +20,7 @@ import type {
 /**
  * The contract every metadata provider implements.
  *
- * Miru's metadata was written against one provider, TMDb. This module separates what the rest of
+ * Tuvo's metadata was written against one provider, TMDb. This module separates what the rest of
  * the server needs from how a particular service answers, so a keyless provider can be added later
  * without changing the details pages, the manager or the stores beside the library.
  *

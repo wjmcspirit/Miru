@@ -11,7 +11,7 @@ import "./styles.css"
 declare global {
   interface Window {
     /** Selects the handheld or television layout. Defined by index.html for first paint. */
-    miruFitTelevision?: () => void
+    tuvoFitTelevision?: () => void
   }
 }
 
@@ -20,7 +20,7 @@ declare global {
  * paint. The WebView is resized a moment after the page loads on some televisions, so it is re-run.
  */
 function fitTelevision() {
-  const apply = window.miruFitTelevision
+  const apply = window.tuvoFitTelevision
   if (!apply) return
   apply()
   window.addEventListener("resize", apply)
