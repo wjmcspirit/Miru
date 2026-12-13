@@ -11281,3 +11281,8 @@ html:not(.handheld) .shell .live-hero {
   z-index: 300;
   box-shadow: 0 0 0 100vmax rgba(5, 8, 15, 0.72), var(--shadow);
 }
+
+/* When the labelled navigation would run into the Search / Settings / profile pill, the destinations
+   become icons alone (the Shell measures this and sets the class); each keeps its name as a tooltip. */
+.shell > .topnav.nav-compact .nav-pill .nav { width: 44px; min-width: 44px; padding: 0; gap: 0; }
+.shell > .topnav.nav-compact .nav-pill .nav-label { display: none; }
