@@ -11286,3 +11286,17 @@ html:not(.handheld) .shell .live-hero {
    become icons alone (the Shell measures this and sets the class); each keeps its name as a tooltip. */
 .shell > .topnav.nav-compact .nav-pill .nav { width: 44px; min-width: 44px; padding: 0; gap: 0; }
 .shell > .topnav.nav-compact .nav-pill .nav-label { display: none; }
+
+/* One logo box for every Home, Favorites and library hero: a wide wordmark is held by the width of the
+   copy column, and a squarer or taller logo is given the full box height instead of the thin strip it
+   had, so no page's title reads smaller than another's. The picture is scaled to fill the box
+   (contain, left-aligned) rather than left at its own small size. */
+.shell .hero.plex .hero-title { min-height: 0; align-items: flex-start; }
+.shell .hero.plex .hero-title .logo-title,
+.home > .hero.plex .hero-title .logo-title {
+  width: min(100%, 560px);
+  height: 120px;
+  max-height: none;
+  object-fit: contain;
+  object-position: left center;
+}
