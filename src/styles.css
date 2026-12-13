@@ -11089,3 +11089,24 @@ html:not(.handheld):not(.phone-portrait) .detail.movie-page .detail-layout:not(.
   max-width: 760px;
 }
 html:not(.handheld):not(.phone-portrait) .detail.movie-page .detail-hero { padding-top: 0; }
+
+/* ---- One head, everywhere ------------------------------------------------------------------
+   Every title page (a film, a show, a season, a collection) starts the same distance under the
+   floating menu, and a season's head is laid out exactly like a show's: poster and copy begin
+   together at the top, rather than the copy sitting at the bottom of a tall banner. */
+html:not(.handheld):not(.phone-portrait) .detail { padding-top: 28px; }
+html:not(.handheld):not(.phone-portrait) .detail.browse-page .browse-hero.stage-copy {
+  min-height: 0;
+  height: auto;
+  align-items: flex-start;
+  margin-bottom: 0;
+}
+html:not(.handheld):not(.phone-portrait) .detail.browse-page .browse-hero .hero-copy {
+  gap: 8px;
+  padding: 0 var(--strip-pad) 16px;
+  max-width: 760px;
+  justify-content: flex-start;
+  height: auto;
+}
+html:not(.handheld):not(.phone-portrait) .season-poster { width: clamp(320px, 19vw, 370px); margin: 0 0 4px var(--strip-pad); border-radius: 12px; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.62); }
+html:not(.handheld):not(.phone-portrait) .shell.full-bleed > .main > .season-page { padding-top: 28px; }

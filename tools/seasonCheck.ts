@@ -301,8 +301,8 @@ same("a film is still opened on its own page", itemCardHref({ Id: "m1", Name: "F
 const page = readFileSync("src/pages/Item.tsx", "utf8")
 check("the season page has no Play season control of its own", !page.includes("SeasonPlay"), "Item.tsx")
 check(
-  "the band under the episode described holds the title's own actions",
-  page.includes('<div className="actions episode-actions">{actions}</div>') && page.includes("toggleEpisodePlayed"),
+  "the episode controls and the title's own actions sit as icons in the banner, under the synopsis",
+  /actions=\{actions\}/.test(page) && page.includes("toggleEpisodePlayed") && page.includes("action-circle watched-action"),
   "Item.tsx",
 )
 check(
@@ -440,8 +440,8 @@ check(
    both is where the episode is marked - on the one row with the title's own actions, so the two
    watched controls a season page carries stand together. */
 check(
-  "the episode's watched action stands in the one band under the episode's details, named for the episode it settles",
-  /<div className="actions episode-actions">\s*<EpisodeWatched/.test(page) &&
+  "the episode's watched action is an icon in the banner's action row, named for the episode it settles",
+  /actions=\{\s*<>\s*<EpisodeWatched/.test(page) &&
     page.includes("Mark Watched") &&
     page.includes("Mark Unwatched"),
   "Item.tsx",
@@ -564,7 +564,7 @@ check(
 )
 check(
   "and the banner is drawn before the season's episodes - or its seasons - have arrived",
-  (page.match(/<BrowseHero item=\{item\} series=\{series\} season=\{season\} progress=\{progress\} poster=\{poster\} \/>/g) || []).length >= 2 &&
+  (page.match(/<BrowseHero item=\{item\} series=\{series\} season=\{season\} progress=\{progress\} poster=\{poster\}( actions=\{actions\})? \/>/g) || []).length >= 2 &&
     // The show's own banner is the page's head and is drawn by the page itself, with the show and
     // with no season chosen. It now carries the show's poster as well, so the match allows the
     // props' own formatting rather than one written-out line of JSX.
@@ -638,7 +638,7 @@ check(
   episodeRow.includes("poster={poster}") &&
     /episode=\{spot\}/.test(episodeRow) &&
     episodeRow.includes('<div className="scroller episode-scroller">') &&
-    episodeRow.includes('<div className="actions episode-actions">'),
+    episodeRow.includes("<EpisodeFavorite"),
   "Item.tsx",
 )
 check(
