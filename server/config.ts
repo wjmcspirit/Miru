@@ -27,6 +27,8 @@ export interface TuvoConfig {
    * a response.
    */
   tmdbApiKey?: string
+  /** A fanart.tv key for collection logos; same rules as the TMDb key. */
+  fanartApiKey?: string
   /** Tunarr endpoints used by Tuvo Server's standalone Live TV library. */
   tunarrPlaylistUrl?: string
   tunarrXmltvUrl?: string

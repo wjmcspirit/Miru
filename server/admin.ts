@@ -37,6 +37,7 @@ export interface AdminBridge {
   apply: (next: { serverName?: string; userName?: string; password?: string; folders?: string[] }) => Promise<void>
   /** Whether TMDb has a key, and whether an environment variable overrides a saved one. */
   tmdb: () => { configured: boolean; saved: boolean; fromEnvironment: boolean }
+  fanart: () => { configured: boolean; saved: boolean; fromEnvironment: boolean }
   scan: () => ScanState
   /** Starts a scan unless one is running; the answer says which. */
   startScan: () => { started: boolean; state: ScanState }
@@ -316,6 +317,7 @@ export async function handleAdmin(
       hasPassword: hasPassword(current),
       // Only whether a key exists is ever sent: the key itself stays on the server.
       tmdb: bridge.tmdb(),
+      fanart: bridge.fanart(),
       tunarrPlaylistUrl: current.tunarrPlaylistUrl || "",
       tunarrXmltvUrl: current.tunarrXmltvUrl || "",
       folders: stats.folders,
@@ -515,6 +517,30 @@ export async function handleAdmin(
     }
     await bridge.persist({ ...current, tmdbApiKey: key })
     json(res, 200, { ok: true, ...bridge.tmdb() })
+    return true
+  }
+
+  if (route === "/fanart" && method === "POST") {
+    const payload = await body(req)
+    const current = bridge.config()
+    if (payload.remove === true) {
+      const next = { ...current }
+      delete next.fanartApiKey
+      await bridge.persist(next)
+      json(res, 200, { ok: true, ...bridge.fanart() })
+      return true
+    }
+    const key = typeof payload.key === "string" ? payload.key.trim() : ""
+    if (!key) {
+      json(res, 400, { error: "Enter a fanart.tv key first. Saving an empty box leaves the saved key as it is." })
+      return true
+    }
+    if (key.length > 400 || /\s/.test(key)) {
+      json(res, 400, { error: "That does not look like a fanart.tv API key." })
+      return true
+    }
+    await bridge.persist({ ...current, fanartApiKey: key })
+    json(res, 200, { ok: true, ...bridge.fanart() })
     return true
   }
 

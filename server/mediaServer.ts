@@ -38,6 +38,7 @@ import {
 import { createLibraryMeta } from "./libraryMeta"
 import { TUVO_PRODUCT_VERSION } from "../shared/productVersion"
 import { fetchUpdateManifest, isNewerProductVersion, type UpdateArtifact } from "../shared/updateManifest"
+import { createFanartLogos } from "./fanart"
 import { COLLECTIONS_LIBRARY_ID, createCollections, type CollectionIndex } from "./collections"
 import { createWorth, selectWorth, WORTH_LIMIT, WORTH_MIN_ROW, type WorthFilm } from "./worth"
 import { selectSimilar, SIMILAR_LIMIT } from "./similar"
@@ -501,6 +502,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
 
   // The TMDb key never leaves this process: the browser only ever asks for the answer. It is read
   // from the environment of an installed server, or from the settings file a fresh install writes.
+  const fanartKeyFromEnvironment = () => (process.env.TUVO_FANART_KEY || "").trim()
   const tmdbKeyFromEnvironment = () => (process.env.TUVO_TMDB_KEY || process.env.TMDB_API_KEY || "").trim()
   // A newly matched title's missing artwork is downloaded once the match is saved. The artwork
   // store is built below, so this stays empty until it exists on the next line after it.
@@ -546,8 +548,15 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
    * the metadata manager wrote, and the collections are built again when those answers change
    * (see `collectionIndex`). The art a collection is drawn with is a member's, borrowed.
    */
+  const fanartLogos = createFanartLogos({
+    cacheDir,
+    apiKey: () => fanartKeyFromEnvironment() || (options.store?.config().fanartApiKey || "").trim(),
+    log,
+  })
+  const knownLogos = new Set<string>()
   const collections = createCollections({
     cacheDir,
+    hasLogo: (tmdbId) => knownLogos.has(tmdbId),
     entries: () => library.entries,
     illustrated: (entry) => {
       const shown = libraryMeta.apply(entry.item)
@@ -621,7 +630,36 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
    * build sees it. Nothing is asked for when the provider is not configured.
    */
   let collectionRecordsWorking = false
+  let logosWorking = false
+  /** Collection logos from fanart.tv: remembered from disk first, then fetched in the background. */
+  function warmCollectionLogos(index: CollectionIndex) {
+    if (logosWorking) return
+    logosWorking = true
+    void (async () => {
+      let arrived = false
+      try {
+        for (const entry of index.collections) {
+          if (!entry.tmdbId) continue
+          if (!knownLogos.has(entry.tmdbId) && (await fanartLogos.cached(entry.tmdbId))) {
+            knownLogos.add(entry.tmdbId)
+            arrived = true
+            continue
+          }
+          if (!fanartLogos.configured() || knownLogos.has(entry.tmdbId)) continue
+          if (await fanartLogos.fetchLogo(entry.tmdbId)) {
+            knownLogos.add(entry.tmdbId)
+            arrived = true
+          }
+        }
+      } finally {
+        logosWorking = false
+        if (arrived) collections.invalidate()
+      }
+    })()
+  }
+
   function warmCollections(index: CollectionIndex) {
+    warmCollectionLogos(index)
     const ask = metadata.collection
     if (!ask || collectionRecordsWorking || !metadata.configured()) return
     const wanted = index.collections
@@ -2442,6 +2480,11 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
           const saved = Boolean((options.store?.config().tmdbApiKey || "").trim())
           return { configured: environment || saved, saved, fromEnvironment: environment }
         },
+        fanart: () => {
+          const environment = Boolean(fanartKeyFromEnvironment())
+          const saved = Boolean((options.store?.config().fanartApiKey || "").trim())
+          return { configured: environment || saved, saved, fromEnvironment: environment }
+        },
         scan: () => scanJob.state(),
         skip: {
           series: () =>
@@ -3612,7 +3655,17 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       if (parts[2] === "Images" && parts[3]) {
         // A collection borrows a member's artwork: no provider image is downloaded for it, and the
         // request is served by the film whose picture the collection is drawn with.
-        const art = entry.item.Type === "BoxSet" ? (await collectionIndex()).byId.get(entry.item.Id)?.art || null : null
+        const boxSet = entry.item.Type === "BoxSet" ? (await collectionIndex()).byId.get(entry.item.Id) || null : null
+        if (boxSet && parts[3].toLowerCase() === "logo") {
+          const logo = boxSet.tmdbId ? await fanartLogos.cached(boxSet.tmdbId) : null
+          if (!logo) {
+            notFound(res)
+            return
+          }
+          await serveFile(req, res, logo, "image/png", { cache: url.searchParams.get("tag") ? LOGO_CACHE : ART_CACHE })
+          return
+        }
+        const art = boxSet?.art || null
         await sendImage(req, res, art || entry, url, parts[3])
         return
       }
