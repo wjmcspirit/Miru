@@ -331,7 +331,14 @@ export const autoSig = (size: number, durationTicks: number) => `${size}:${Math.
  * Work through the episodes one at a time, a season together, so a big library never has more than
  * one ffmpeg listening at once. A run in progress is not started twice.
  */
-export function createAutoSkip(options: { ffmpeg: string; store: AutoSkipStore; log?: (message: string) => void }) {
+export function createAutoSkip(options: {
+  ffmpeg: string
+  store: AutoSkipStore
+  log?: (message: string) => void
+  /** Resolves once the server is idle; the scan waits on it before every file it reads. */
+  whenIdle?: () => Promise<void>
+}) {
+  const idle = () => options.whenIdle?.() ?? Promise.resolve()
   let running = false
   let again: AutoJobEpisode[] | null = null
 
@@ -352,6 +359,7 @@ export function createAutoSkip(options: { ffmpeg: string; store: AutoSkipStore; 
         const prints: Fingerprint[] = []
         const used: AutoJobEpisode[] = []
         for (const episode of wantsIntro) {
+          await idle()
           const print = await listen(options.ffmpeg, episode.file)
           if (print) { prints.push(print); used.push(episode) }
         }
@@ -364,6 +372,7 @@ export function createAutoSkip(options: { ffmpeg: string; store: AutoSkipStore; 
         const intro = intros.get(episode.id)
         if (intro) record.intro = intro
         if (!episode.has.outro && episode.durationTicks > 0) {
+          await idle()
           const start = await watchTail(options.ffmpeg, episode.file, episode.durationTicks / TICKS)
           if (start != null) record.outro = start
         }
