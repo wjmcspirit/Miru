@@ -427,7 +427,7 @@ export function ItemPage() {
       <ItemBody
         item={item}
         meta={meta}
-        actions={browsePage ? (item.Type === "Series" ? compactActionBand : actionBand) : null}
+        actions={browsePage ? compactActionBand : null}
         refreshKey={playStateVersion}
         onPlayedChange={refreshItem}
         onChildren={setBodyItems}
@@ -1344,10 +1344,9 @@ function EpisodeList({
   if (episodes.length === 0) {
     return (
       <>
-        <BrowseHero item={item} series={series} season={season} progress={progress} poster={poster} />
+        <BrowseHero item={item} series={series} season={season} progress={progress} poster={poster} actions={actions} />
         {tabs}
         <p className="hint">No episodes in this season.</p>
-        {actions && <div className="actions episode-actions">{actions}</div>}
       </>
     )
   }
@@ -1457,32 +1456,29 @@ function EpisodeList({
         progress={progress}
         poster={poster}
         episode={spot}
+        actions={
+          <>
+            <EpisodeWatched
+              episode={spot}
+              busy={playedBusy === spot.Id}
+              error={playError}
+              onToggle={() => toggleEpisodePlayed(spot)}
+            />
+            <EpisodeFavorite
+              episode={spot}
+              busy={favBusy === spot.Id}
+              error={favError}
+              onToggle={() => toggleEpisodeFavorite(spot)}
+            />
+            {actions}
+          </>
+        }
       />
       {tabs}
       <div className="scroller episode-scroller">
         {episodes.map((episode) => (
           <EpisodeCard key={episode.Id} episode={episode} series={series} onPoint={() => setSpotId(episode.Id)} />
         ))}
-      </div>
-      {/* One band under the row, on one row: the watched state of the episode the banner describes,
-          which is the episode the row chose, then the title's own actions - the season's Play, the
-          season's own watched toggle, Media info. Both watched controls the page carries stand here
-          together, so a season is settled as a whole and an episode is settled in place without
-          leaving the row. */}
-      <div className="actions episode-actions">
-        <EpisodeWatched
-          episode={spot}
-          busy={playedBusy === spot.Id}
-          error={playError}
-          onToggle={() => toggleEpisodePlayed(spot)}
-        />
-        <EpisodeFavorite
-          episode={spot}
-          busy={favBusy === spot.Id}
-          error={favError}
-          onToggle={() => toggleEpisodeFavorite(spot)}
-        />
-        {actions}
       </div>
     </>
   )
@@ -1599,7 +1595,7 @@ function BrowseHero({
     <header className="hero stage-copy browse-hero">
       {poster}
       <div className="hero-copy">
-        {!episode && seasonLine}
+        {seasonLine}
         {/* The title's own box: the show's logo where the server has one and its name in type where
             it has not. It is the show the viewer is browsing, which is what the whole page is
             about. A page that could not read the show still names it, from the season's own record,
@@ -1607,7 +1603,6 @@ function BrowseHero({
         <div className="hero-title">
           {series ? <TitleLogo key={series.Id} item={series} /> : <h1>{season?.SeriesName || item.Name || "Untitled"}</h1>}
         </div>
-        {episode && seasonLine}
         <HeroFacts item={subject} />
         {note ? <p className="hero-note">{note}</p> : null}
         {/* The episode the remote is on: the row below chose it, and this is what says which one it
@@ -1687,14 +1682,14 @@ function EpisodeWatched({
   return (
     <>
       <button
-        className={`btn icon-btn ${watched ? "on" : ""}`}
+        className={`btn action-circle watched-action ep-action ${watched ? "on" : ""}`}
         type="button"
         onClick={() => void toggle()}
         aria-pressed={watched}
         aria-label={`${watched ? "Mark Unwatched" : "Mark Watched"}: ${code || episode.Name || "episode"}`}
       >
-        <CheckIcon size={16} />
-        {watched ? "Mark Unwatched" : "Mark Watched"}
+        <CheckIcon size={20} />
+        <span className="action-tooltip" aria-hidden="true">{watched ? "Mark episode unwatched" : "Mark episode watched"}</span>
       </button>
       {busy ? <span className="episode-note">Saving…</span> : null}
       {error && <span className="error" role="alert">{error}</span>}
@@ -1755,14 +1750,14 @@ function EpisodeFavorite({
   return (
     <>
       <button
-        className={`btn icon-btn ${favorited ? "on" : ""}`}
+        className={`btn action-circle favorite-action ep-action ${favorited ? "on" : ""}`}
         type="button"
         onClick={() => void toggle()}
         aria-pressed={favorited}
         aria-label={`${favorited ? "Unfavorite" : "Favorite"} episode ${named}`}
       >
-        <HeartIcon size={16} />
-        {favorited ? "Unfavorite episode" : "Favorite episode"}
+        <HeartIcon size={20} />
+        <span className="action-tooltip" aria-hidden="true">{favorited ? "Unfavorite episode" : "Favorite episode"}</span>
       </button>
       {busy ? <span className="episode-note">Saving…</span> : null}
       {error && <span className="error" role="alert">{error}</span>}
