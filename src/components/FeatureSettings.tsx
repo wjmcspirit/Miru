@@ -683,139 +683,6 @@ function SharingSettings() {
   const librariesById = new Map(state.sharing.libraries.map((library) => [library.Id, library.Name]))
   return (
     <>
-      <section className="settings-section" aria-labelledby="invite-heading">
-        <header className="settings-section-head">
-          <h2 id="invite-heading">Invite a friend</h2>
-          <p className="hint">
-            The account is created on this server when the single-use link is accepted. Watch history, progress and
-            favorites are kept per account.
-          </p>
-        </header>
-        <div className="settings-block">
-          <div className="feature-form">
-            <label>
-              Email address
-              <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="friend@example.com" />
-            </label>
-            <div className="feature-permissions">
-              <strong>Libraries</strong>
-              {state.sharing.libraries.map((library) => (
-                <label className="feature-check" key={library.Id}>
-                  <input
-                    type="checkbox"
-                    checked={libraries.includes(library.Id)}
-                    onChange={(event) =>
-                      setLibraries((current) =>
-                        event.target.checked ? [...current, library.Id] : current.filter((id) => id !== library.Id),
-                      )
-                    }
-                  />
-                  {library.Name}
-                </label>
-              ))}
-              <label className="feature-check">
-                <input type="checkbox" checked={liveTv} onChange={(event) => setLiveTv(event.target.checked)} />
-                Live TV
-              </label>
-              <label className="feature-check">
-                <input type="checkbox" checked={downloads} onChange={(event) => setDownloads(event.target.checked)} />
-                Allow downloads
-              </label>
-            </div>
-            <label>
-              Content rating cap
-              <select value={maxRating} onChange={(event) => setMaxRating(event.target.value)}>
-                <option value="">No cap</option>
-                <option value="G">G / TV-Y</option>
-                <option value="PG">PG / TV-PG</option>
-                <option value="PG-13">PG-13 / TV-14</option>
-                <option value="R">R / TV-MA</option>
-              </select>
-            </label>
-            <div className="actions">
-              <button className="btn btn-primary" type="button" disabled={busy || !email} onClick={() => void invite()}>
-                Create invitation
-              </button>
-            </div>
-          </div>
-          {inviteLink && (
-            <div className="feature-invite-link">
-              <input readOnly value={inviteLink} onFocus={(event) => event.target.select()} />
-              <button className="btn tiny" type="button" onClick={() => void copy(inviteLink)}>
-                Copy invite link
-              </button>
-            </div>
-          )}
-          {inviteMessage && <p className="hint">{inviteMessage}</p>}
-          {error && <p className="hint settings-error">{error}</p>}
-        </div>
-      </section>
-
-      <section className="settings-section" aria-labelledby="smtp-heading">
-        <header className="settings-section-head">
-          <h2 id="smtp-heading">Invitation email</h2>
-          <p className="hint">Optional. Without SMTP, every invitation still has a copyable link.</p>
-        </header>
-        <div className="settings-block">
-          <div className="feature-form feature-grid">
-            <label>
-              SMTP host
-              <input value={smtpHost} onChange={(event) => setSmtpHost(event.target.value)} placeholder="smtp.example.com" />
-            </label>
-            <label>
-              Port
-              <input type="number" value={smtpPort} onChange={(event) => setSmtpPort(Number(event.target.value) || 587)} />
-            </label>
-            <label>
-              Username
-              <input value={smtpUser} onChange={(event) => setSmtpUser(event.target.value)} />
-            </label>
-            <label>
-              Password
-              <input type="password" value={smtpPass} onChange={(event) => setSmtpPass(event.target.value)} placeholder={state.sharing.smtp.configured ? "Leave blank to keep" : ""} />
-            </label>
-            <label>
-              From address
-              <input value={smtpFrom} onChange={(event) => setSmtpFrom(event.target.value)} placeholder="tuvo@example.com" />
-            </label>
-            <SettingsRow title="TLS" hint="Use implicit TLS on port 465, or STARTTLS on 587.">
-              <Switch label="SMTP TLS" checked={smtpSecure} onChange={setSmtpSecure} />
-            </SettingsRow>
-          </div>
-          <div className="actions">
-            <button className="btn" type="button" disabled={busy} onClick={() => void saveSmtp()}>
-              Save mail settings
-            </button>
-            {state.sharing.smtp.configured && <span className="hint">Mail is configured for {state.sharing.smtp.host}.</span>}
-          </div>
-        </div>
-      </section>
-
-      <section className="settings-section" aria-labelledby="ratings-nfo-heading">
-        <header className="settings-section-head">
-          <h2 id="ratings-nfo-heading">Personal ratings</h2>
-          <p className="hint">
-            Critic scores stay separate from personal scores. The server average is the mean of every account that has
-            rated a title.
-          </p>
-        </header>
-        <div className="settings-block">
-          <SettingsRow
-            title="Write the owner's rating to .nfo"
-            hint="Optional. TUVO updates only <userrating>; the critic <rating> is never changed."
-          >
-            <Switch
-              label="Write owner ratings to NFO"
-              checked={syncRatings}
-              onChange={(next) => {
-                setSyncRatings(next)
-                void run(() => features.saveRatingSync(next), next ? "Owner ratings will be written to .nfo files." : "NFO rating sync is off.")
-              }}
-            />
-          </SettingsRow>
-        </div>
-      </section>
-
       <section className="settings-section" aria-labelledby="users-heading">
         <header className="settings-section-head">
           <h2 id="users-heading">People on this server</h2>
@@ -967,6 +834,139 @@ function SharingSettings() {
               </button>
             </div>
           </div>
+        </div>
+      </section>
+
+      <section className="settings-section" aria-labelledby="invite-heading">
+        <header className="settings-section-head">
+          <h2 id="invite-heading">Invite a friend</h2>
+          <p className="hint">
+            The account is created on this server when the single-use link is accepted. Watch history, progress and
+            favorites are kept per account.
+          </p>
+        </header>
+        <div className="settings-block">
+          <div className="feature-form">
+            <label>
+              Email address
+              <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="friend@example.com" />
+            </label>
+            <div className="feature-permissions">
+              <strong>Libraries</strong>
+              {state.sharing.libraries.map((library) => (
+                <label className="feature-check" key={library.Id}>
+                  <input
+                    type="checkbox"
+                    checked={libraries.includes(library.Id)}
+                    onChange={(event) =>
+                      setLibraries((current) =>
+                        event.target.checked ? [...current, library.Id] : current.filter((id) => id !== library.Id),
+                      )
+                    }
+                  />
+                  {library.Name}
+                </label>
+              ))}
+              <label className="feature-check">
+                <input type="checkbox" checked={liveTv} onChange={(event) => setLiveTv(event.target.checked)} />
+                Live TV
+              </label>
+              <label className="feature-check">
+                <input type="checkbox" checked={downloads} onChange={(event) => setDownloads(event.target.checked)} />
+                Allow downloads
+              </label>
+            </div>
+            <label>
+              Content rating cap
+              <select value={maxRating} onChange={(event) => setMaxRating(event.target.value)}>
+                <option value="">No cap</option>
+                <option value="G">G / TV-Y</option>
+                <option value="PG">PG / TV-PG</option>
+                <option value="PG-13">PG-13 / TV-14</option>
+                <option value="R">R / TV-MA</option>
+              </select>
+            </label>
+            <div className="actions">
+              <button className="btn btn-primary" type="button" disabled={busy || !email} onClick={() => void invite()}>
+                Create invitation
+              </button>
+            </div>
+          </div>
+          {inviteLink && (
+            <div className="feature-invite-link">
+              <input readOnly value={inviteLink} onFocus={(event) => event.target.select()} />
+              <button className="btn tiny" type="button" onClick={() => void copy(inviteLink)}>
+                Copy invite link
+              </button>
+            </div>
+          )}
+          {inviteMessage && <p className="hint">{inviteMessage}</p>}
+          {error && <p className="hint settings-error">{error}</p>}
+        </div>
+      </section>
+
+      <section className="settings-section" aria-labelledby="smtp-heading">
+        <header className="settings-section-head">
+          <h2 id="smtp-heading">Invitation email</h2>
+          <p className="hint">Optional. Without SMTP, every invitation still has a copyable link.</p>
+        </header>
+        <div className="settings-block">
+          <div className="feature-form feature-grid">
+            <label>
+              SMTP host
+              <input value={smtpHost} onChange={(event) => setSmtpHost(event.target.value)} placeholder="smtp.example.com" />
+            </label>
+            <label>
+              Port
+              <input type="number" value={smtpPort} onChange={(event) => setSmtpPort(Number(event.target.value) || 587)} />
+            </label>
+            <label>
+              Username
+              <input value={smtpUser} onChange={(event) => setSmtpUser(event.target.value)} />
+            </label>
+            <label>
+              Password
+              <input type="password" value={smtpPass} onChange={(event) => setSmtpPass(event.target.value)} placeholder={state.sharing.smtp.configured ? "Leave blank to keep" : ""} />
+            </label>
+            <label>
+              From address
+              <input value={smtpFrom} onChange={(event) => setSmtpFrom(event.target.value)} placeholder="tuvo@example.com" />
+            </label>
+            <SettingsRow title="TLS" hint="Use implicit TLS on port 465, or STARTTLS on 587.">
+              <Switch label="SMTP TLS" checked={smtpSecure} onChange={setSmtpSecure} />
+            </SettingsRow>
+          </div>
+          <div className="actions">
+            <button className="btn" type="button" disabled={busy} onClick={() => void saveSmtp()}>
+              Save mail settings
+            </button>
+            {state.sharing.smtp.configured && <span className="hint">Mail is configured for {state.sharing.smtp.host}.</span>}
+          </div>
+        </div>
+      </section>
+
+      <section className="settings-section" aria-labelledby="ratings-nfo-heading">
+        <header className="settings-section-head">
+          <h2 id="ratings-nfo-heading">Personal ratings</h2>
+          <p className="hint">
+            Critic scores stay separate from personal scores. The server average is the mean of every account that has
+            rated a title.
+          </p>
+        </header>
+        <div className="settings-block">
+          <SettingsRow
+            title="Write the owner's rating to .nfo"
+            hint="Optional. TUVO updates only <userrating>; the critic <rating> is never changed."
+          >
+            <Switch
+              label="Write owner ratings to NFO"
+              checked={syncRatings}
+              onChange={(next) => {
+                setSyncRatings(next)
+                void run(() => features.saveRatingSync(next), next ? "Owner ratings will be written to .nfo files." : "NFO rating sync is off.")
+              }}
+            />
+          </SettingsRow>
         </div>
       </section>
 
