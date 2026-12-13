@@ -1622,7 +1622,7 @@ export function moveFocus(key: string) {
   // the scrim lands inside the dialog instead, and every press after it is measured in the dialog
   // only: its tabs, its wall of artwork and the buttons under it, never the manage page's rows
   // showing through. Escape still closes it - that press is the overlay's own, not this engine's.
-  const dialog = document.querySelector<HTMLElement>(".match-scrim")
+  const dialog = document.querySelector<HTMLElement>(".match-scrim, .update-pop")
   const scope = dialog || undefined
   if (dialog && (!active || !dialog.contains(active))) {
     const controls = focusSnapshot(dialog).map((item) => item.node)
