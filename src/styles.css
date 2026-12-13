@@ -10052,40 +10052,8 @@ body .stage { display: none !important; }
    row, and the half-size hero becomes one bar - the channel's artwork, the programme's name and the
    Watch action - so the listings take the rest of the screen. The rows are still measured by the
    guide against the box it is given, and this is the height they share. */
-html.television .shell .live-shelf { display: none; }
-html.television .shell .live-hero {
-  grid-template-columns: minmax(0, 1fr) 128px;
-  gap: 20px;
-  height: 88px;
-  min-height: 0;
-  padding: 8px 24px;
-}
-html.television .shell .live-hero-copy { display: flex; flex-direction: row; align-items: center; gap: 12px; max-width: none; }
-html.television .shell .live-hero-eyebrow { flex: 0 0 auto; }
-html.television .shell .live-hero h1 { flex: 0 1 auto; min-width: 0; overflow: hidden; font-size: 24px; text-overflow: ellipsis; white-space: nowrap; }
-html.television .shell .live-hero-episode,
-html.television .shell .live-hero-meta,
-html.television .shell .live-hero-overview { display: none; }
-html.television .shell .live-hero-actions { flex: 0 0 auto; margin: 0 0 0 auto; }
-html.television .shell .live-hero-actions .btn { height: 40px; min-height: 40px; padding: 0 18px; }
-html.television .shell .live-hero-actions .action-circle { width: 40px; height: 40px; min-height: 40px; flex-basis: 40px; }
-html.television .shell .live-hero-art { width: 128px; border-radius: 12px; }
-html.television .shell .live-guide { --guide-row-h: 50px; --guide-channel-w: 200px; }
-html.television .shell .live-guide-table { gap: 3px; }
-html.television .shell .live-guide-head { margin-bottom: 4px; }
-html.television .shell .live-guide-heading h2 { font-size: 20px; }
-html.television .shell .live-guide-btn { height: 32px; }
-html.television .shell .live-guide-channel { gap: 8px; padding: 3px 10px; border-radius: 8px; }
-html.television .shell .live-guide-logo { width: 26px; height: 26px; border-radius: 5px; }
-html.television .shell .live-guide-channel-copy { gap: 1px; }
-html.television .shell .live-guide-channel-number { font-size: 0.6rem; }
-html.television .shell .live-guide-channel-name { font-size: 0.76rem; line-height: 1.1; -webkit-line-clamp: 1; }
-html.television .shell .live-guide-cell { border-radius: 8px; }
-html.television .shell .live-guide-cell-inner { gap: 0; padding: 3px 10px; }
-html.television .shell .live-guide-cell strong { font-size: 0.8rem; line-height: 1.2; -webkit-line-clamp: 2; }
 /* The episode line belongs to the hero; in the grid the programme's name is what the viewer reads,
    and two lines of it say more than one clipped line plus a clipped episode. */
-html.television .shell .live-guide-cell span { display: none; }
 .shell .live-shelf { flex: 0 0 auto; margin: 0 0 6px; }
 .shell .live-shelf-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 6px; }
 .shell .live-shelf-head h3 { margin: 0; color: var(--ds-blue); font-size: 13px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; }
@@ -11238,7 +11206,7 @@ html .detail.movie-page .detail-copy > .eyebrow {
 
 /* The hero is the Home feature: copy at the left, the programme's art as the same framed card at
    the right, the same size and the same glow, changing with the channel the guide is on. */
-html:not(.television):not(.handheld) .shell .live-hero {
+html:not(.handheld) .shell .live-hero {
   --live-card-w: calc(var(--feature-card-w) * 0.55);
   grid-template-columns: minmax(0, 1fr) calc(var(--live-card-w) + 48px);
   height: calc(var(--live-card-w) * 9 / 16 + 72px);
@@ -11249,10 +11217,6 @@ html:not(.television):not(.handheld) .shell .live-hero {
   width: min(420px, 100%); height: 5px; border-radius: 999px; background: rgba(255, 255, 255, 0.18); overflow: hidden;
 }
 .live-hero-progress span { display: block; height: 100%; border-radius: 999px; background: #ff6b00; box-shadow: 0 0 10px rgba(255, 107, 0, 0.55); }
-html.television .shell .live-hero-progress { display: none; }
-html.television .shell .live-guide { --guide-channel-w: 72px; }
-html.television .shell .live-guide-logo { width: 44px; height: 44px; border-radius: 8px; }
-html.television .shell .live-guide-channel-number { min-width: 20px; height: 20px; font-size: 0.62rem; }
 
 /* Live hero: longer synopsis, click for the full text */
 .shell .live-hero-overview { max-width: 64ch; -webkit-line-clamp: 4; }
@@ -11297,17 +11261,3 @@ html.television .shell .live-guide-channel-number { min-width: 20px; height: 20p
 /* Live TV on a television: the same hero as the desktop - copy at the left, the programme's art as a
    framed card at the right, name, episode, details and a short synopsis - only shorter, so the guide
    still has room for its rows. */
-html.television .shell .live-hero {
-  grid-template-columns: minmax(0, 1fr) 248px;
-  gap: 24px;
-  height: 176px;
-  padding: 12px 28px;
-}
-html.television .shell .live-hero-copy { display: grid; flex-direction: unset; align-items: unset; gap: 4px; max-width: 720px; align-content: center; }
-html.television .shell .live-hero h1 { overflow: visible; font-size: 28px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; }
-html.television .shell .live-hero-episode,
-html.television .shell .live-hero-meta { display: block; }
-html.television .shell .live-hero-overview { display: -webkit-box; -webkit-line-clamp: 2; max-width: 64ch; }
-html.television .shell .live-hero-actions { margin: 4px 0 0; }
-html.television .shell .live-hero-art { width: 248px; border-radius: 14px; }
-html.television .shell .live-hero-progress { display: block; }

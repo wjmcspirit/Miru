@@ -573,7 +573,7 @@ function park(main: HTMLElement, target: HTMLElement, pad: number) {
 /**
  * Screen pixels per layout pixel for a control the app's root zoom has scaled.
  *
- * The television build draws its layout on a 1500-wide canvas and scales the whole thing to the
+ * The television build draws its layout on a 1700-wide canvas and scales the whole thing to the
  * screen, so a rect is measured in screen pixels while `scrollLeft`, `scrollTop`, `clientWidth`
  * and `offsetWidth` are all in layout pixels. Adding a rect distance to a scroll offset, or
  * subtracting a rect width from a client width, overshoots by the zoom factor - and an overshoot

@@ -127,7 +127,7 @@
         // Give the Android TV interface a modest 10% size increase. The layout still fits the
         // screen because zoom also narrows its CSS canvas; the poster rows and navigation keep
         // their own overflow behavior rather than being clipped at the edges.
-        var scale = (width / 1500) * 1.1
+        var scale = width / 1700
         root.style.zoom = String(scale)
         root.style.setProperty("--app-scale", String(scale))
         root.style.setProperty("--app-height", Math.round(height / scale) + "px")
