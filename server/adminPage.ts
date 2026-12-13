@@ -479,6 +479,7 @@ function skippedFiles() {
 const SECTIONS = {
   library: { name: 'Library', hint: 'The folders TUVO reads, the scan that keeps them in step, and any file it could not place.' },
   skipping: { name: 'Skipping', hint: 'Where intros and credits are, for the shows your files do not describe themselves.' },
+  groups: { name: 'Collections', hint: 'Put a film in a collection yourself, when the movie database does not.' },
   addresses: { name: 'Addresses', hint: 'Where a TV, phone or Firestick finds this server on your network.' },
   startup: { name: 'Startup', hint: 'Whether the server is already running when you sign in to Windows.' },
   updates: { name: 'Updates', hint: 'Check for a newer TUVO SERVER version and install it safely.' },
@@ -530,6 +531,7 @@ function renderLanding() {
             : 'Folders and the scan that keeps them in step.',
           libraryValue,
         ) +
+        cardRow('groups', 'Collections', 'Add a film to a collection by hand.', state.collectionOverrides ? countText(state.collectionOverrides, 'film placed', 'films placed') : 'Automatic') +
         cardRow('skipping', 'Skipping', 'Intro and credits points for shows your files do not describe.', state.skips ? countText(state.skips, 'show set', 'shows set') : 'Not set') +
       '</div></section>' +
       '<section class="settings-group"><h2 class="settings-group-name">This server</h2><div class="settings-cards">' +
@@ -663,6 +665,38 @@ function renderAccountSection() {
     '</div></section>';
 }
 
+let groupData = null;
+let groupLoading = false;
+let groupNote = '';
+
+function renderGroupsSection() {
+  if (!groupData) {
+    if (!groupLoading) {
+      groupLoading = true;
+      api('/groups')
+        .then((data) => { groupData = data; groupLoading = false; if (currentView() === 'groups') render(); })
+        .catch((error) => { groupLoading = false; groupNote = error.message; if (currentView() === 'groups') render(); });
+    }
+    return '<section class="settings-section"><div class="block"><p class="hint">' + esc(groupNote || 'Loading your films…') + '</p></div></section>';
+  }
+  const placed = Object.keys(groupData.overrides || {});
+  const nameOf = (id) => { const film = groupData.films.find((entry) => entry.Id === id); return film ? film.Name + (film.Year ? ' (' + film.Year + ')' : '') : id; };
+  return '<section class="settings-section">' +
+    '<div class="block"><h3>Add a film to a collection</h3>' +
+      '<p class="hint">Collections normally come from The Movie Database. Use this when it leaves a film out, such as a reboot. Type the name of a collection that already exists to join it, or a new name to make one. A collection needs two films to appear.</p>' +
+      '<div class="field"><label for="group-film">Film</label><select id="group-film">' +
+        groupData.films.map((film) => '<option value="' + esc(film.Id) + '">' + esc(film.Name) + (film.Year ? ' (' + film.Year + ')' : '') + (groupData.overrides[film.Id] ? ' · placed' : '') + '</option>').join('') +
+      '</select></div>' +
+      '<div class="field"><label for="group-name">Collection</label><input id="group-name" list="group-names" type="text" placeholder="e.g. Charlie’s Angels Collection" />' +
+        '<datalist id="group-names">' + (groupData.names || []).map((name) => '<option value="' + esc(name) + '"></option>').join('') + '</datalist></div>' +
+      '<div class="actions"><span class="spacer"></span><button class="btn primary" id="group-save" type="button">Place film</button></div>' +
+      '<div class="hint">' + esc(groupNote) + '</div><div class="error" id="group-err"></div>' +
+    '</div>' +
+    (placed.length ? '<div class="block"><h3>Placed by hand</h3>' + placed.map((id) =>
+      '<div class="row" style="justify-content:space-between;align-items:center;gap:12px"><span>' + esc(nameOf(id)) + ' → ' + esc(groupData.overrides[id]) + '</span><button class="btn small ghost" data-group-remove="' + esc(id) + '" type="button">Remove</button></div>').join('') + '</div>' : '') +
+  '</section>';
+}
+
 let skipSeries = null;
 let skipLoading = false;
 let skipSelected = '';
@@ -746,6 +780,7 @@ function renderSection(view) {
     '<header class="settings-head">' + backChip('Settings') + '<h1>' + esc(section.name) + '</h1><p class="hint">' + esc(section.hint) + '</p></header>' +
     (view === 'library' ? renderLibrarySection()
       : view === 'skipping' ? renderSkippingSection()
+      : view === 'groups' ? renderGroupsSection()
       : view === 'addresses' ? renderAddressesSection()
       : view === 'startup' ? renderStartupSection()
       : view === 'updates' ? renderUpdateSection()
@@ -790,6 +825,33 @@ function wire(view) {
         } catch (error) {
           document.getElementById('err').textContent = error.message;
         }
+      };
+    });
+    return;
+  }
+
+  if (view === 'groups') {
+    const refresh = async (message) => {
+      groupData = await api('/groups');
+      state.collectionOverrides = Object.keys(groupData.overrides || {}).length;
+      groupNote = message;
+      render();
+    };
+    const save = document.getElementById('group-save');
+    if (save) save.onclick = async () => {
+      const target = document.getElementById('group-err');
+      target.textContent = '';
+      try {
+        await api('/groups', { method: 'POST', body: JSON.stringify({ filmId: document.getElementById('group-film').value, name: document.getElementById('group-name').value }) });
+        await refresh('Saved. The collection shows up in the app the next time it loads.');
+      } catch (error) { target.textContent = error.message; }
+    };
+    root.querySelectorAll('[data-group-remove]').forEach((button) => {
+      button.onclick = async () => {
+        try {
+          await api('/groups', { method: 'POST', body: JSON.stringify({ filmId: button.getAttribute('data-group-remove'), remove: true }) });
+          await refresh('Removed. The movie database decides for that film again.');
+        } catch (error) { groupNote = error.message; render(); }
       };
     });
     return;

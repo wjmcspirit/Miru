@@ -112,6 +112,9 @@ function releasedAt(item: MediaItem, cached: StoredMovie | undefined) {
 export function createCollections(options: Options) {
   const metaDir = path.join(options.cacheDir, "meta")
   const matchesFile = path.join(metaDir, "matches.json")
+  /** Films a person put in a collection by hand: film id to the collection's name. */
+  const overridesFile = path.join(metaDir, "collection-overrides.json")
+  let overrides: Record<string, string> = {}
 
   let index: CollectionIndex | null = null
   /** The `matches.json` stamp the current index was built from. */
@@ -133,13 +136,17 @@ export function createCollections(options: Options) {
    * writes in the same millisecond still differ.
    */
   async function matchStamp() {
-    return fs.stat(matchesFile).then((stat) => `${stat.mtimeMs}:${stat.size}`, () => "0:0")
+    const read = (file: string) => fs.stat(file).then((stat) => `${stat.mtimeMs}:${stat.size}`, () => "0:0")
+    return `${await read(matchesFile)}|${await read(overridesFile)}`
   }
 
   async function build(): Promise<CollectionIndex> {
     const matches = (await readJson<Record<string, StoredMatch>>(matchesFile)) || {}
+    overrides = (await readJson<Record<string, string>>(overridesFile)) || {}
     const library = options.entries()
     const groups = new Map<string, { name: string; members: { entry: LibraryEntry; released: number; dated: boolean; name: string }[] }>()
+    type Group = { name: string; members: { entry: LibraryEntry; released: number; dated: boolean; name: string }[] }
+    const placed = new Set<string>()
 
     for (const entry of library.values()) {
       if (entry.item.Type !== "Movie") continue
@@ -147,6 +154,9 @@ export function createCollections(options: Options) {
       // server has never looked up is in no collection, and nothing is looked up for it here.
       const match = matches[`movie:${entry.item.Id}`]
       const tmdbId = String(match?.tmdbId || "")
+      // A collection chosen by hand beats the provider's: it is handled after this loop, so the
+      // film is skipped here rather than placed twice.
+      if (overrides[entry.item.Id]) continue
       if (!tmdbId) continue
       const cached = await readJson<{ value?: StoredMovie }>(path.join(metaDir, `movie-${tmdbId}.json`))
       const belongs = cached?.value?.belongs_to_collection
@@ -164,6 +174,30 @@ export function createCollections(options: Options) {
         name: entry.item.Name || "",
       })
       groups.set(groupId, group)
+    }
+
+    // Films placed by hand. A name that matches a collection already found - ignoring case - joins
+    // it; any other name makes a collection of its own, with no provider id.
+    for (const entry of library.values()) {
+      const wanted = (overrides[entry.item.Id] || "").trim()
+      if (!wanted || entry.item.Type !== "Movie" || placed.has(entry.item.Id)) continue
+      placed.add(entry.item.Id)
+      let key = ""
+      for (const [groupKey, group] of groups) {
+        if (group.name.toLowerCase() === wanted.toLowerCase()) key = groupKey
+      }
+      if (!key) key = `custom:${wanted.toLowerCase()}`
+      const match = matches[`movie:${entry.item.Id}`]
+      const cached = match?.tmdbId ? await readJson<{ value?: StoredMovie }>(path.join(metaDir, `movie-${String(match.tmdbId)}.json`)) : null
+      const released = releasedAt(entry.item, cached?.value)
+      const group: Group = groups.get(key) || { name: wanted, members: [] }
+      group.members.push({
+        entry,
+        released: Number.isFinite(released) ? released : 0,
+        dated: Number.isFinite(released),
+        name: entry.item.Name || "",
+      })
+      groups.set(key, group)
     }
 
     // An id is taken by a virtual collection only if no library item already answers to it, and
@@ -188,7 +222,8 @@ export function createCollections(options: Options) {
 
       // The collection's own record, when the server has fetched one. An absent file, an unreadable
       // one and an answer with no prose are the same thing here: no synopsis, rather than a file's.
-      const record = await readJson<{ value?: StoredCollection }>(path.join(metaDir, `collection-${collectionId}.json`))
+      const custom = collectionId.startsWith("custom:")
+      const record = custom ? null : await readJson<{ value?: StoredCollection }>(path.join(metaDir, `collection-${collectionId}.json`))
       const overview = (record?.value?.overview || "").trim()
 
       const members = group.members
@@ -223,7 +258,7 @@ export function createCollections(options: Options) {
       collections.push({
         id,
         name: group.name,
-        tmdbId: collectionId,
+        tmdbId: custom ? "" : collectionId,
         overview,
         members: members.map((member) => member.entry),
         art: artEntry,
@@ -298,6 +333,23 @@ export function createCollections(options: Options) {
     index: current,
     /** Forget the collections: the next question builds them from what is on disk then. */
     invalidate: () => {
+      index = null
+      stamp = ""
+    },
+    /** The films placed by hand, film id to collection name. */
+    overrides: async () => {
+      overrides = (await readJson<Record<string, string>>(overridesFile)) || {}
+      return { ...overrides }
+    },
+    /** Place a film in a collection by name, or take the placement away with null. */
+    setOverride: async (filmId: string, name: string | null) => {
+      const next = (await readJson<Record<string, string>>(overridesFile)) || {}
+      const clean = (name || "").trim().slice(0, 120)
+      if (clean) next[filmId] = clean
+      else delete next[filmId]
+      await fs.mkdir(metaDir, { recursive: true })
+      await fs.writeFile(overridesFile, JSON.stringify(next, null, 2))
+      overrides = next
       index = null
       stamp = ""
     },
