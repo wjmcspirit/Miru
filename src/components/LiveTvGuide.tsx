@@ -20,6 +20,7 @@ import * as api from "../lib/api"
 import { usePinnedArt, useShellAmbient } from "./Stage"
 import { HeartIcon, PlayIcon } from "./Icons"
 import { MediaImage, PosterCard } from "./Cards"
+import { TitleLogo } from "./Title"
 import { Row } from "./Row"
 
 /** How often the guide re-reads the clock, in milliseconds: twice a minute keeps the marker honest. */
@@ -205,7 +206,13 @@ export function LiveTvGuide({
               </>
             ) : null}
           </p>
-          <h1>{labels.title}</h1>
+          {heroArtwork?.item && ["Series", "Movie", "Episode"].includes(heroArtwork.item.Type || "") ? (
+            <div className="live-hero-title">
+              <TitleLogo item={heroArtwork.item} />
+            </div>
+          ) : (
+            <h1>{labels.title}</h1>
+          )}
           {labels.sub ? <p className="live-hero-episode">{labels.sub}</p> : null}
           <p className="live-hero-meta">
             {when}
