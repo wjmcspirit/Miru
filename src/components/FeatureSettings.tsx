@@ -605,6 +605,8 @@ function SharingSettings() {
   const [inviteMessage, setInviteMessage] = useState("")
   const [pinFor, setPinFor] = useState("")
   const [pin, setPin] = useState("")
+  const [renameFor, setRenameFor] = useState("")
+  const [renameTo, setRenameTo] = useState("")
   const [localName, setLocalName] = useState("")
   const [localPassword, setLocalPassword] = useState("")
   const [localPin, setLocalPin] = useState("")
@@ -831,7 +833,30 @@ function SharingSettings() {
                     {user.hasPin ? " · PIN set" : ""}
                   </span>
                 </span>
-                {user.role !== "owner" && (
+                {renameFor === user.id ? (
+                  <span className="feature-actions">
+                    <input className="feature-pin" style={{ width: 160 }} value={renameTo} maxLength={40} onChange={(event) => setRenameTo(event.target.value)} />
+                    <button
+                      className="btn tiny"
+                      type="button"
+                      disabled={busy || !renameTo.trim()}
+                      onClick={() =>
+                        void run(async () => {
+                          await features.updateUser(user.id, { rename: renameTo.trim() })
+                          setRenameFor("")
+                        }, "Name changed.")
+                      }
+                    >
+                      Save name
+                    </button>
+                    <button className="btn tiny" type="button" onClick={() => setRenameFor("")}>Cancel</button>
+                  </span>
+                ) : (
+                  <button className="btn tiny" type="button" onClick={() => { setRenameFor(user.id); setRenameTo(user.name) }}>
+                    Rename
+                  </button>
+                )}
+                {user.role !== "owner" && renameFor !== user.id && (
                   <span className="feature-actions">
                     {pinFor === user.id ? (
                       <>

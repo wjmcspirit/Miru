@@ -150,6 +150,8 @@ export interface FeatureStore {
 }
 
 export interface FeatureOptions {
+  /** Renames the server owner on the running server too (moves their history to the new name). */
+  renameOwner?: (name: string) => Promise<void>
   store: FeatureStore
   ffmpeg: string
   baseUrl: () => string
@@ -1510,6 +1512,37 @@ export async function handleFeatures(
   if (route === "/sharing/users" && method === "POST") {
     const body = await readJson(req)
     const id = String(body.id || "")
+    if (body.rename !== undefined) {
+      const name = String(body.rename || "").trim()
+      if (!name) {
+        sendJson(res, 400, { error: "Choose a name." })
+        return true
+      }
+      if (name.length > 40) {
+        sendJson(res, 400, { error: "That name is too long." })
+        return true
+      }
+      const taken = (other: string) => other.toLowerCase() === name.toLowerCase()
+      const isOwner = id === ownerId(config)
+      if ((!isOwner && taken(config.userName)) || features.users.some((entry) => entry.id !== id && taken(entry.name))) {
+        sendJson(res, 409, { error: "That name is already in use on this server." })
+        return true
+      }
+      if (isOwner) {
+        if (!options.renameOwner) {
+          sendJson(res, 400, { error: "Rename the owner from the server dashboard." })
+          return true
+        }
+        await options.renameOwner(name)
+      } else if (features.users.some((entry) => entry.id === id)) {
+        await save({ ...features, users: features.users.map((entry) => (entry.id === id ? { ...entry, name } : entry)) })
+      } else {
+        sendJson(res, 404, { error: "That account is not on this server." })
+        return true
+      }
+      sendJson(res, 200, { ok: true })
+      return true
+    }
     if (!features.users.some((entry) => entry.id === id)) {
       sendJson(res, 404, { error: "That account is not on this server." })
       return true

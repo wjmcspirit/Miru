@@ -280,7 +280,7 @@ export function createLocalUser(input: {
   })
 }
 
-export function updateUser(id: string, patch: { permissions?: UserPermissions; pin?: string; remove?: boolean }) {
+export function updateUser(id: string, patch: { permissions?: UserPermissions; pin?: string; remove?: boolean; rename?: string }) {
   return featureRequest<{ ok: boolean }>("/sharing/users", {
     method: "POST",
     body: JSON.stringify({ id, ...patch }),

@@ -11263,3 +11263,29 @@ html.television .shell .live-guide-channel-number { min-width: 20px; height: 20p
 .live-synopsis-dialog h3 { margin: 0 0 4px; font-size: 1.4rem; }
 .live-synopsis-sub { margin: 0 0 14px; color: var(--muted); }
 .live-synopsis-text { margin: 0 0 20px; line-height: 1.6; white-space: pre-wrap; }
+
+/* A field is a label and its input: only the input draws a border, and only the input shows focus.
+   The wrapper used to draw a second box (and a second blue line on focus) around the pair. */
+.field,
+.field:focus-within {
+  border: 0;
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+  outline: none;
+}
+
+/* The chosen profile on the sign-in screen is plainly marked, so a tap that only moves focus to the
+   password field still reads as a choice. */
+.user-chip.selected .avatar,
+.user-chip.selected .ph.avatar { box-shadow: 0 0 0 3px var(--accent); }
+.user-chip.selected { color: var(--text); font-weight: 600; }
+
+/* On a touch screen the remote's focus mark is not left behind on a control that no longer has focus
+   (the sign-in button kept its ring while the password field was being typed in). */
+@media (hover: none) and (pointer: coarse) {
+  html:not(.television) .dpad-focus:not(:focus) {
+    outline: none;
+    box-shadow: none;
+  }
+}
