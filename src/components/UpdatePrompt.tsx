@@ -1,7 +1,7 @@
 import { Capacitor } from "@capacitor/core"
 import { useEffect, useState } from "react"
 import { useLocation } from "react-router-dom"
-import { ownBack } from "../lib/remote"
+import { isBackKey } from "../lib/remote"
 import { APP_VERSION, installedUpdateResult, installRelease, latestRelease, type AppUpdate } from "../lib/version"
 
 export function UpdatePrompt() {
@@ -32,25 +32,20 @@ export function UpdatePrompt() {
     }
   }, [])
 
-  const open = Boolean(available || installed || error) && !hidden && !location.pathname.startsWith("/play/")
-
-  // The remote's Back key closes the notice.
+  const open = Boolean((available || installed || error) && !hidden && progress == null)
+  // The remote's Back key closes the popup, so it can never trap the viewer.
   useEffect(() => {
-    if (!open || progress != null) return
-    return ownBack(() => {
+    if (!open) return
+    const onKey = (event: KeyboardEvent) => {
+      if (!isBackKey(event)) return
+      event.preventDefault()
       setHidden(true)
-      return true
-    })
-  }, [open, progress])
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [open])
 
-  // "Updated" is only news: it leaves by itself.
-  useEffect(() => {
-    if (!open || !installed) return
-    const timer = window.setTimeout(() => setHidden(true), 10000)
-    return () => window.clearTimeout(timer)
-  }, [open, installed])
-
-  if (!open) return null
+  if ((!available && !installed && !error) || hidden || location.pathname.startsWith("/play/")) return null
 
   async function install() {
     if (!available) return
@@ -99,7 +94,7 @@ export function UpdatePrompt() {
           </button>
         </div>
       )}
-      {installed && <button className="btn" type="button" onClick={() => setHidden(true)}>Close</button>}
+      {installed && <button className="btn" type="button" onClick={() => setHidden(true)} autoFocus>Close</button>}
     </section>
   )
 }
