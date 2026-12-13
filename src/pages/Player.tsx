@@ -110,6 +110,10 @@ export function PlayerPage() {
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(true)
   const [paused, setPaused] = useState(true)
+  const pausedRef = useRef(true)
+  pausedRef.current = paused
+  const skipWatch = useRef(0)
+  useEffect(() => () => window.clearTimeout(skipWatch.current), [])
   const [buffering, setBuffering] = useState(true)
   const [ready, setReady] = useState(false)
   const [position, setPosition] = useState(0)
@@ -1203,7 +1207,10 @@ export function PlayerPage() {
     if (action === "skip") {
       // A skip that never reached a player is not a skip: the segment stays unseen, so the next
       // position the player reports asks the question again rather than the intro playing on.
-      if (seekTo(segmentEnd(activeSegment) + 0.2, true)) autoSkipped.current.add(key)
+      if (seekTo(segmentEnd(activeSegment) + 0.2, true)) {
+        autoSkipped.current.add(key)
+        watchSkip(segmentEnd(activeSegment) + 0.2)
+      }
       setPromptId(null)
       return
     }
@@ -1513,6 +1520,50 @@ export function PlayerPage() {
     video.currentTime = next
     setPosition(next)
     return true
+  }
+
+  /**
+   * An automatic skip that leaves the picture frozen is put right.
+   *
+   * A seek into a part of a transcode the server has not written yet, or onto a point the decoder
+   * cannot start from, can leave the player waiting for data that never comes while the playhead
+   * sits where the skip put it. A few seconds after the skip the playhead is checked: if it has not
+   * moved, the player is nudged and told to play; if it still has not moved, the title is opened
+   * again at the skip's own target, which is the same request a long seek makes.
+   */
+  function watchSkip(target: number) {
+    window.clearTimeout(skipWatch.current)
+    let attempt = 0
+    const check = () => {
+      const moved = positionRef.current - target
+      // The viewer paused, or the picture is already running past the target: nothing to mend.
+      if (pausedRef.current || moved > 0.8) return
+      attempt += 1
+      if (attempt === 1) {
+        const video = videoRef.current
+        if (nativeEngine()) {
+          ignoreNativeFailure(nativePlayer.seek({ seconds: Math.max(0, target - baseRef.current) + 0.1 }))
+          ignoreNativeFailure(nativePlayer.resume())
+        } else if (video) {
+          try {
+            video.currentTime = video.currentTime + 0.1
+          } catch {
+            // A element that cannot be moved is reopened below.
+          }
+          void video.play().catch(() => undefined)
+        }
+      } else {
+        requestTarget()
+        setRequest((current) =>
+          current
+            ? { ...current, startTicks: secondsToTicks(target), forceTranscode: true, nonce: current.nonce + 1 }
+            : current,
+        )
+        return
+      }
+      skipWatch.current = window.setTimeout(check, 3500)
+    }
+    skipWatch.current = window.setTimeout(check, 3500)
   }
 
   function chooseSubtitle(index: number | null, burn: boolean) {
