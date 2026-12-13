@@ -11239,9 +11239,9 @@ html .detail.movie-page .detail-copy > .eyebrow {
 /* The hero is the Home feature: copy at the left, the programme's art as the same framed card at
    the right, the same size and the same glow, changing with the channel the guide is on. */
 html:not(.television):not(.handheld) .shell .live-hero {
-  --live-card-w: var(--feature-card-w);
+  --live-card-w: calc(var(--feature-card-w) * 0.7);
   grid-template-columns: minmax(0, 1fr) calc(var(--live-card-w) + 48px);
-  height: calc(var(--live-card-w) * 9 / 16 + 96px);
+  height: calc(var(--live-card-w) * 9 / 16 + 72px);
   min-height: 0;
   padding: 24px;
 }
