@@ -1,5 +1,5 @@
 import { userImageUrl } from "../lib/images"
-import { useMemo, type ReactNode } from "react"
+import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react"
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom"
 import { isLiveTvLibrary, isMovieLibrary, isShowLibrary, navLabel, railEntries } from "../lib/homeLayout"
 import { isCollectionsLibrary } from "../lib/collections"
@@ -33,6 +33,7 @@ function NavItem({
       to={to}
       end={end}
       aria-label={label}
+      title={label}
       className={({ isActive }) => (isActive ? "nav active" : "nav")}
     >
       {children}
@@ -54,6 +55,35 @@ export function Shell() {
   // locked first. Collections and Live TV only appear once they hold something.
   const rail = useMemo(() => railEntries(libraries, prefs.navItems), [libraries, prefs.navItems])
   const profileName = userName || "TUVO"
+
+  // Every destination keeps its name while there is room. Only when the labelled pill would run into
+  // the Search / Settings / profile pill does the bar fall back to icons alone (each keeps its name
+  // as a tooltip). It is measured, not guessed from a breakpoint: the labelled width is read with
+  // the labels in place, so a longer list of libraries tips it over exactly when it must.
+  const topnavRef = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const bar = topnavRef.current
+    if (!bar) return
+    const fit = () => {
+      const pill = bar.querySelector<HTMLElement>(".nav-pill")
+      const brand = bar.querySelector<HTMLElement>(".rail-brand")
+      const utility = bar.querySelector<HTMLElement>(".utility-pill")
+      if (!pill || !brand || !utility) return
+      bar.classList.remove("nav-compact")
+      const style = getComputedStyle(bar)
+      const pad = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0)
+      const gap = parseFloat(style.columnGap) || 16
+      // The pill is centred between two equal-share columns, so what it may take is the width left by
+      // the wider of the two outer blocks on each side of it.
+      const side = Math.max(brand.offsetWidth, utility.offsetWidth)
+      const room = bar.clientWidth - pad - 2 * side - 2 * gap
+      if (pill.scrollWidth > room) bar.classList.add("nav-compact")
+    }
+    fit()
+    const observer = new ResizeObserver(fit)
+    observer.observe(bar)
+    return () => observer.disconnect()
+  }, [rail.length])
 
   function libraryNavIcon(library: (typeof libraries)[number], size = icon) {
     const kind = (library.CollectionType || "").toLowerCase()
@@ -119,7 +149,7 @@ export function Shell() {
           </linearGradient>
         </defs>
       </svg>
-      <header className="topnav">
+      <header className="topnav" ref={topnavRef}>
         <Link to="/" className="rail-brand" aria-label="TUVO home">
           {/* The supplied artwork, drawn as it is: never restyled, redrawn or given a tagline. */}
           <img className="brand-wide" src={LOGO_SRC} alt="" aria-hidden="true" decoding="async" />
