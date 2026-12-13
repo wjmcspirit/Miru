@@ -28,3 +28,7 @@ work/
 .tuvo-shots/
 /item-band-*.png
 /tmp-*.png
+
+# editor / local build output
+.idea/
+.tuvo-build/

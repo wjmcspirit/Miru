@@ -422,7 +422,7 @@ function shell() {
   bodyNode = new El("body")
   active = null
   const side = new El("header", "side")
-  const nav = new El("nav", "rail side-nav")
+  const nav = new El("nav", "topnav side-nav")
   const rail = new El("a", "nav active").attr("href", "/")
   rail.text = "Home"
   rail.place(60, 24, 48, 48)
@@ -772,7 +772,7 @@ function testHeroAndFirstRow() {
 
   placeFocus(spot.details)
   moveFocus("ArrowLeft")
-  check("Left from the hero's first action enters the rail", active === rail, label(active))
+  check("Left from the hero's first action stays put (no sidebar)", active === spot.details, label(active))
 }
 
 /**
@@ -850,8 +850,8 @@ function testShelfSeeAll() {
 }
 
 /**
- * The rail's two ends, and the way out of it: Up stops on Search, Down stops on Profile, and Back
- * or Right returns to the exact card the viewer left. None of these presses may leave the page.
+ * The top nav's two ends: Up from content lands on the active tab, Right walks to Search then
+ * Profile and stops there, Left walks back, Down returns to the card. Back jumps to the nav too.
  */
 function testRailClampAndBack() {
   clearSeats()
@@ -860,38 +860,34 @@ function testRailClampAndBack() {
   const nav = page.rail.parent as El
   const search = new El("a", "nav").attr("href", "/search")
   search.text = "Search"
-  search.place(12, 24, 48, 48)
-  nav.children.unshift(search)
-  search.parent = nav
-  // The profile is a real destination at the bottom of the rail, not a label beside the gear.
+  search.place(1500, 24, 48, 48)
+  nav.add(search)
   const profile = new El("a", "rail-profile").attr("href", "/profiles")
   profile.text = "Tuvo"
-  profile.place(156, 24, 48, 48)
+  profile.place(1560, 24, 48, 48)
   nav.add(profile)
   const first = row(page.main, "Continue watching", ["/item/R1", "/item/R2", "/item/R3"])
   noteRoute("/")
 
   placeFocus(first.cards[0])
   moveFocus("ArrowLeft")
-  check("Left from the first card enters the rail on the active destination", active === page.rail, label(active))
-
-  moveFocus("ArrowUp")
-  check("Up reaches the rail's first destination, Search", active === search, label(active))
-  moveFocus("ArrowUp")
-  check("Up at Search is clamped", active === search, label(active))
-
-  moveFocus("ArrowDown")
-  moveFocus("ArrowDown")
-  check("Down reaches the rail's last destination, Profile", active === profile, label(active))
-  moveFocus("ArrowDown")
-  check("Down at Profile is clamped", active === profile, label(active))
-
-  check("Back in the rail returns to the card", railBack() && active === first.cards[0], label(active))
-  check("and the rail no longer holds the remote", !railFocused())
+  check("Left from the first card stays put", active === first.cards[0], label(active))
 
   placeFocus(page.rail)
   moveFocus("ArrowRight")
-  check("Right from the rail returns to the same card", active === first.cards[0], label(active))
+  moveFocus("ArrowRight")
+  moveFocus("ArrowRight")
+  moveFocus("ArrowRight")
+  moveFocus("ArrowRight")
+  check("Right along the nav ends on Profile", active === profile, label(active))
+  moveFocus("ArrowRight")
+  check("Right at Profile is clamped", active === profile, label(active))
+  moveFocus("ArrowLeft")
+  check("Left walks back to Search", active === search, label(active))
+
+  placeFocus(page.rail)
+  moveFocus("ArrowDown")
+  check("Down from the nav returns to the content", active !== null && !active.closest(".topnav"), label(active))
 }
 
 /** One slide of a feature: its description above its action row, as the app draws them. */
@@ -947,8 +943,7 @@ function testRailBackAfterHeroTurn() {
   noteRoute("/")
 
   placeFocus(first.play)
-  moveFocus("ArrowLeft")
-  check("Left from the feature's Play enters the rail", active === page.rail, label(active))
+  placeFocus(page.rail)
 
   const second = featureSlide("/play/TWO?resume=1")
   second.slide.attr("aria-hidden", "false")
@@ -970,7 +965,7 @@ function testRailBackAfterHeroTurn() {
   noteRoute("/")
   placeFocus(wipedFirst.play)
   clearSeats()
-  moveFocus("ArrowLeft")
+  placeFocus(wiped.rail)
   const wipedSecond = featureSlide("/play/TWO?resume=1")
   wipedSecond.slide.attr("aria-hidden", "false")
   removeSlide(wipedFeature.track, wipedFirst.slide)
@@ -989,7 +984,7 @@ function testRailBackAfterHeroTurn() {
   midFeature.track.add(midFirst.slide)
   noteRoute("/")
   placeFocus(midFirst.play)
-  moveFocus("ArrowLeft")
+  placeFocus(mid.rail)
   midFirst.slide.attr("aria-hidden", "true")
   midFirst.play.place(360, -2000, 140, 44)
   midFirst.synopsis.place(300, -2000, 300, 40)
@@ -1193,13 +1188,7 @@ function testGridRailExit() {
 
   placeFocus(board.cards[0])
   moveFocus("ArrowLeft")
-  check(
-    "Left from the first poster of a library grid enters the rail",
-    active !== null && Boolean(active.closest(".rail")),
-    label(active),
-  )
-  moveFocus("ArrowRight")
-  check("Right returns to that poster", active === board.cards[0], label(active))
+  check("Left from the first poster of a library grid stays put", active === board.cards[0], label(active))
 }
 
 /** A Home row poster -> details -> Back, on the same poster. */
@@ -1710,9 +1699,9 @@ function testRailEntry() {
     `cast ${cast.rect.top}, row ${row.rect.top}, rail ${page.rail.rect.top}`,
   )
 
-  moveFocus("ArrowRight")
+  moveFocus("ArrowDown")
   check(
-    "Right from the rail returns to the row the viewer was in, not to the cast below it",
+    "Down from the nav returns to the row the viewer was in, not to the cast below it",
     active !== null && season.block.cards.includes(active),
     label(active),
   )
@@ -2836,9 +2825,7 @@ function testSettingsNavigation() {
   step("ArrowUp")
   check("Up from the first row reaches the Back chip", active === back, label(active))
   step("ArrowLeft")
-  check("Left from the Back chip reaches the rail", active === page.rail, label(active))
-  step("ArrowRight")
-  check("Right from the rail returns to the Back chip", active === back, label(active))
+  check("Left from the Back chip stays put", active === back, label(active))
   step("ArrowDown")
   check("and Down comes back to the first row", active === heroSwitch, label(active))
 
@@ -2923,9 +2910,7 @@ function testSettingsNavigation() {
   })
   focus(ratingsPick)
   step("ArrowLeft")
-  check("Left from a picker at the edge of its row enters the rail", active === page.rail, label(active))
-  step("ArrowRight")
-  check("Right from the rail returns to the picker", active === ratingsPick, label(active))
+  check("Left from a picker at the edge of its row stays put", active === ratingsPick, label(active))
   step("ArrowRight")
   check(
     "and Right still steps the picker",
@@ -3005,7 +2990,7 @@ function testSettingsNavigation() {
   const pickBody = controls.slice(controls.indexOf("export function Pick"), controls.indexOf("export function MoveControl"))
   check(
     "a switch and a picker leave Left to the row walk",
-    /if \(key !== "ArrowRight"\) return false/.test(switchBody) &&
+    /if \(key !== "ArrowRight"( \|\| disabled)?\) return false/.test(switchBody) &&
       /if \(key !== "ArrowRight"\) return false/.test(pickBody),
     "SettingsControls.tsx",
   )
@@ -3219,9 +3204,7 @@ function testCompactLayoutWalk() {
   moveFocus("ArrowLeft")
   check("to the first section", active === homeTab, named(active))
   moveFocus("ArrowLeft")
-  check("Left at the first tab enters the rail", active === rail, named(active))
-  moveFocus("ArrowRight")
-  check("Right returns to that tab", active === homeTab, named(active))
+  check("Left at the first tab stays put", active === homeTab, named(active))
 
   // ------------------------------------------------------- settings rows and compact rows
   moveFocus("ArrowDown")
@@ -3277,9 +3260,7 @@ function testCompactLayoutWalk() {
     leftWalk.join(" → "),
   )
   moveFocus("ArrowLeft")
-  check("Left at the first control of a line enters the rail", active === rail, named(active))
-  moveFocus("ArrowRight")
-  check("and Right returns to that control", active === episodes.poster, named(active))
+  check("Left at the first control of a line stays put", active === episodes.poster, named(active))
 
   // A switch registers its own Left/Right - Left is off, Right is on. On a compact row that would
   // take the press away from the line: the viewer could walk right onto it and never walk back.
@@ -3314,9 +3295,7 @@ function testCompactLayoutWalk() {
   })
   placeFocus(featuredSwitch)
   moveFocus("ArrowLeft")
-  check("Left from a switch alone on its row enters the rail", active === rail, named(active))
-  moveFocus("ArrowRight")
-  check("Right from the rail returns to the switch", active === featuredSwitch, named(active))
+  check("Left from a switch alone on its row stays put", active === featuredSwitch, named(active))
   moveFocus("ArrowRight")
   check(
     "and Right still flips the switch itself",
@@ -3339,9 +3318,7 @@ function testSettingsLandingRail() {
   noteRoute("/settings")
   placeFocus(cards[0])
   moveFocus("ArrowLeft")
-  check("Left from the first Settings card reaches the rail", active === page.rail, label(active))
-  moveFocus("ArrowRight")
-  check("Right from the rail returns to that Settings card", active === cards[0], label(active))
+  check("Left from the first Settings card stays put", active === cards[0], label(active))
 }
 
 /**

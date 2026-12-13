@@ -89,26 +89,14 @@ check(
   /<StageArt[\s\S]{0,400}\{children\}/.test(stage),
   "Stage.tsx",
 )
-/* The rail is a drawer over a full-bleed picture. While it is open, every hero copy adds the
-   drawer's width to the boundary it already stands on, so the title, its facts and its buttons
-   are read beside the names rather than under them. A narrow feature gives the step back from
-   its own width, so the copy cannot be pushed past the band's right edge. */
 check(
-  "the open rail steps the feature's copy aside rather than covering it",
-  /\.shell:has\(> \.rail:hover\),[\s\S]{0,160}?--rail-w: var\(--rail-open\)/.test(css) &&
-    /\.shell \.hero\.plex \.carousel-slide \{[\s\S]{0,300}?padding: 24px 24px 24px 24px/.test(css) &&
-    /\.shell \.live-hero \{[\s\S]{0,900}?padding: 18px 24px 18px 24px/.test(css),
-  "styles.css",
-)
-check(
-  "the top is open: no utility bar, and the column begins 24 under it",
-  /\.shell > \.main,[\s\S]{0,200}?grid-row: 1;[\s\S]{0,120}?padding: 24px 24px 80px 0;/.test(css) &&
-    !/<header className="side"/.test(shell) &&
-    /<Link to="\/" className="rail-brand"[\s\S]{0,900}?<NavItem to="\/search" label="Search">/.test(shell) &&
-    /className="rail-utility"/.test(shell) &&
-    /<NavItem to="\/settings" label="Settings">/.test(shell) &&
-    /className="rail-profile"/.test(shell) &&
-    /className="rail-clock"/.test(shell),
+  "the navigation is a floating top bar: a scrim, a centre pill and a utility pill, no sidebar",
+  /\.topnav::before \{[\s\S]{0,600}?rgba\(11, ?15, ?25, ?0\.78\)/.test(css) &&
+    /\.topnav \.nav-pill \{[\s\S]{0,40}?\n/.test(css) && /backdrop-filter: blur\(16px\)/.test(css) &&
+    /<header className="topnav"/.test(shell) &&
+    /className="nav-pill"/.test(shell) &&
+    /className="utility-pill"/.test(shell) &&
+    /className="mobile-bottom-nav"/.test(shell),
   "styles.css and Shell.tsx",
 )
 check(
