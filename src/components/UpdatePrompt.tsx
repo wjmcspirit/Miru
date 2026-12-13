@@ -1,6 +1,7 @@
 import { Capacitor } from "@capacitor/core"
 import { useEffect, useState } from "react"
 import { useLocation } from "react-router-dom"
+import { isBackKey } from "../lib/remote"
 import { APP_VERSION, installedUpdateResult, installRelease, latestRelease, type AppUpdate } from "../lib/version"
 
 export function UpdatePrompt() {
@@ -30,6 +31,19 @@ export function UpdatePrompt() {
       cancel = true
     }
   }, [])
+
+  const open = Boolean((available || installed || error) && !hidden && progress == null)
+  // The remote's Back key closes the popup, so it can never trap the viewer.
+  useEffect(() => {
+    if (!open) return
+    const onKey = (event: KeyboardEvent) => {
+      if (!isBackKey(event)) return
+      event.preventDefault()
+      setHidden(true)
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [open])
 
   if ((!available && !installed && !error) || hidden || location.pathname.startsWith("/play/")) return null
 
@@ -80,7 +94,7 @@ export function UpdatePrompt() {
           </button>
         </div>
       )}
-      {installed && <button className="btn" type="button" onClick={() => setHidden(true)}>Close</button>}
+      {installed && <button className="btn" type="button" onClick={() => setHidden(true)} autoFocus>Close</button>}
     </section>
   )
 }
