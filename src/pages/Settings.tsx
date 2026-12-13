@@ -641,6 +641,9 @@ function PlaybackSection() {
         <div className="settings-block">
           <h3>Skip intros and credits</h3>
           <p className="hint">TUVO's server answers from a file's own chapters, or from an intro and credits range you set for a show in the server settings. A Jellyfin server supplies its own.</p>
+          <p className="hint">
+            When a file has none of those, TUVO's server works it out by itself by comparing the episodes of a season and looking for the closing credits. That scan only runs while the server is idle, meaning nobody has used the app for a couple of minutes and nothing is streaming, and it stops the moment you do. Skip buttons for new shows can take a while to appear, and they will not slow down browsing, Live TV or playback.
+          </p>
           {SEGMENTS.map((segment) => (
             <SettingsRow key={segment.id} title={segment.label}>
               <Pick
