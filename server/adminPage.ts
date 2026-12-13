@@ -85,6 +85,18 @@ a:hover { color: var(--blue); text-decoration: underline; }
 .settings-card:hover .chev { color: var(--muted); }
 
 .settings-section { display: grid; gap: 14px; }
+/* Grid layout: the home menu is a wall of tiles, and a section with several blocks lays them side by side. */
+.wrap { max-width: 1180px; }
+.settings-menu { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px 18px; align-items: stretch; }
+.settings-group, .settings-cards { display: contents; }
+.settings-group-name { grid-column: 1 / -1; margin: 14px 2px 0; }
+.settings-group:first-child .settings-group-name { margin-top: 0; }
+.settings-card { min-height: 92px; }
+.settings-card-value { align-self: flex-end; }
+.settings-section { grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); align-items: start; }
+.settings-section > .block:only-child, .settings-section > .full { grid-column: 1 / -1; }
+.settings-section > .block { height: 100%; }
+@media (max-width: 760px) { .settings-menu, .settings-section { grid-template-columns: 1fr; } }
 .block {
   border: 1px solid var(--line); border-radius: 16px; background: var(--surface);
   padding: 18px 20px 20px;
