@@ -13,6 +13,71 @@ const RETRY_TAIL_MS = 5 * 60_000
 const PROBE_TIMEOUT_MS = 10_000
 const VISIBLE_TIMEOUT_MS = 30_000
 
+/**
+ * Wordmarks from the artwork services often carry wide see-through margins, which leave the lettering
+ * small and pushed in from the left. The empty edges are measured once per picture and cut away with
+ * the picture's own view box, so the lettering fills the logo box and sits flush with the copy.
+ */
+const trimmed = new Map<string, string>()
+function trimEmptyEdges(target: HTMLImageElement, key: string) {
+  const cached = trimmed.get(key)
+  if (cached !== undefined) {
+    if (cached) target.style.setProperty("object-view-box", cached)
+    return
+  }
+  // The shown picture is not changed to a cross-origin request (a server without the header would
+  // then show no logo at all). A second copy is read for its pixels instead; a copy that cannot be
+  // read leaves the shown one exactly as it was.
+  const copy = new Image()
+  copy.crossOrigin = "anonymous"
+  copy.onload = () => measure(copy, target, key)
+  copy.onerror = () => trimmed.set(key, "")
+  copy.src = target.currentSrc || target.src
+}
+
+function measure(image: HTMLImageElement, target: HTMLImageElement, key: string) {
+  try {
+    const width = Math.min(256, image.naturalWidth)
+    const height = Math.round((image.naturalHeight * width) / image.naturalWidth)
+    if (width < 8 || height < 8) return
+    const canvas = document.createElement("canvas")
+    canvas.width = width
+    canvas.height = height
+    const context = canvas.getContext("2d", { willReadFrequently: true })
+    if (!context) return
+    context.drawImage(image, 0, 0, width, height)
+    const { data } = context.getImageData(0, 0, width, height)
+    let top = height
+    let left = width
+    let right = -1
+    let bottom = -1
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        if (data[(y * width + x) * 4 + 3] > 24) {
+          if (y < top) top = y
+          if (y > bottom) bottom = y
+          if (x < left) left = x
+          if (x > right) right = x
+        }
+      }
+    }
+    if (right < 0 || bottom < 0) {
+      trimmed.set(key, "")
+      return
+    }
+    const pct = (value: number, total: number) => `${Math.max(0, (value / total) * 100).toFixed(2)}%`
+    const inset = `inset(${pct(top, height)} ${pct(width - 1 - right, width)} ${pct(height - 1 - bottom, height)} ${pct(left, width)})`
+    // Only worth doing when something real is cut away.
+    const cut = left + (width - 1 - right) + top + (height - 1 - bottom)
+    const result = cut > 6 ? inset : ""
+    trimmed.set(key, result)
+    if (result) target.style.setProperty("object-view-box", result)
+  } catch {
+    // A picture that cannot be read back keeps its own margins.
+    trimmed.set(key, "")
+  }
+}
+
 /** A retry gets its own URL so a cached 404 cannot stand in for a wordmark that has since arrived. */
 function retrySrc(src: string, attempt: number) {
   if (attempt === 0) return src
@@ -123,6 +188,7 @@ export function TitleLogo({ item }: { item: Item }) {
       key={src}
       src={src}
       alt={name || "Title"}
+      onLoad={(event) => trimEmptyEdges(event.currentTarget, candidate || src)}
       onError={() => {
         setUseProbe(true)
         setShown(false)
