@@ -113,6 +113,8 @@ export interface MediaItem {
   MediaStreams?: MediaStreamInfo[]
   Genres?: string[]
   GenreItems?: { Id: string; Name: string }[]
+  /** Who appears in this episode alone (guest stars), from the provider. */
+  EpisodeCast?: { name: string; role?: string; photo?: string; personId?: string }[]
   People?: { Id?: string; Name?: string; Role?: string; Type?: string }[]
   Studios?: { Id?: string; Name?: string }[]
   Taglines?: string[]
