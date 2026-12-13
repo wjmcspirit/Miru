@@ -328,6 +328,18 @@ class StateStore {
     return this.tokens.get(token) || ""
   }
 
+  /** Everything one account owns now belongs to another id: a rename keeps history and sign-ins. */
+  moveUser(from: string, to: string) {
+    if (from === to) return
+    const items = this.data.get(from)
+    if (items) {
+      this.data.set(to, { ...(this.data.get(to) || {}), ...items })
+      this.data.delete(from)
+    }
+    for (const [token, owner] of this.tokens) if (owner === from) this.tokens.set(token, to)
+    this.touch()
+  }
+
   addToken(token: string, userId: string) {
     this.tokens.set(token, userId)
     this.touch()
@@ -1024,9 +1036,12 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       serverName = next.serverName
     }
     if (next.userName) {
+      const previousId = userId
       updated.userName = next.userName
       userName = next.userName
       userId = md5(`${ID_SEEDS.user}${next.userName.toLowerCase()}`)
+      // The owner's id comes from their name, so a rename must carry their history and devices over.
+      store.moveUser(previousId, userId)
     }
     if (next.password !== undefined) {
       // An empty password means the server is open, not that its password is the empty string.
@@ -2711,6 +2726,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         ffmpeg,
         baseUrl: featureBaseUrl,
         libraries: featureLibraries,
+        renameOwner: (name) => apply({ userName: name }),
         log,
       })
       return
