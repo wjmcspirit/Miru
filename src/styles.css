@@ -11239,7 +11239,7 @@ html .detail.movie-page .detail-copy > .eyebrow {
 /* The hero is the Home feature: copy at the left, the programme's art as the same framed card at
    the right, the same size and the same glow, changing with the channel the guide is on. */
 html:not(.television):not(.handheld) .shell .live-hero {
-  --live-card-w: calc(var(--feature-card-w) * 0.7);
+  --live-card-w: calc(var(--feature-card-w) * 0.55);
   grid-template-columns: minmax(0, 1fr) calc(var(--live-card-w) + 48px);
   height: calc(var(--live-card-w) * 9 / 16 + 72px);
   min-height: 0;
@@ -11253,3 +11253,13 @@ html.television .shell .live-hero-progress { display: none; }
 html.television .shell .live-guide { --guide-channel-w: 72px; }
 html.television .shell .live-guide-logo { width: 44px; height: 44px; border-radius: 8px; }
 html.television .shell .live-guide-channel-number { min-width: 20px; height: 20px; font-size: 0.62rem; }
+
+/* Live hero: longer synopsis, click for the full text */
+.shell .live-hero-overview { max-width: 64ch; -webkit-line-clamp: 4; }
+.live-hero-overview-btn { background: none; border: 0; padding: 0; text-align: left; font: inherit; cursor: pointer; }
+.live-hero-overview-btn:hover, .live-hero-overview-btn:focus-visible { color: #fff; }
+.live-synopsis-backdrop { position: fixed; inset: 0; z-index: 300; display: grid; place-items: center; background: rgba(5, 8, 15, 0.7); }
+.live-synopsis-dialog { width: min(640px, 90vw); max-height: 80vh; overflow: auto; padding: 28px; border-radius: 20px; background: #151b29; border: 1px solid rgba(0, 229, 255, 0.35); color: #fff; }
+.live-synopsis-dialog h3 { margin: 0 0 4px; font-size: 1.4rem; }
+.live-synopsis-sub { margin: 0 0 14px; color: var(--muted); }
+.live-synopsis-text { margin: 0 0 20px; line-height: 1.6; white-space: pre-wrap; }

@@ -63,6 +63,7 @@ export function LiveTvGuide({
   const [now, setNow] = useState(() => new Date())
   const [favourites, setFavourites] = useState<Record<string, boolean>>({})
   const [saving, setSaving] = useState(false)
+  const [synopsisOpen, setSynopsisOpen] = useState(false)
   // The failure belongs to the channel the write was for, not to whichever channel the viewer has
   // moved on to: the hero under the pointer must not blame a channel they did not choose.
   const [error, setError] = useState<{ channelId: string; message: string } | null>(null)
@@ -240,7 +241,23 @@ export function LiveTvGuide({
               <span style={{ width: `${Math.min(100, Math.max(0, ((now.getTime() - start) / (end - start)) * 100))}%` }} />
             </div>
           ) : null}
-          <p className="live-hero-overview">{program?.Overview || "No synopsis for this programme."}</p>
+          {program?.Overview ? (
+            <button type="button" className="live-hero-overview live-hero-overview-btn" onClick={() => setSynopsisOpen(true)} aria-label="Read the full synopsis">
+              {program.Overview}
+            </button>
+          ) : (
+            <p className="live-hero-overview">No synopsis for this programme.</p>
+          )}
+          {synopsisOpen && program?.Overview ? (
+            <div className="live-synopsis-backdrop" role="presentation" onClick={() => setSynopsisOpen(false)}>
+              <div className="live-synopsis-dialog" role="dialog" aria-modal="true" aria-label="Synopsis" onClick={(e) => e.stopPropagation()}>
+                <h3>{labels.title}</h3>
+                {labels.sub ? <p className="live-synopsis-sub">{labels.sub}</p> : null}
+                <p className="live-synopsis-text">{program.Overview}</p>
+                <button type="button" className="btn" autoFocus onClick={() => setSynopsisOpen(false)}>Close</button>
+              </div>
+            </div>
+          ) : null}
           <div className="live-hero-actions">
             <Link className="btn btn-primary live-guide-watch" to={channelPlayHref(channel.Id)}>
               <PlayIcon size={18} />
