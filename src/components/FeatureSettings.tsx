@@ -608,6 +608,13 @@ function SharingSettings() {
   const [pinFor, setPinFor] = useState("")
   const [pin, setPin] = useState("")
   const [pictureVersion, setPictureVersion] = useState(() => String(Date.now()))
+  const [accessFor, setAccessFor] = useState("")
+  const [access, setAccess] = useState<{ libraries: string[]; liveTv: boolean; downloads: boolean; maxRating: string }>({
+    libraries: [],
+    liveTv: false,
+    downloads: false,
+    maxRating: "",
+  })
   const [renameFor, setRenameFor] = useState("")
   const [renameTo, setRenameTo] = useState("")
   const [localName, setLocalName] = useState("")
@@ -786,12 +793,79 @@ function SharingSettings() {
                     <button
                       className="btn tiny"
                       type="button"
+                      onClick={() => {
+                        setAccessFor(accessFor === user.id ? "" : user.id)
+                        setAccess({ ...user.permissions })
+                      }}
+                    >
+                      Access
+                    </button>
+                    <button
+                      className="btn tiny"
+                      type="button"
                       disabled={busy}
                       onClick={() => void run(() => features.updateUser(user.id, { remove: true }), "Account removed.")}
                     >
                       Remove
                     </button>
                   </span>
+                )}
+                {accessFor === user.id && user.role !== "owner" && (
+                  <div className="feature-permissions" style={{ gridColumn: "1 / -1" }}>
+                    <strong>What {user.name} can open</strong>
+                    <span className="hint">With no library ticked, the account sees none.</span>
+                    {state.sharing.libraries.map((library) => (
+                      <label className="feature-check" key={library.Id}>
+                        <input
+                          type="checkbox"
+                          checked={access.libraries.includes(library.Id)}
+                          onChange={(event) =>
+                            setAccess((current) => ({
+                              ...current,
+                              libraries: event.target.checked
+                                ? [...current.libraries, library.Id]
+                                : current.libraries.filter((id) => id !== library.Id),
+                            }))
+                          }
+                        />
+                        {library.Name}
+                      </label>
+                    ))}
+                    <label className="feature-check">
+                      <input type="checkbox" checked={access.liveTv} onChange={(event) => setAccess((current) => ({ ...current, liveTv: event.target.checked }))} />
+                      Live TV
+                    </label>
+                    <label className="feature-check">
+                      <input type="checkbox" checked={access.downloads} onChange={(event) => setAccess((current) => ({ ...current, downloads: event.target.checked }))} />
+                      Allow downloads
+                    </label>
+                    <label>
+                      Content rating cap
+                      <select value={access.maxRating} onChange={(event) => setAccess((current) => ({ ...current, maxRating: event.target.value }))}>
+                        <option value="">No cap</option>
+                        <option value="G">G / TV-Y</option>
+                        <option value="PG">PG / TV-PG</option>
+                        <option value="PG-13">PG-13 / TV-14</option>
+                        <option value="R">R / TV-MA</option>
+                      </select>
+                    </label>
+                    <span className="feature-actions">
+                      <button
+                        className="btn tiny"
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          void run(async () => {
+                            await features.updateUser(user.id, { permissions: access })
+                            setAccessFor("")
+                          }, "Access saved.")
+                        }
+                      >
+                        Save access
+                      </button>
+                      <button className="btn tiny" type="button" onClick={() => setAccessFor("")}>Cancel</button>
+                    </span>
+                  </div>
                 )}
               </div>
             ))}

@@ -95,7 +95,7 @@ export interface SmtpConfig {
 }
 
 export interface UserPermissions {
-  /** Library ids the account may open. An empty list means every library. */
+  /** Library ids the account may open. An empty list means none (the owner is not limited). */
   libraries: string[]
   liveTv: boolean
   downloads: boolean
