@@ -1595,7 +1595,7 @@ function BrowseHero({
     <header className="hero stage-copy browse-hero">
       {poster}
       <div className="hero-copy">
-        {!episode && seasonLine}
+        {seasonLine}
         {/* The title's own box: the show's logo where the server has one and its name in type where
             it has not. It is the show the viewer is browsing, which is what the whole page is
             about. A page that could not read the show still names it, from the season's own record,
@@ -1603,7 +1603,6 @@ function BrowseHero({
         <div className="hero-title">
           {series ? <TitleLogo key={series.Id} item={series} /> : <h1>{season?.SeriesName || item.Name || "Untitled"}</h1>}
         </div>
-        {episode && seasonLine}
         <HeroFacts item={subject} />
         {note ? <p className="hero-note">{note}</p> : null}
         {/* The episode the remote is on: the row below chose it, and this is what says which one it
@@ -1683,7 +1682,7 @@ function EpisodeWatched({
   return (
     <>
       <button
-        className={`btn action-circle watched-action ${watched ? "on" : ""}`}
+        className={`btn action-circle watched-action ep-action ${watched ? "on" : ""}`}
         type="button"
         onClick={() => void toggle()}
         aria-pressed={watched}
@@ -1751,7 +1750,7 @@ function EpisodeFavorite({
   return (
     <>
       <button
-        className={`btn action-circle favorite-action ${favorited ? "on" : ""}`}
+        className={`btn action-circle favorite-action ep-action ${favorited ? "on" : ""}`}
         type="button"
         onClick={() => void toggle()}
         aria-pressed={favorited}

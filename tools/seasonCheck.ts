@@ -471,12 +471,11 @@ check(
    with the top edge of the season poster beside it, and the line that says which season the row below
    belongs to follows it. Every other page keeps that line above the title, where it has always been. */
 check(
-  "the show's logo is the banner's first line on the season's page, with the season line under it",
-  page.includes("{!episode && seasonLine}") &&
-    page.includes("{episode && seasonLine}") &&
-    page.indexOf("{!episode && seasonLine}") < page.indexOf('<div className="hero-title">') &&
-    page.indexOf('<div className="hero-title">') < page.indexOf("{episode && seasonLine}") &&
-    page.indexOf("{episode && seasonLine}") < page.indexOf('<div className="hero-episode-info">'),
+  "the pill above the logo says what the page is, on a show and on a season alike, so both logos sit level",
+  page.includes("{seasonLine}") &&
+    !page.includes("{episode && seasonLine}") &&
+    page.indexOf("{seasonLine}") < page.indexOf('<div className="hero-title">') &&
+    page.indexOf('<div className="hero-title">') < page.indexOf('<div className="hero-episode-info">'),
   "Item.tsx",
 )
 check(

@@ -11110,3 +11110,38 @@ html:not(.handheld):not(.phone-portrait) .detail.browse-page .browse-hero .hero-
 }
 html:not(.handheld):not(.phone-portrait) .season-poster { width: clamp(320px, 19vw, 370px); margin: 0 0 4px var(--strip-pad); border-radius: 12px; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.62); }
 html:not(.handheld):not(.phone-portrait) .shell.full-bleed > .main > .season-page { padding-top: 28px; }
+
+/* A season's icon row reads: Play, then the episode the row is on (watched, favorite) set off by a
+   thin rule, then the season's own actions. Same order as a show's, with the episode pair added. */
+.season-page .detail-copy-actions > * { order: 3; }
+.season-page .detail-copy-actions > .btn-primary,
+.season-page .detail-copy-actions > .play-actions { order: 0; }
+.season-page .detail-copy-actions > .ep-action { order: 1; }
+.season-page .detail-copy-actions > .ep-action.favorite-action { order: 2; margin-right: 18px; position: relative; }
+.season-page .detail-copy-actions > .ep-action.favorite-action::after {
+  content: "";
+  position: absolute;
+  right: -11px;
+  top: 8px;
+  bottom: 8px;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.18);
+}
+/* The title box is the same height on a show and on a season, so the logo (or the name) sits the
+   same distance under the pill on both. */
+.detail.browse-page .browse-hero .hero-title { height: 104px; }
+.detail.browse-page .browse-hero .hero-title .logo-title { max-height: 104px; max-width: min(560px, 100%); }
+.detail.browse-page .browse-hero .hero-title h1 {
+  font-size: clamp(34px, 3.4vw, 58px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.detail.browse-page .browse-hero .hero-title { display: flex; align-items: center; }
+.detail.browse-page .browse-hero .hero-title h1 { margin: 0; }
+html .shell .detail.browse-page .browse-hero.stage-copy .hero-title {
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-start;
+  height: 104px;
+  min-height: 0;
+}
