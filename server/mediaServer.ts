@@ -764,7 +764,19 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
   }
   const autoStore = new AutoSkipStore(path.join(cacheDir, "segments-auto.json"))
   await autoStore.load()
-  const autoSkip = createAutoSkip({ ffmpeg, store: autoStore, log })
+  // The skip scan only works while nobody is using the server: any request counts as use, and
+  // so does a live encode, so browsing and playback are never shared with it.
+  let lastTouch = Date.now()
+  const IDLE_MS = 2 * 60_000
+  const serverBusy = () => {
+    if (Date.now() - lastTouch < IDLE_MS) return true
+    for (const encoding of encodings.values()) if (!encoding.exited && Date.now() - encoding.lastUsed < IDLE_MS) return true
+    return false
+  }
+  const whenIdle = async () => {
+    while (serverBusy()) await new Promise((resolve) => setTimeout(resolve, 10_000))
+  }
+  const autoSkip = createAutoSkip({ ffmpeg, store: autoStore, log, whenIdle })
   const looksForSkips = () => {
     if (process.env.TUVO_AUTOSKIP === "0") return
     const jobs: AutoJobEpisode[] = []
@@ -4112,6 +4124,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
   }
 
   const server = http.createServer((req, res) => {
+    lastTouch = Date.now()
     handle(req, res).catch((error: unknown) => {
       const message = error instanceof Error ? error.message : "The server could not answer."
       log(`TUVO SERVER: ${message}`)
