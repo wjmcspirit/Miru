@@ -7169,6 +7169,11 @@ body { background: var(--bg); }
 }
 .person-profile .person-side-portrait img { width: 100%; height: 100%; object-fit: cover; object-position: center 24%; }
 .person-profile .detail-layout { position: relative; z-index: 1; }
+/* The bio never runs under the picture on the right: the column leaves the picture's width, its
+   distance from the edge and a gap clear of its own, whatever the window. */
+.person-profile .detail-layout {
+  padding-right: max(0px, calc(clamp(180px, 16vw, 300px) + clamp(26px, 5vw, 88px) + 32px - var(--strip-pad)));
+}
 .person-name {
   margin: 0;
   font-size: clamp(34px, 3.3vw, 64px);
@@ -7310,6 +7315,7 @@ body { background: var(--bg); }
   .person-profile .person-hero { padding-block: 24px 28px; }
   .person-profile .detail-layout { grid-template-columns: minmax(132px, 180px) minmax(0, 1fr); }
   .person-side-portrait { display: none; }
+  .person-profile .detail-layout { padding-right: 0; }
 }
 @media (max-width: 560px) {
   .person-profile .detail-layout { grid-template-columns: 104px minmax(0, 1fr); gap: 16px; }
