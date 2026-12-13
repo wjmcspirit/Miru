@@ -277,7 +277,6 @@ export function SearchPage() {
         <div className="search-center">
           <header className="page-head">
             <div>
-              <p className="eyebrow">Search</p>
               <h1>Find something</h1>
             </div>
           </header>
