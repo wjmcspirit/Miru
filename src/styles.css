@@ -11300,3 +11300,9 @@ html:not(.handheld) .shell .live-hero {
   object-fit: contain;
   object-position: left center;
 }
+
+/* The title box fills the copy column. Without this it shrank to its own content, so a logo given
+   "100% of the box" collapsed to the picture's own small size instead of filling the box. */
+.shell .hero.plex .hero-title { width: 100%; align-self: stretch; }
+.shell .hero.plex .hero-title .logo-title,
+.home > .hero.plex .hero-title .logo-title { height: 132px; }
