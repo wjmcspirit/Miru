@@ -81,6 +81,8 @@ interface Options {
   entries: () => Map<string, LibraryEntry>
   /** Whether a film has art to borrow: the same reading a card draws it from. */
   illustrated: (entry: LibraryEntry) => { poster: boolean; backdrop: boolean }
+  /** Whether a logo is already kept for a TMDb collection id. */
+  hasLogo?: (tmdbId: string) => boolean
 }
 
 const emptyIndex = (): CollectionIndex => ({
@@ -208,7 +210,7 @@ export function createCollections(options: Options) {
         DateCreated: created > 0 ? new Date(created).toISOString() : undefined,
         // The collection's own art is a member's, borrowed: no provider image is downloaded, and
         // the client asks this server for the collection exactly as it asks for a film.
-        ImageTags: art ? { Primary: "collection" } : {},
+        ImageTags: { ...(art ? { Primary: "collection" } : {}), ...(options.hasLogo?.(collectionId) ? { Logo: "fanart" } : {}) },
         BackdropImageTags: artEntry && options.illustrated(artEntry).backdrop ? ["collection"] : [],
         // The collection's own prose, and only that: a provider that wrote none leaves the page
         // to its artwork, name, count and years rather than to a borrowed synopsis.

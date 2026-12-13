@@ -269,6 +269,13 @@ function tmdbLine() {
   return 'No key is saved yet. TUVO works without one, using only what your files say.';
 }
 
+function fanartLine() {
+  const fanart = (state && state.fanart) || {};
+  if (fanart.fromEnvironment) return 'A key is set by the environment. It is used instead of a key saved here.';
+  if (fanart.saved) return 'A key is saved. It is never shown again; type a new one to replace it.';
+  return 'No key is saved yet. Collections show their name in type until one is added.';
+}
+
 function tmdbValue() {
   const tmdb = (state && state.tmdb) || {};
   if (tmdb.fromEnvironment) return 'Key from the environment';
@@ -713,6 +720,13 @@ function renderMetadataSection() {
     '<p class="hint" id="tmdb-state">' + esc(tmdbLine()) + '</p>' +
     '<div class="actions"><span class="spacer"></span>' + (state.tmdb && state.tmdb.saved ? '<button class="btn small ghost" id="tmdb-remove" type="button">Remove saved key</button>' : '') + '<button class="btn primary" id="tmdb-save" type="button">Save key</button></div>' +
     '<div class="hint" id="tmdb-note"></div><div class="error" id="tmdb-err"></div>' +
+  '</div><div class="block"><h3>fanart.tv</h3>' +
+    '<p class="hint">Collection logos (the artwork name of a film series) come from fanart.tv. Paste your personal API key and each collection page shows its logo where fanart.tv has one.</p>' +
+    '<div class="field"><label for="fanart-key">fanart.tv API key</label>' +
+      '<div class="key-row"><input id="fanart-key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your personal API key" /><button class="btn small ghost" id="fanart-reveal" type="button">Show</button></div></div>' +
+    '<p class="hint" id="fanart-state">' + esc(fanartLine()) + '</p>' +
+    '<div class="actions"><span class="spacer"></span>' + (state.fanart && state.fanart.saved ? '<button class="btn small ghost" id="fanart-remove" type="button">Remove saved key</button>' : '') + '<button class="btn primary" id="fanart-save" type="button">Save key</button></div>' +
+    '<div class="hint" id="fanart-note"></div><div class="error" id="fanart-err"></div>' +
   '</div></section>';
 }
 
@@ -917,6 +931,49 @@ function wire(view) {
       } catch (error) {
         target.textContent = error.message;
         button.disabled = false;
+      }
+    };
+    const fanartKey = document.getElementById('fanart-key');
+    const fanartReveal = document.getElementById('fanart-reveal');
+    fanartReveal.onclick = () => {
+      const showing = fanartKey.type === 'text';
+      fanartKey.type = showing ? 'password' : 'text';
+      fanartReveal.textContent = showing ? 'Show' : 'Hide';
+    };
+    document.getElementById('fanart-save').onclick = async () => {
+      const target = document.getElementById('fanart-err');
+      target.textContent = '';
+      if (!fanartKey.value.trim()) {
+        target.textContent = 'Enter your fanart.tv key first.';
+        return;
+      }
+      const button = document.getElementById('fanart-save');
+      button.disabled = true;
+      try {
+        await api('/fanart', { method: 'POST', body: JSON.stringify({ key: fanartKey.value }) });
+        fanartKey.value = '';
+        fanartKey.type = 'password';
+        await load();
+        const note = document.getElementById('fanart-note');
+        if (note) note.textContent = 'Key saved. Collection logos are fetched the next time a collection is opened.';
+      } catch (error) {
+        target.textContent = error.message;
+        button.disabled = false;
+      }
+    };
+    const fanartRemove = document.getElementById('fanart-remove');
+    if (fanartRemove) fanartRemove.onclick = async () => {
+      const target = document.getElementById('fanart-err');
+      target.textContent = '';
+      fanartRemove.disabled = true;
+      try {
+        await api('/fanart', { method: 'POST', body: JSON.stringify({ remove: true }) });
+        await load();
+        const note = document.getElementById('fanart-note');
+        if (note) note.textContent = 'Saved key removed.';
+      } catch (error) {
+        target.textContent = error.message;
+        fanartRemove.disabled = false;
       }
     };
     const tmdbRemove = document.getElementById('tmdb-remove');
