@@ -771,7 +771,7 @@ function SharingSettings() {
             </label>
             <label>
               From address
-              <input value={smtpFrom} onChange={(event) => setSmtpFrom(event.target.value)} placeholder="miru@example.com" />
+              <input value={smtpFrom} onChange={(event) => setSmtpFrom(event.target.value)} placeholder="tuvo@example.com" />
             </label>
             <SettingsRow title="TLS" hint="Use implicit TLS on port 465, or STARTTLS on 587.">
               <Switch label="SMTP TLS" checked={smtpSecure} onChange={setSmtpSecure} />

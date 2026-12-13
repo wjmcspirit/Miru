@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef } from "react"
 import { useLocation, useNavigate, useNavigationType } from "react-router-dom"
 import { useLocalProxy } from "../lib/media"
 import { warmAround } from "../lib/images"
-import { backHeld, clearSeats, focusables, isBackKey, isTextField, landingControl, landOn, moveFocus, noteRoute, openAtTop, pageIsDrawing, railBack, railFocused, remoteKey, resetFocusState, restoreRemoteFocus, restoreSeat, takeBack, trackSeats } from "../lib/remote"
+import { backHeld, clearSeats, focusables, isBackKey, isTextField, landingControl, landOn, moveFocus, noteRoute, openAtTop, pageIsDrawing, backToNav, remoteKey, resetFocusState, restoreRemoteFocus, restoreSeat, takeBack, trackSeats } from "../lib/remote"
 import { useSession } from "../session"
 
 const ARROWS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"])
@@ -188,12 +188,9 @@ export function RemoteNav() {
       // An overlay that only listens for keydown (the trailer sheet, media info) closes
       // itself there instead of leaving the page.
       if (backHeld()) return
-      // The navigation drawer is not a history level: Back closes it and puts the remote back
-      // on the page, the same as Right does. Without this, Back left the screen entirely.
-      if (railFocused()) {
-        railBack()
-        return
-      }
+      // Back from a row of content jumps the focus up to the floating top navigation; the press
+      // after that, on the navigation itself, is the ordinary Back.
+      if (backToNav()) return
       const player = document.querySelector(".player")
       if (player) {
         player.dispatchEvent(new KeyboardEvent("keydown", { key: "Back", bubbles: true }))
@@ -318,10 +315,9 @@ export function RemoteNav() {
           return
         }
         if (backHeld()) return
-        // The drawer closes on Back and returns the remote to the page before the screen does.
-        if (railFocused()) {
+        // Back from a row of content jumps the focus up to the floating top navigation first.
+        if (backToNav()) {
           event.preventDefault()
-          railBack()
           return
         }
         if (location.pathname === "/" || location.pathname === "/connect") return

@@ -175,7 +175,7 @@ export function pageIsDrawing() {
  * enters a page, and the page has to be able to answer it with something of its own.
  */
 export function landingControl(nodes: HTMLElement[]): HTMLElement | null {
-  const controls = nodes.filter((node) => !node.closest(".rail") && !isTextField(node))
+  const controls = nodes.filter((node) => !node.closest(".topnav") && !isTextField(node))
   const shown = controls.filter(onScreen)
   const primary = shown.find((node) => node.closest(".hero .btn-primary, .detail-hero .btn-primary"))
   if (primary) return primary
@@ -225,7 +225,7 @@ function focusSnapshot(scope?: HTMLElement): FocusItem[] {
 }
 
 function place(node: HTMLElement) {
-  if (node.closest(".rail")) return "rail"
+  if (node.closest(".topnav")) return "rail"
   return "main"
 }
 
@@ -372,8 +372,8 @@ function focusNode(node: HTMLElement, column = true) {
   if (node.classList.contains("live-guide-cell")) returnGuide = node
   rememberSeat(node)
   node.focus({ preventScroll: true })
-  if (node.closest(".rail")) {
-    const rail = node.closest(".rail-links")
+  if (node.closest(".topnav")) {
+    const rail = node.closest(".nav-pill")
     if (rail instanceof HTMLElement) scrollInside(rail, node)
     return
   }
@@ -423,7 +423,13 @@ export function placeReveal(node: HTMLElement, column = true) {
   }
   const main = node.closest(".main")
   if (!(main instanceof HTMLElement) || !column) return
-  const view = () => main.getBoundingClientRect()
+  // The floating top navigation stands over the top of the column, so the part of the column a
+  // control can be seen in begins under it.
+  const view = () => {
+    const box = main.getBoundingClientRect()
+    const inset = navInset(box.top)
+    return { top: box.top + inset, bottom: box.bottom, height: box.height - inset }
+  }
   const hero = node.closest(".hero, .detail-hero")
   // A settings row is one question: its name, its hint and its control belong on screen together.
   // The control alone is not enough context on a long page, so a row that is not wholly visible is
@@ -531,6 +537,20 @@ function placeWithin(main: HTMLElement, node: HTMLElement, pad = 16) {
 }
 
 /**
+ * How far the floating top navigation reaches down over a column whose top edge is at `top`, in
+ * screen pixels. It is measured from the pills themselves rather than the header's scrim, which is
+ * taller and only shades the artwork.
+ */
+function navInset(top: number) {
+  let bottom = 0
+  for (const node of document.querySelectorAll<HTMLElement>(".topnav .nav-pill, .topnav .utility-pill, .topnav .rail-brand")) {
+    const rect = node.getBoundingClientRect()
+    if (rect.width > 0 && rect.height > 0) bottom = Math.max(bottom, rect.bottom)
+  }
+  return Math.max(0, bottom + 8 - top)
+}
+
+/**
  * Park a block at the top of the page column.
  *
  * The distance here is a rect measurement and the offset it moves is a layout measurement, so
@@ -541,9 +561,9 @@ function placeWithin(main: HTMLElement, node: HTMLElement, pad = 16) {
 function park(main: HTMLElement, target: HTMLElement, pad: number) {
   const mainTop = main.getBoundingClientRect().top
   const scale = scrollScale(main)
-  // The rail is a fixed column at the left of the screen, not a bar above the page, so there is no
-  // top inset to measure here: the page's own top is the reference for parking a row.
-  const top = pad
+  // The floating top navigation stands over the top of the column: a row is parked under it, so
+  // its heading and posters never slide beneath the pills.
+  const top = pad + navInset(mainTop) / scale
   const delta = (target.getBoundingClientRect().top - mainTop) / scale - top
   if (Math.abs(delta) < 3) return
   const max = main.scrollHeight - main.clientHeight
@@ -1018,7 +1038,7 @@ function rememberSeat(node: HTMLElement | null) {
   if (!node || !seatRoute) return
   // The rail is navigation rather than a place in a page, and an option in an open menu is
   // not a place in a page either: neither is what Back should return to.
-  if (node.closest(".rail, .tool-pop, .trailer-pop, .description-pop")) return
+  if (node.closest(".topnav, .tool-pop, .trailer-pop, .description-pop")) return
   const seat = captureSeat(node)
   if (!seat) return
   seats.delete(seatRoute)
@@ -1160,7 +1180,7 @@ function laneFor(band: string): HTMLElement | null {
 }
 
 function firstControl(band: HTMLElement): HTMLElement | null {
-  return [...band.querySelectorAll<HTMLElement>(FOCUSABLE)].find((node) => visible(node) && !node.closest(".rail")) || null
+  return [...band.querySelectorAll<HTMLElement>(FOCUSABLE)].find((node) => visible(node) && !node.closest(".topnav")) || null
 }
 
 /**
@@ -1172,7 +1192,7 @@ function firstControl(band: HTMLElement): HTMLElement | null {
  */
 function seatTarget(seat: NavSeat): HTMLElement | null {
   const matching = [...document.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
-    (node) => !node.closest(".rail") && visible(node) && controlKey(node) === seat.key,
+    (node) => !node.closest(".topnav") && visible(node) && controlKey(node) === seat.key,
   )
   if (matching.length === 0) return null
   if (!seat.band) return matching[seat.seat] || matching[0]
@@ -1383,7 +1403,7 @@ function cross(from: HTMLElement, to: HTMLElement) {
 /** Is the remote inside the navigation rail? */
 export function railFocused() {
   const active = document.activeElement
-  return active instanceof HTMLElement && Boolean(active.closest(".rail"))
+  return active instanceof HTMLElement && Boolean(active.closest(".topnav"))
 }
 
 /**
@@ -1442,15 +1462,38 @@ function mainFromRail(from?: FocusItem, items?: FocusItem[]): HTMLElement | null
 }
 
 /**
- * Back while the rail holds the remote: close the drawer and return to the page, never leave it.
+ * Back from a row of content: jump the focus straight up to the floating top navigation.
  *
- * The rail is one press away from the page, not a place Back unwinds through. Moving the focus
- * back to the last main control collapses the 220 drawer (it opens on `:focus-within`) and puts
- * the ring exactly where the viewer left it.
+ * On the browsing screens - Home, the libraries and Favorites - a Back press from a poster, a hero
+ * action or any other control in the page's rows lands on the pill's current destination instead of
+ * unwinding the history. The press after that is on the navigation itself, so it is the ordinary
+ * Back: a step up the history, or leaving the app from Home. Returns false when there is nothing to
+ * do (the focus is already in the navigation, or the screen is not a browsing screen), so the caller
+ * falls through to its usual Back.
+ */
+export function backToNav(): boolean {
+  const active = document.activeElement
+  if (active instanceof HTMLElement && active.closest(".topnav")) return false
+  const nav = document.querySelector<HTMLElement>(".topnav")
+  if (!nav) return false
+  const browsing = /^\/($|library\/|favorites|worth-watching)/.test(window.location.pathname)
+  if (!browsing) return false
+  if (active instanceof HTMLElement && active.closest(".tool-pop, .trailer-pop, .description-pop, .match-scrim")) return false
+  const tabs = focusSnapshot(nav).map((item) => item.node).filter((node) => !node.classList.contains("rail-brand"))
+  const tab = tabs.find((node) => node.classList.contains("nav") && node.classList.contains("active")) || tabs[0]
+  if (!tab) return false
+  if (active instanceof HTMLElement && active !== document.body && place(active) === "main") cross(active, tab)
+  else focusNode(tab)
+  return true
+}
+
+/**
+ * Back while the navigation holds the remote: the way back to the page. Kept for the one caller that
+ * still wants the page itself (a screen reader's escape), never the remote's Back key.
  */
 export function railBack(): boolean {
   const active = document.activeElement
-  if (!(active instanceof HTMLElement) || !active.closest(".rail")) return false
+  if (!(active instanceof HTMLElement) || !active.closest(".topnav")) return false
   const all = focusSnapshot()
   const from = all.find((item) => item.node === active) || null
   const target = mainFromRail(from || undefined, all)
@@ -1495,7 +1538,7 @@ function sidewaysScope(key: string, active: HTMLElement | null) {
   // A control that is no longer in the page has no band on screen to be measured, which is also how
   // the press below treats one.
   if (!active || !active.isConnected) return undefined
-  if (active.closest(".rail, .tool-pop, .trailer-pop, .description-pop")) return undefined
+  if (active.closest(".topnav, .tool-pop, .trailer-pop, .description-pop")) return undefined
   const band = containerOf(active)
   if (!band) return undefined
   const sort = kind(band)
@@ -1699,26 +1742,28 @@ export function moveFocus(key: string) {
   }
   const main = items.filter((item) => place(item.node) === "main")
   const rail = items.filter((item) => place(item.node) === "rail")
-  const menu = current.node.closest(".rail")
+  const menu = current.node.closest(".topnav")
   if (menu instanceof HTMLElement) {
-    // The rail is a column: Up and Down walk its destinations, and Right is the only way into the
-    // page. It used to answer Left and Right and leave on Down, which is the opposite of a column
-    // and left the viewer unable to go back and forth between the menu and the page.
-    // The mark above Search is not a stop on the remote's column: Search is the rail's first
-    // destination and the top clamp, so Up from it does not walk into the brand.
-    const tabs = items.filter((item) => menu.contains(item.node) && !item.node.classList.contains("rail-brand"))
-    // The mark is a mouse/Tab shortcut to Home above Search. A D-pad press from it is still
-    // clamped into the column rather than wrapping to Profile.
+    // The navigation is a floating bar across the top: Left and Right walk its destinations - the
+    // center pill, then Search, Settings and the profile in the utility pill - and Down is the way
+    // into the page, back to the control the viewer came up from. Up has nowhere to go.
+    // The logo is a mouse/Tab shortcut to Home, not a stop on the remote's row.
+    const tabs = ordered(items.filter((item) => menu.contains(item.node) && !item.node.classList.contains("rail-brand")))
     if (current.node.classList.contains("rail-brand")) {
-      if (key === "ArrowDown" && tabs[0]) focusNode(tabs[0].node)
+      if (key === "ArrowRight" && tabs[0]) focusNode(tabs[0].node)
+      else if (key === "ArrowDown") {
+        const target = mainFromRail(current, items)
+        if (target) cross(current.node, target)
+      }
       return
     }
-    if (key === "ArrowUp" || key === "ArrowDown") {
-      const next = stepList(current, tabs, key)
-      if (next) focusNode(next.node)
+    if (key === "ArrowLeft" || key === "ArrowRight") {
+      const index = tabs.indexOf(current)
+      const next = tabs[index + (key === "ArrowRight" ? 1 : -1)]
+      if (index >= 0 && next) focusNode(next.node)
       return
     }
-    if (key === "ArrowRight") {
+    if (key === "ArrowDown") {
       const target = mainFromRail(current, items)
       if (target) cross(current.node, target)
       return
@@ -1747,17 +1792,9 @@ export function moveFocus(key: string) {
       focusNode(beside.node)
       return
     }
-    // Left at the left edge of a row, a grid or the Settings landing is the way back to the
-    // navigation: the rail stands beside the page, so a press towards it is the press the viewer
-    // makes to go back and forth. `railEntryAllowed` decides whether this control may leave: a
-    // control on a Settings page does at the edge of its row, while Right still changes a switch
-    // or picker in place.
-    if (
-      key === "ArrowLeft" &&
-      (!band || kind(band) === "strip" || kind(band) === "grid" || railEntryAllowed(current.node))
-    ) {
-      focusMenu(current.node, rail.map((item) => item.node))
-    }
+    // The navigation is a bar above the page now, not a column beside it: a press at the left edge
+    // of a row stays in the row. Up from the top of the page, or Back from a content row (see
+    // `backToNav`), is the way to the navigation.
     return
   }
   if (key === "ArrowUp" || key === "ArrowDown") {
@@ -1866,7 +1903,7 @@ function railEntryAllowed(from: HTMLElement) {
 function focusMenu(from: HTMLElement, side: HTMLElement[]) {
   // A sideways press can be answered from a scoped shelf or grid, where the rail's controls were
   // never measured. Read them from the rail itself then, so the first card can still leave.
-  const rail = document.querySelector<HTMLElement>(".rail")
+  const rail = document.querySelector<HTMLElement>(".topnav")
   const options =
     side.length > 0 ? side : rail && railEntryAllowed(from) ? focusSnapshot(rail).map((item) => item.node) : []
   // The rail opens on the page the viewer is looking at, not on whatever destination they last

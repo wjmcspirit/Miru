@@ -112,8 +112,9 @@ export function sortLibraries(libraries: Item[]) {
     .map((entry) => entry.library)
 }
 
-/** The two rail destinations that are not libraries. They are items of the rail like the rest:
- *  the viewer can move them, and turn either off. */
+/** The navigation destinations that are not libraries. Home is locked first and on; Favorites can
+ *  be moved and turned off like a library. `WORTH_NAV_ID` is only kept so an older saved list that
+ *  still names it is read cleanly: Worth watching is a row on Home now, not a tab. */
 export const HOME_NAV_ID = "home"
 export const FAVORITES_NAV_ID = "favorites"
 export const WORTH_NAV_ID = "worth-watching"
@@ -123,13 +124,15 @@ export function isFixedNavId(id: string) {
 }
 
 /** One destination the rail draws, in the place the viewer gave it. */
-export type RailEntry = { kind: "home" } | { kind: "favorites" } | { kind: "worth" } | { kind: "library"; library: Item }
+export type RailEntry = { kind: "home" } | { kind: "favorites" } | { kind: "library"; library: Item }
 
 /**
- * The rail, saved. A destination the viewer has moved or hidden - Home, Favorites or a library -
- * keeps that place and state; one that has never been touched is added in the default order: Home,
- * libraries, Worth watching, then Favorites. A library the server no longer reports
- * is dropped, and one it reports twice is one entry.
+ * The top navigation, saved. Home is locked: it is always the first destination and it is always
+ * shown, whatever an older saved list says. A destination the viewer has moved or hidden - a library
+ * or Favorites - keeps that place and state; one that has never been touched is added in the
+ * default order: Home, libraries, then Favorites. Worth watching is no longer a destination of the
+ * top bar - it is a curated row on Home - so an older saved entry for it is dropped. A library the
+ * server no longer reports is dropped, and one it reports twice is one entry.
  */
 export function mergeNavItems(saved: NavItemSetting[], libraries: Item[]) {
   const known = new Map<string, Item>()
@@ -137,31 +140,52 @@ export function mergeNavItems(saved: NavItemSetting[], libraries: Item[]) {
     if (library.Id && !known.has(library.Id)) known.set(library.Id, library)
   }
   const items: NavItemSetting[] = []
-  const seen = new Set<string>()
+  const seen = new Set<string>([HOME_NAV_ID, WORTH_NAV_ID])
   for (const entry of saved) {
     if (!known.has(entry.id) && !isFixedNavId(entry.id)) continue
     if (seen.has(entry.id)) continue
     seen.add(entry.id)
     items.push({ id: entry.id, visible: entry.visible !== false })
   }
+  // A library that is new to the list goes after the ones the viewer already arranged.
   for (const library of sortLibraries(libraries)) {
     if (seen.has(library.Id)) continue
     seen.add(library.Id)
     items.push({ id: library.Id, visible: true })
   }
-  if (!seen.has(HOME_NAV_ID)) items.unshift({ id: HOME_NAV_ID, visible: true })
-  if (!seen.has(WORTH_NAV_ID)) {
-    const favoritesIndex = items.findIndex((item) => item.id === FAVORITES_NAV_ID)
-    items.splice(favoritesIndex < 0 ? items.length : favoritesIndex, 0, { id: WORTH_NAV_ID, visible: true })
-  }
   if (!seen.has(FAVORITES_NAV_ID)) items.push({ id: FAVORITES_NAV_ID, visible: true })
+  items.unshift({ id: HOME_NAV_ID, visible: true })
   return items
 }
 
+/** What a library's tab is called in the navigation: the four kinds the pill knows, else its own name. */
+export function navLabel(library: Item) {
+  if (isShowLibrary(library)) return "TV Shows"
+  if (isMovieLibrary(library)) return "Movies"
+  const type = (library.CollectionType || "").toLowerCase()
+  const name = (library.Name || "").toLowerCase()
+  if (type === "boxsets" || name === "collections" || name === "collection") return "Collections"
+  if (isLiveTvLibrary(library)) return "Live TV"
+  return library.Name || "Library"
+}
+
 /**
- * The rail as the shell draws it: the saved order, with a hidden destination left out. Fixed pages
- * are entries of that one list rather than fixtures at its ends, which is what lets the
- * viewer move Favorites up or turn Home off.
+ * Collections and Live TV are destinations only once there is something in them: a collection the
+ * viewer has made, or a Live TV source that has been set up. A server that reports the view while it
+ * is still empty (Jellyfin can report a Collections view with no collections in it) keeps it out of
+ * the navigation until it is filled, whatever the saved list says.
+ */
+export function navDestinationReady(library: Item) {
+  const kind = (library.CollectionType || "").toLowerCase()
+  const name = (library.Name || "").toLowerCase()
+  const collections = kind === "boxsets" || name === "collections" || name === "collection"
+  if (!collections && !isLiveTvLibrary(library)) return true
+  return library.ChildCount !== 0
+}
+
+/**
+ * The top navigation as the shell draws it: Home first, then the saved order with a hidden
+ * destination left out, and Collections or Live TV only once they hold something.
  */
 export function railEntries(libraries: Item[], saved: NavItemSetting[]): RailEntry[] {
   const byId = new Map(libraries.map((library) => [library.Id, library]))
@@ -176,12 +200,8 @@ export function railEntries(libraries: Item[], saved: NavItemSetting[]): RailEnt
       entries.push({ kind: "favorites" })
       continue
     }
-    if (entry.id === WORTH_NAV_ID) {
-      entries.push({ kind: "worth" })
-      continue
-    }
     const library = byId.get(entry.id)
-    if (library) entries.push({ kind: "library", library })
+    if (library && navDestinationReady(library)) entries.push({ kind: "library", library })
   }
   return entries
 }
@@ -229,10 +249,10 @@ export function oneEpisodePerSeries(items: Item[]): Item[] {
 }
 
 export function mergeHomeRows(saved: HomeRowSetting[], libraryIds: string[], liveTvLibraryId?: string) {
-  // The worth watching shelf is a row of the screen like the others, so it can be moved or hidden
-  // with them. It comes after the libraries because that is where the films it draws from have
-  // always been offered, and it draws nothing at all when the library cannot fill it.
-  const known = new Set(["continue", ...libraryIds.map(libraryRowId), "worth"])
+  // The worth watching shelf is Home's curated discovery row - it left the top navigation to live
+  // here - so a fresh Home puts it right under Continue watching. It is a row like the others, so it
+  // can be moved or hidden with them, and it draws nothing at all when the library cannot fill it.
+  const known = new Set(["continue", "worth", ...libraryIds.map(libraryRowId)])
   const ordered: HomeRowSetting[] = []
   const seen = new Set<string>()
   for (const row of saved) {

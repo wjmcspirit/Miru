@@ -54,15 +54,15 @@ export function SettingsRow({ title, hint, children }: { title: string; hint?: s
  * Right also flips it. Left is left to the row walk, so at the edge of the row it opens the
  * navigation instead of changing the setting.
  */
-export function Switch({ label, checked, onChange }: { label: string; checked: boolean; onChange: (next: boolean) => void }) {
+export function Switch({ label, checked, onChange, disabled = false }: { label: string; checked: boolean; onChange: (next: boolean) => void; disabled?: boolean }) {
   const ref = useArrows<HTMLLabelElement>((key) => {
-    if (key !== "ArrowRight") return false
+    if (key !== "ArrowRight" || disabled) return false
     onChange(!checked)
     return true
   })
   return (
-    <label className="switch" ref={ref}>
-      <input type="checkbox" aria-label={label} checked={checked} onChange={(event) => onChange(event.target.checked)} />
+    <label className={disabled ? "switch is-locked" : "switch"} ref={ref}>
+      <input type="checkbox" aria-label={label} checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
       <span className="switch-face" aria-hidden="true">
         {checked ? "On" : "Off"}
       </span>

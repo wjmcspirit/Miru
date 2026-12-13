@@ -38,7 +38,7 @@ export function MediaImage({
     }
     return (
       <div className={`ph ${className || ""}`} aria-hidden="true">
-        <img className="ph-mark" src="/tuvo-icon.png" alt="" />
+        <img className="ph-mark" src="/brand/supplied/tuvo-logo-icon.png" alt="" />
         {label ? <span className="ph-title">{label}</span> : null}
       </div>
     )

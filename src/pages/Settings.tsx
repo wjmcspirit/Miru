@@ -99,7 +99,7 @@ const GROUPS: { id: SectionGroup; name: string }[] = [
 ]
 
 const SECTIONS: { id: SectionId; name: string; hint: string; group: SectionGroup }[] = [
-  { id: "customize", name: "Home & layout", hint: "Home's featured title and rows, the poster size every screen draws with, and the top bar.", group: "home" },
+  { id: "customize", name: "Home & layout", hint: "Home's featured title and rows, the poster size every screen draws with, and the navigation menu.", group: "home" },
   { id: "playback", name: "Playback & transcoding", hint: "What plays next, how the remote skips, subtitles, picture quality and the codec a conversion uses.", group: "playback" },
   { id: "appearance", name: "Screen & sound", hint: "Titles under posters, logo artwork on heroes and title pages, scores, the clock, the screensaver and theme music.", group: "appearance" },
   { id: "server", name: "This device and your server", hint: "The server this device is connected to, and the profiles on it.", group: "system" },
@@ -547,7 +547,7 @@ function AppearanceSection() {
           <h2 id="screen-heading">On screen</h2>
           <p className="hint">What TUVO shows while you browse.</p>
         </header>
-        <SettingsRow title="Clock" hint="Show the time in the top bar, beside Search and Settings.">
+        <SettingsRow title="Clock" hint="Show the time on the screensaver.">
           <Switch label="Clock" checked={prefs.showClock} onChange={(showClock) => setPrefs({ showClock })} />
         </SettingsRow>
         {!phone && (

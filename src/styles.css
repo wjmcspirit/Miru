@@ -4466,6 +4466,7 @@ select {
   border-left: 1px solid var(--line);
 }
 .settings-row.settings-rows > .settings-move { margin-left: 0.3em; }
+.switch.is-locked { opacity: 0.55; pointer-events: none; }
 .switch {
   position: relative;
   display: inline-flex;
@@ -9428,10 +9429,12 @@ body .stage { display: none !important; }
   initial-value: 64px;
 }
 .shell {
-  --rail-rest: 64px;
-  --rail-open: 220px;
-  --header-h: 64px;
-  --rail-w: var(--rail-rest);
+  /* The left sidebar is gone: the hero spans the whole window, and the navigation floats over its
+     top edge. These stay declared (at zero) because the feature's width sums still read them. */
+  --rail-rest: 0px;
+  --rail-open: 0px;
+  --header-h: 84px;
+  --rail-w: 0px;
   /* One clock for the whole drawer: the page's column, the rail, the names it reveals and the
      feature's inset all read these, so the menu opens and closes as one movement instead of a set
      of parts that finish at different times. */
@@ -9445,327 +9448,226 @@ body .stage { display: none !important; }
     calc((var(--app-width, 100vw) - var(--rail-open) - 48px) * 0.62 - 48px),
     calc((var(--app-height, 100vh) - 96px) * 16 / 9)
   );
-  grid-template-columns: var(--rail-w) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   background: #0a0d14;
   transition: --rail-w var(--rail-time) var(--rail-ease);
 }
-.shell.full-bleed { grid-template-columns: var(--rail-w) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.shell.full-bleed { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .shell > .main,
 .shell.full-bleed > .main {
-  grid-column: 2;
+  grid-column: 1;
   grid-row: 1;
   min-width: 0;
-  padding: 24px 24px 80px 0;
+  /* The floating pills stand over the top of the column, so the page begins under them. */
+  padding: var(--header-h) 24px 80px 24px;
   background: transparent;
 }
-.shell.full-bleed > .main { padding-top: 24px; }
-.shell > .main.live-main { padding: 16px 24px 16px 0; }
+.shell.full-bleed > .main { padding-top: var(--header-h); }
+.shell > .main.live-main { padding: var(--header-h) 24px 16px 24px; }
 /* The page's content starts 24 after the rail's edge: 88 at rest, 244 with the drawer out. */
 .shell > .main:not(.live-main) { --strip-pad: 24px; }
 .shell > .main.live-main { --strip-pad: 24px; }
-.shell:has(> .rail:hover),
-.shell:has(> .rail:focus-within) { --rail-w: var(--rail-open); }
 
-/* ---- The header row: the utility pill at its right end, on the page's own ink ------------- */
-.shell > .side,
-.shell.full-bleed > .side,
-html.television .shell > .side,
-html.television .shell.full-bleed > .side {
-  position: relative;
-  grid-column: 1 / -1;
-  grid-row: 1;
-  z-index: 40;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  width: auto;
-  height: var(--header-h);
-  padding: 0 20px 0 0;
-  background: #0a0d14;
-  border: 0;
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-.shell > .side .side-end {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  height: 48px;
-  padding: 5px 6px 5px 8px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 999px;
-  background: rgba(28, 28, 32, 0.85);
-  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5);
-  -webkit-backdrop-filter: blur(18px) saturate(1.15);
-  backdrop-filter: blur(18px) saturate(1.15);
-}
-.shell > .side .side-end .nav {
-  width: 36px;
-  height: 36px;
-  min-height: 36px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: #fff;
-}
-.shell > .side .side-end .nav svg { width: 20px; height: 20px; }
-.shell > .side .side-end .nav:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
-.shell > .side .side-end .nav.active { background: transparent; color: var(--ds-orange); border: 0; box-shadow: none; }
-.shell > .side .side-end .nav-label { display: none; }
-.shell > .side .clock { margin: 0 10px; font-size: 13px; color: #fff; font-variant-numeric: tabular-nums; }
-.shell > .side .account { margin: 0; padding: 0 0 0 6px; border: 0; }
-.shell > .side .account-mark {
-  width: 34px;
-  height: 34px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.10);
-  color: #fff;
-  font-size: 13px;
-}
+/* ---- The floating top navigation -----------------------------------------------------------
 
-/* ---- The rail: 64 of marks, 220 of names over a solid drawer ------------------------------ */
-.shell > .rail,
-.shell.full-bleed > .rail,
-html.television .shell > .rail,
-html.television .shell.full-bleed > .rail {
+   There is no sidebar. One band floats over the top edge of every screen, so the hero's artwork
+   spans the window from the left edge to the right:
+
+     - a top-edge scrim, so bright artwork never washes out the controls;
+     - the TUVO logo at the top left - the supplied wide lockup, or on a narrow screen the supplied
+       ribbon icon alone. Both are the artwork as it was given, only scaled;
+     - the center pill: Home first, then the enabled library tabs, on frosted glass;
+     - the utility pill at the top right: Search, Settings and the profile, on its own frosted glass
+       so a utility icon never sits on bare artwork and never collides with the center pill.
+
+   The active destination is a dark amber fill in a thin electric-cyan ring, with its icon and
+   label in solar orange. */
+.shell > .topnav {
   position: fixed;
   top: 0;
   left: 0;
-  bottom: 0;
+  right: 0;
   z-index: 50;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 2px;
-  width: var(--rail-rest);
-  height: 100%;
-  padding: 0 0 12px;
-  background: #0a0d14;
-  border-right: 1px solid rgba(255, 255, 255, 0.10);
-  box-shadow: none;
-  overflow: hidden;
-  transition: width var(--rail-time) var(--rail-ease), box-shadow var(--rail-time) var(--rail-ease);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 16px;
+  height: var(--header-h);
+  padding: 14px 24px 0 24px;
+  pointer-events: none;
 }
-.shell > .rail:hover,
-.shell > .rail:focus-within,
-html.television .shell > .rail:hover,
-html.television .shell > .rail:focus-within {
-  width: var(--rail-open);
-  background: #0a0d14;
-  border-right-color: rgba(255, 255, 255, 0.10);
-  box-shadow: 18px 0 50px rgba(0, 0, 0, 0.45);
+.shell > .topnav::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 148px;
+  background: linear-gradient(180deg, rgba(11, 15, 25, 0.78) 0%, rgba(11, 15, 25, 0) 100%);
+  pointer-events: none;
 }
-.shell > .rail .rail-brand {
-  position: relative;
-  flex: 0 0 64px;
+.shell > .topnav > * { position: relative; pointer-events: auto; }
+
+.shell > .topnav .rail-brand {
+  justify-self: start;
   display: flex;
   align-items: center;
-  justify-content: flex-start;
-  height: 64px;
-  /* 19 centers the 26-wide mark in the 64-wide rail without a second centering rule. */
-  padding: 0 0 0 19px;
-  border: 0;
+  height: 56px;
+  border-radius: 12px;
   text-decoration: none;
-  transition: padding var(--rail-time) var(--rail-ease);
 }
-.shell > .rail .rail-mark {
-  position: absolute;
-  left: 19px;
-  height: 26px;
-  width: auto;
-  opacity: 1;
-  transition: opacity 0.14s ease;
-}
-/* The lockup is the same mark with the wordmark: it is revealed from its left edge as the drawer
-   opens, while the mark fades out. Neither uses display, so the brand never swaps in one frame. */
-.shell > .rail .rail-lockup {
-  display: block;
-  height: 34px;
-  width: auto;
-  clip-path: inset(0 100% 0 0);
-  opacity: 0;
-  transition: clip-path var(--rail-time) var(--rail-ease), opacity 0.18s ease;
-}
-.shell > .rail:hover .rail-brand,
-.shell > .rail:focus-within .rail-brand { padding-left: 16px; }
-.shell > .rail:hover .rail-mark,
-.shell > .rail:focus-within .rail-mark { opacity: 0; }
-.shell > .rail:hover .rail-lockup,
-.shell > .rail:focus-within .rail-lockup { clip-path: inset(0); opacity: 1; }
-/* The destinations scroll on their own when a server reports many libraries, so the bottom group
-   never leaves the screen and the mark stays pinned at the top. */
-.shell > .rail .rail-links {
-  flex: 1 1 auto;
+.shell > .topnav .brand-wide { display: block; height: 56px; width: auto; max-width: 232px; object-fit: contain; }
+.shell > .topnav .brand-icon { display: none; height: 44px; width: auto; object-fit: contain; }
+.shell > .topnav .rail-brand:focus-visible,
+.shell > .topnav .rail-brand.dpad-focus { outline: 2px solid var(--ds-blue); outline-offset: 2px; }
+
+.shell > .topnav .nav-pill,
+.shell > .topnav .utility-pill {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-height: 0;
-  padding: 4px 0 0;
-  overflow-y: auto;
-  scrollbar-width: none;
+  align-items: center;
+  gap: 4px;
+  height: 52px;
+  padding: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  background: rgba(11, 15, 25, 0.68);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.38);
 }
-.shell > .rail .rail-links::-webkit-scrollbar { display: none; width: 0; height: 0; }
-/* The bottom group: Settings, the profile and the clock, on the same solid ink as the rail. At 64
-   it is the gear over the avatar; the clock is not drawn at all until the drawer is out. */
-.shell > .rail .rail-utility {
+.shell > .topnav .nav-pill { grid-column: 2; max-width: calc(100vw - 460px); overflow-x: auto; scrollbar-width: none; }
+.shell > .topnav .nav-pill::-webkit-scrollbar { display: none; width: 0; height: 0; }
+.shell > .topnav .utility-pill { grid-column: 3; justify-self: end; gap: 2px; }
+
+.shell > .topnav .nav {
+  position: relative;
   flex: 0 0 auto;
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px 0 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-  background: #0a0d14;
-}
-.shell > .rail .rail-profile {
-  display: flex;
   align-items: center;
-  justify-content: flex-start;
-  gap: 0;
-  height: 48px;
-  margin: 0 6px;
-  padding: 0 0 0 9px;
-  border: 0;
-  border-radius: 10px;
+  justify-content: center;
+  gap: 8px;
+  height: 42px;
+  min-height: 42px;
+  padding: 0 16px;
+  border: 1.5px solid transparent;
+  border-radius: 999px;
   background: transparent;
-  color: #fff;
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
   text-decoration: none;
-  cursor: pointer;
-  transition: gap var(--rail-time) var(--rail-ease), padding var(--rail-time) var(--rail-ease);
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
 }
-.shell > .rail .rail-profile:focus,
-.shell > .rail .rail-profile:focus-visible,
-.shell > .rail .rail-profile.dpad-focus {
-  outline: 2px solid var(--focus);
-  outline-offset: -3px;
+.shell > .topnav .nav svg { width: 20px; height: 20px; flex: 0 0 20px; color: currentColor; }
+.shell > .topnav .nav-label { display: inline; position: static; opacity: 1; clip-path: none; color: inherit; }
+.shell > .topnav .nav-mark { display: none; }
+.shell > .topnav .nav:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+.shell > .topnav .nav.active {
+  background: #261911;
+  border-color: #00e5ff;
+  color: #ff6b00;
+  box-shadow: none;
 }
-.shell > .rail .rail-avatar {
-  width: 34px;
-  height: 34px;
-  flex: 0 0 34px;
+.shell > .topnav .nav.active svg,
+.shell > .topnav .nav.active .nav-label { color: #ff6b00; }
+.shell > .topnav .nav:focus,
+.shell > .topnav .nav:focus-visible,
+.shell > .topnav .nav.dpad-focus {
+  outline: 2px solid #00e5ff;
+  outline-offset: 1px;
+}
+.shell > .topnav .nav.active:focus,
+.shell > .topnav .nav.active.dpad-focus { box-shadow: 0 0 0 3px rgba(0, 229, 255, 0.28); }
+
+/* The utility pill's three icons are round 42 targets: no labels. */
+.shell > .topnav .utility-pill .nav { width: 42px; padding: 0; }
+.shell > .topnav .utility-pill .nav-label { display: none; }
+.shell > .topnav .rail-profile {
   display: grid;
   place-items: center;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  width: 42px;
+  height: 42px;
+  border: 1.5px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  text-decoration: none;
+}
+.shell > .topnav .rail-profile:hover { background: rgba(255, 255, 255, 0.08); }
+.shell > .topnav .rail-profile:focus,
+.shell > .topnav .rail-profile:focus-visible,
+.shell > .topnav .rail-profile.dpad-focus { outline: 2px solid #00e5ff; outline-offset: 1px; }
+.shell > .topnav .rail-avatar {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.10);
   color: #fff;
   font-size: 13px;
   font-weight: 600;
 }
-.shell > .rail .rail-profile-name {
-  display: block;
-  color: #fff;
-  font-size: 15px;
-  font-weight: 500;
-  white-space: nowrap;
-  clip-path: inset(0 100% 0 0);
-  opacity: 0;
-  transition: clip-path var(--rail-time) var(--rail-ease), opacity 0.18s ease;
+
+/* A tighter bar on a mid-size window: the labels give way to icons before the pills can collide. */
+@media (max-width: 1100px) {
+  .shell > .topnav { padding-left: 20px; padding-right: 20px; }
+  .shell > .topnav .brand-wide { height: 44px; max-width: 176px; }
+  .shell > .topnav .nav-pill { max-width: calc(100vw - 380px); }
+  .shell > .topnav .nav-pill .nav { padding: 0 12px; font-size: 14px; }
 }
-.shell > .rail .rail-clock {
-  display: block;
-  max-height: 0;
-  margin: 0;
-  padding: 0 16px;
-  overflow: hidden;
-  opacity: 0;
-  visibility: hidden;
-  color: var(--ds-muted);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  transition: max-height var(--rail-time) var(--rail-ease), margin-top var(--rail-time) var(--rail-ease), padding-bottom var(--rail-time) var(--rail-ease), opacity 0.18s ease, visibility 0s linear var(--rail-time);
+
+/* ---- Narrow windows and phones: icon at the top, destinations along the bottom --------------- */
+@media (max-width: 760px) {
+  .shell > .topnav { grid-template-columns: auto 1fr; padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 0; }
+  .shell > .topnav .brand-wide { display: none; }
+  .shell > .topnav .brand-icon { display: block; }
+  .shell > .topnav .rail-brand { height: 44px; }
+  .shell > .topnav .nav-pill { display: none; }
+  .shell > .topnav .utility-pill { grid-column: 2; height: 46px; }
+  .mobile-bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 60;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    align-items: stretch;
+    height: calc(64px + env(safe-area-inset-bottom, 0px));
+    padding: 0 4px env(safe-area-inset-bottom, 0px);
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(11, 15, 25, 0.78);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+  }
+  .mobile-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-width: 0;
+    height: 64px;
+    border: 1.5px solid transparent;
+    border-radius: 14px;
+    background: transparent;
+    color: #8e949e;
+    font-size: 10.5px;
+    font-weight: 600;
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .mobile-tab svg { width: 22px; height: 22px; flex: 0 0 22px; color: currentColor; }
+  .mobile-tab span { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
+  .mobile-tab.active { color: #ff6b00; background: #261911; border-color: #00e5ff; }
+  .mobile-tab:focus-visible { outline: 2px solid #00e5ff; outline-offset: -4px; }
+  .shell > .main,
+  .shell.full-bleed > .main { padding-left: 0; padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
 }
-.shell > .rail:hover .rail-profile,
-.shell > .rail:focus-within .rail-profile { gap: 12px; padding: 0 14px; }
-.shell > .rail:hover .rail-profile-name,
-.shell > .rail:focus-within .rail-profile-name { clip-path: inset(0); opacity: 1; }
-.shell > .rail:hover .rail-clock,
-.shell > .rail:focus-within .rail-clock {
-  max-height: 28px; margin-top: 8px; padding-bottom: 2px; opacity: 1; visibility: visible;
-  transition: max-height var(--rail-time) var(--rail-ease), margin-top var(--rail-time) var(--rail-ease), padding-bottom var(--rail-time) var(--rail-ease), opacity 0.18s ease, visibility 0s linear 0s;
-}
-/* A pointer left resting on the rail is not a focus. Once the remote is in use, the drawer follows
-   the focus: Back or Right out of it returns the rail to 64 even if the pointer is still over it (a
-   touchscreen or a hover-capable panel can leave it there). */
-html.remote .shell > .rail:hover:not(:focus-within) {
-  width: var(--rail-rest);
-  box-shadow: none;
-}
-/* The rail is back at 64, so the page's column must follow it back; without this the page kept the
-   open inset while the rail was closed under a resting pointer. */
-html.remote .shell:has(> .rail:hover:not(:focus-within)) { --rail-w: var(--rail-rest); }
-html.remote .shell > .rail:hover:not(:focus-within) .nav-label,
-html.remote .shell > .rail:hover:not(:focus-within) .rail-profile-name,
-html.remote .shell > .rail:hover:not(:focus-within) .rail-lockup { clip-path: inset(0 100% 0 0); opacity: 0; }
-html.remote .shell > .rail:hover:not(:focus-within) .rail-clock { max-height: 0; margin-top: 0; padding-bottom: 0; opacity: 0; visibility: hidden; }
-html.remote .shell > .rail:hover:not(:focus-within) .rail-brand { padding-left: 19px; }
-html.remote .shell > .rail:hover:not(:focus-within) .rail-mark { opacity: 1; }
-html.remote .shell > .rail:hover:not(:focus-within) .rail-profile { gap: 0; padding-left: 9px; }
-html.remote .shell > .rail:hover:not(:focus-within) .nav { gap: 0; padding-left: 15px; }
-.shell > .rail .nav {
-  position: relative;
-  flex: 0 0 48px;
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 0;
-  width: auto;
-  height: 48px;
-  min-height: 48px;
-  margin: 0 6px;
-  /* 15 centers the 22-wide icon in the 52-wide resting row. */
-  padding: 0 0 0 15px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: #fff;
-  text-shadow: none;
-  transition: gap var(--rail-time) var(--rail-ease), padding var(--rail-time) var(--rail-ease), background-color 0.16s ease;
-}
-.shell > .rail .nav svg { width: 22px; height: 22px; flex: 0 0 22px; color: #fff; }
-.shell > .rail .nav.active svg { color: var(--ds-orange); }
-.shell > .rail .nav-label {
-  display: block;
-  position: static;
-  width: auto;
-  max-width: none;
-  opacity: 0;
-  visibility: visible;
-  overflow: visible;
-  clip-path: inset(0 100% 0 0);
-  color: inherit;
-  font-size: 15px;
-  font-weight: 500;
-  white-space: nowrap;
-  transition: clip-path var(--rail-time) var(--rail-ease), opacity 0.18s ease;
-}
-.shell > .rail:hover .nav,
-.shell > .rail:focus-within .nav { gap: 14px; padding: 0 14px; }
-.shell > .rail:hover .nav-label,
-.shell > .rail:focus-within .nav-label { clip-path: inset(0); opacity: 1; }
-.shell > .rail .nav:hover { background: rgba(255, 255, 255, 0.06); color: #fff; }
-.shell > .rail .nav.active { background: transparent; border: 0; box-shadow: none; color: var(--ds-orange); }
-.shell > .rail:hover .nav.active,
-.shell > .rail:focus-within .nav.active { background: rgba(255, 107, 0, 0.16); color: var(--ds-orange); }
-.shell > .rail .nav.active .nav-label { color: inherit; }
-.shell > .rail .nav.active::before {
-  content: "";
-  position: absolute;
-  left: -6px;
-  top: 9px;
-  bottom: 9px;
-  width: 3px;
-  border-radius: 0 2px 2px 0;
-  background: var(--ds-orange);
-  box-shadow: none;
-}
-.shell > .rail .nav-mark { display: none; }
-.shell > .rail .nav:focus,
-.shell > .rail .nav:focus-visible,
-.shell > .rail .nav.dpad-focus { outline: 2px solid var(--ds-blue); outline-offset: -3px; }
 
 /* ---- The framed feature: copy at the left, a fixed 16:9 card at the right ------------------
 
@@ -10337,7 +10239,16 @@ html.phone-portrait .shell::before {
   mask-image: linear-gradient(to bottom, #000 0%, #000 38%, rgba(0, 0, 0, 0.78) 60%, rgba(0, 0, 0, 0.36) 82%, transparent 100%);
 }
 
-/* ---- Top bar: the lockup at the start, three compact utilities at the end ------------------ */
+/* ---- Top bar: the icon at the start, the utility pill at the end. The shell is a grid here, so the
+   bar takes row 1 instead of floating, and the bottom bar takes row 3. ----------------------- */
+html.phone-portrait .shell > .topnav {
+  position: relative;
+  grid-column: 1;
+  grid-row: 1;
+  height: calc(64px + env(safe-area-inset-top, 0px));
+}
+html.phone-portrait .shell > .topnav::before { height: 100%; background: linear-gradient(180deg, rgba(11, 15, 25, 0.78) 0%, rgba(11, 15, 25, 0) 100%); }
+html.phone-portrait .mobile-bottom-nav { position: relative; }
 html.phone-portrait .mobile-topbar {
   position: relative;
   z-index: 60;
@@ -10498,7 +10409,7 @@ html.phone-portrait .mobile-tab {
 }
 html.phone-portrait .mobile-tab svg { flex: 0 0 22px; width: 22px; height: 22px; color: currentColor; }
 html.phone-portrait .mobile-tab span { overflow: hidden; max-width: 100%; text-overflow: ellipsis; white-space: nowrap; }
-html.phone-portrait .mobile-tab.active { color: var(--ds-orange); }
+html.phone-portrait .mobile-tab.active { color: var(--ds-orange); background: #261911; border: 1.5px solid #00e5ff; border-radius: 14px; }
 html.phone-portrait .mobile-tab.is-disabled { opacity: 0.3; pointer-events: none; }
 html.phone-portrait .mobile-tab:focus-visible { outline: 2px solid var(--ds-blue); outline-offset: -4px; }
 
@@ -11082,3 +10993,35 @@ html.phone-portrait .mobile-sheet-row.is-disabled { opacity: 0.4; pointer-events
 @media (prefers-reduced-motion: reduce) {
   html.phone-portrait .mobile-more-sheet { animation: none; }
 }
+
+/* ============================================================================================
+   TUVO PALETTE ACCENTS
+
+   Canvas and surfaces are the midnight navy and charcoal (#0b0f19 / #0a0d14). Solar orange is the
+   action and the stars; electric cyan carries the category tags and the active pagination mark,
+   with neon blue as the deeper secondary light beside it.
+   ============================================================================================ */
+:root {
+  --brand-neon: #0077ff;
+  --brand-neon-rgb: 0, 119, 255;
+  --nav-active-fill: #261911;
+}
+/* Category tags: cyan words with a neon-blue hairline. */
+.hero.stage-copy .eyebrow,
+.hero-copy .eyebrow,
+.detail-copy .eyebrow,
+.hero-genre {
+  color: var(--brand-blue);
+}
+.hero-genre { border-color: rgba(var(--brand-neon-rgb), 0.55); }
+/* Active pagination: a cyan-to-neon-blue pill. */
+.carousel-dot.on,
+.shell .hero.plex .carousel-dot.on,
+.hero-carousel .carousel-dot.on,
+.hero-carousel.cinema .carousel-dot.on {
+  background: linear-gradient(90deg, var(--brand-blue) 0%, var(--brand-neon) 100%);
+}
+/* Primary actions and ratings stay solid solar orange with white words and icons. */
+.btn-primary { background: var(--brand-orange); border-color: var(--brand-orange); color: #fff; }
+.btn-primary svg { color: #fff; }
+.rating-star, .star { color: var(--brand-orange); }
