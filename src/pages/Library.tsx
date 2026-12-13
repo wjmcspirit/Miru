@@ -4,7 +4,6 @@ import { useParams, useSearchParams } from "react-router-dom"
 import { LiveTvGuide } from "../components/LiveTvGuide"
 import { HeroCarousel } from "../components/HeroCarousel"
 import { PosterCard } from "../components/Cards"
-import { Row } from "../components/Row"
 import { FilterIcon, SortIcon, ViewIcon } from "../components/Icons"
 import { Loading, Problem } from "../components/Status"
 import { usePinnedArt, useCinemaStage, useStage } from "../components/Stage"
@@ -12,8 +11,7 @@ import * as api from "../lib/api"
 import { libraryItemTypes, mergeAddedSeries, seriesFallback, seriesFromAddedEpisodes, addedSeriesNote, type AddedSeries } from "../lib/format"
 import { itemCardHref } from "../lib/seasons"
 import { backdropSrc, ownBackdropSrc } from "../lib/images"
-import { FEATURED_LIMIT, collectionHeroDeck, movieHeroDeck, recentlyAddedCollections, shuffleWith, showHeroDeck } from "../lib/heroDeck"
-import { collectionSizeLabel } from "../lib/collections"
+import { FEATURED_LIMIT, collectionHeroDeck, movieHeroDeck, shuffleWith, showHeroDeck } from "../lib/heroDeck"
 import { heroSeed, keepDeck, keptDeck } from "../lib/heroSeat"
 import { DEFAULT_LIBRARY_VIEW, EPISODE_SORT, LIBRARY_FILTERS, librarySorts, mergeLibraryView, savedLibraryView } from "../lib/libraryView"
 import { isBackKey, noteBackKeydown, ownArrows, ownBack, placeFocus } from "../lib/remote"
@@ -723,7 +721,6 @@ export function LibraryPage() {
      fallback for a server that will not answer, and neither the grid's order nor its paging is
      touched. `lastCollection` is what the hero was showing when the viewer last left, so coming
      back does not open on the same collection twice in a row. */
-  const addedCollections = useMemo(() => (collections ? recentlyAddedCollections(items) : []), [collections, items])
   const collectionPool = useMemo(
     () => (collections ? (collectionDeck || []).slice(0, FEATURED_LIMIT) : []),
     [collectionDeck, collections],
@@ -977,22 +974,6 @@ export function LibraryPage() {
             )}
           </div>
         </header>
-      )}
-      {/* What the server dated, newest first. A collection it gave no creation date for is not
-          dated and is not put here on a date this app invented. */}
-      {collections && addedCollections.length > 0 && (
-        <Row title="Recently added collections" className={`size-${size}`}>
-          {addedCollections.map((entry) => (
-            <PosterCard
-              key={entry.Id}
-              item={entry}
-              layout="poster"
-              size={size}
-              href={itemCardHref(entry)}
-              note={collectionSizeLabel(entry.ChildCount)}
-            />
-          ))}
-        </Row>
       )}
       {!live && byTitle && menu === "letters" && (
         <nav className="letter-row" ref={lettersRef} aria-label="Jump to letter">
