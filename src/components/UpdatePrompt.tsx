@@ -1,6 +1,7 @@
 import { Capacitor } from "@capacitor/core"
 import { useEffect, useState } from "react"
 import { useLocation } from "react-router-dom"
+import { ownBack } from "../lib/remote"
 import { APP_VERSION, installedUpdateResult, installRelease, latestRelease, type AppUpdate } from "../lib/version"
 
 export function UpdatePrompt() {
@@ -31,7 +32,25 @@ export function UpdatePrompt() {
     }
   }, [])
 
-  if ((!available && !installed && !error) || hidden || location.pathname.startsWith("/play/")) return null
+  const open = Boolean(available || installed || error) && !hidden && !location.pathname.startsWith("/play/")
+
+  // The remote's Back key closes the notice.
+  useEffect(() => {
+    if (!open || progress != null) return
+    return ownBack(() => {
+      setHidden(true)
+      return true
+    })
+  }, [open, progress])
+
+  // "Updated" is only news: it leaves by itself.
+  useEffect(() => {
+    if (!open || !installed) return
+    const timer = window.setTimeout(() => setHidden(true), 10000)
+    return () => window.clearTimeout(timer)
+  }, [open, installed])
+
+  if (!open) return null
 
   async function install() {
     if (!available) return
