@@ -503,6 +503,9 @@ export async function handleAdmin(
     if (payload.userName !== undefined) {
       const name = String(payload.userName).trim()
       if (!name) { json(res, 400, { error: "Give the account a name." }); return true }
+      if (name.length > 40) { json(res, 400, { error: "That name is too long." }); return true }
+      const others = (bridge.config().users || []).some((entry) => entry.name.toLowerCase() === name.toLowerCase())
+      if (others) { json(res, 409, { error: "That name is already used by another profile." }); return true }
       patch.userName = name
     }
     const restartRequired = payload.port !== undefined && Number(payload.port) !== bridge.config().port
