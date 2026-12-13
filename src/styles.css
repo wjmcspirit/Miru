@@ -11025,3 +11025,23 @@ html.phone-portrait .mobile-sheet-row.is-disabled { opacity: 0.4; pointer-events
 .btn-primary { background: var(--brand-orange); border-color: var(--brand-orange); color: #fff; }
 .btn-primary svg { color: #fff; }
 .rating-star, .star { color: var(--brand-orange); }
+
+/* TUVO ACTIVE-NAV GRADIENT: the active destination's ring, icon and label share one
+   orange-to-cyan diagonal, as in the supplied design. */
+.shell > .topnav .nav.active,
+.shell .mobile-bottom-nav .nav.active {
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(#261911, #261911) padding-box,
+    linear-gradient(135deg, #ff6b00 0%, #ff8a3d 45%, #00e5ff 100%) border-box;
+}
+.shell > .topnav .nav.active svg,
+.shell .mobile-bottom-nav .nav.active svg { stroke: url(#tuvo-active-grad); color: #ff8a3d; }
+.shell > .topnav .nav.active .nav-label,
+.shell .mobile-bottom-nav .nav.active .nav-label {
+  background: linear-gradient(135deg, #ff6b00 0%, #ff8a3d 55%, #00e5ff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}

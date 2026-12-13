@@ -108,6 +108,16 @@ export function Shell() {
           frosted center pill with the destinations, and the frosted utility pill at the top right
           with Search, Settings and the profile. It keeps the `rail` class because the remote's
           navigation treats it as the one navigation surface (see lib/remote.ts). */}
+      {/* One shared gradient the active destination's icon strokes point at (see styles.css). */}
+      <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden="true" focusable="false">
+        <defs>
+          <linearGradient id="tuvo-active-grad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#ff6b00" />
+            <stop offset="0.55" stopColor="#ff8a3d" />
+            <stop offset="1" stopColor="#00e5ff" />
+          </linearGradient>
+        </defs>
+      </svg>
       <header className="topnav">
         <Link to="/" className="rail-brand" aria-label="TUVO home">
           {/* The supplied artwork, drawn as it is: never restyled, redrawn or given a tagline. */}
