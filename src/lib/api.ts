@@ -673,6 +673,22 @@ export function genres(userId: string, parentId: string) {
   return jf<ItemList>(`/Genres?${params}`)
 }
 
+/** One random title of a genre in a library, for the picture on that genre's tile. */
+export function genreSample(userId: string, parentId: string, genreId: string, types: string) {
+  const params = new URLSearchParams({
+    ParentId: parentId,
+    Recursive: "true",
+    IncludeItemTypes: types,
+    GenreIds: genreId,
+    SortBy: "Random",
+    Limit: "1",
+    Fields: `${CARD_FIELDS},BackdropImageTags`,
+    EnableImageTypes: "Backdrop",
+    ImageTypeLimit: "1",
+  })
+  return jf<ItemList>(`/Users/${userId}/Items?${params}`)
+}
+
 export function item(userId: string, itemId: string) {
   return jf<Item>(`/Users/${userId}/Items/${itemId}?Fields=${ITEM_FIELDS}`)
 }
