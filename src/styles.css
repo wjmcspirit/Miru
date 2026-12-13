@@ -11227,7 +11227,8 @@ html:not(.handheld) .shell .live-hero {
 .live-hero-progress span { display: block; height: 100%; border-radius: 999px; background: #ff6b00; box-shadow: 0 0 10px rgba(255, 107, 0, 0.55); }
 
 /* Live hero: longer synopsis, click for the full text */
-.shell .live-hero-overview { max-width: 64ch; -webkit-line-clamp: 4; }
+/* Same synopsis as every other hero: 15px, 1.55 line height, three lines, 46ch wide. */
+.shell .live-hero-overview { max-width: 46ch; -webkit-line-clamp: 3; font-size: 15px; line-height: 1.55; }
 .live-hero-overview-btn { background: none; border: 0; padding: 0; text-align: left; font: inherit; cursor: pointer; }
 .live-hero-overview-btn:hover, .live-hero-overview-btn:focus-visible { color: #fff; }
 .live-synopsis-backdrop { position: fixed; inset: 0; z-index: 300; display: grid; place-items: center; background: rgba(5, 8, 15, 0.7); }
@@ -11306,3 +11307,8 @@ html:not(.handheld) .shell .live-hero {
 .shell .hero.plex .hero-title { width: 100%; align-self: stretch; }
 .shell .hero.plex .hero-title .logo-title,
 .home > .hero.plex .hero-title .logo-title { height: 132px; }
+
+/* Live TV hero: the programme's logo art, the same box as the other heroes' logos. */
+.shell .live-hero-title { display: flex; align-items: flex-start; width: 100%; margin: 0; }
+.shell .live-hero-title .logo-title { width: min(100%, 560px); height: 132px; object-fit: contain; object-position: left center; }
+.shell .live-hero-title h1 { margin: 0; }
