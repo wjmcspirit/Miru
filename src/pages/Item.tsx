@@ -220,7 +220,7 @@ export function ItemPage() {
     "detail",
     personPage ? "person-page" : "",
     browsePage ? "browse-page" : "",
-    item?.Type === "Movie" ? "movie-page" : "",
+    item?.Type === "Movie" || item?.Type === "BoxSet" ? "movie-page" : "",
     item?.Type === "Season" ? "season-page" : "",
     item?.Type === "BoxSet" ? "collection-page" : "",
   ]
@@ -318,8 +318,9 @@ export function ItemPage() {
   // the controls rather than the head's outer edge.
   const compactActionBand = (
     <>
+      {item.Type === "BoxSet" && <CollectionPlay members={bodyItems} />}
       <PlayActions item={item} compact />
-      <TrailerButton item={item} iconOnly tooltip="Trailer" />
+      {item.Type !== "BoxSet" && <TrailerButton item={item} iconOnly tooltip="Trailer" />}
       {canFavorite(item) && (
         <button
           className={`btn action-circle favorite-action ${item.UserData?.IsFavorite ? "on" : ""}`}
@@ -413,13 +414,13 @@ export function ItemPage() {
               <FactLinks item={item} />
               {/* A film's controls stand in its copy column, directly under the synopsis and the
                   studio badge. The poster on the left carries no controls of its own. */}
-              {item.Type === "Movie" && <div className="actions detail-copy-actions">{compactActionBand}</div>}
+              {(item.Type === "Movie" || item.Type === "BoxSet") && <div className="actions detail-copy-actions">{compactActionBand}</div>}
             </div>
           </div>
           {/* The band under the portrait carries playback and title actions for the pages that
               keep their controls outside the copy. A film's row is in the copy above; a person
               page has none of them once Favorite sits with the biography. */}
-          {item.Type !== "Movie" && (item.Type !== "Person" || hasMediaInfo(item)) && <div className="actions detail-actions">{actionBand}</div>}
+          {item.Type !== "Movie" && item.Type !== "BoxSet" && (item.Type !== "Person" || hasMediaInfo(item)) && <div className="actions detail-actions">{actionBand}</div>}
           {error && <p className="error">{error}</p>}
         </header>
       )}
