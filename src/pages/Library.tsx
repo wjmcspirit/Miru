@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
-import { useParams, useSearchParams } from "react-router-dom"
+import { useNavigationType, useParams, useSearchParams } from "react-router-dom"
 import { LiveTvGuide } from "../components/LiveTvGuide"
 import { HeroCarousel } from "../components/HeroCarousel"
 import { PosterCard } from "../components/Cards"
@@ -112,6 +112,7 @@ function useCollectionBackdrop(userId: string, enabled: boolean, boxsets: Item[]
 
 export function LibraryPage() {
   const { id = "" } = useParams()
+  const navigation = useNavigationType()
   const [params, setParams] = useSearchParams()
   const { userId, libraries } = useSession()
   const { prefs, setPrefs } = usePrefs()
@@ -611,7 +612,9 @@ export function LibraryPage() {
       return
     }
     const seat = `movies:${userId}:${id}:${genreId || ""}:${studioId || ""}`
-    const kept = keptDeck(seat)
+    // Coming to Movies from the menu or a link draws a new random deck every time. Only the Back
+    // button (or a reload) returns to the deck that was on screen when the page was left.
+    const kept = navigation === "POP" ? keptDeck(seat) : null
     if (kept) {
       setMovieDeck(kept)
       return
