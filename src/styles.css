@@ -11236,14 +11236,15 @@ html .detail.movie-page .detail-copy > .eyebrow {
 .shell .live-guide-channel:focus-visible .live-guide-channel-number,
 .shell .live-guide-channel.dpad-focus .live-guide-channel-number { border-color: #ff6b00; }
 
+/* The hero is the Home feature: copy at the left, the programme's art as the same framed card at
+   the right, the same size and the same glow, changing with the channel the guide is on. */
 html:not(.television):not(.handheld) .shell .live-hero {
-  height: clamp(400px, calc(var(--app-height, 100dvh) * 0.54), 600px);
-  padding-bottom: 56px;
+  --live-card-w: var(--feature-card-w);
+  grid-template-columns: minmax(0, 1fr) calc(var(--live-card-w) + 48px);
+  height: calc(var(--live-card-w) * 9 / 16 + 96px);
+  min-height: 0;
+  padding: 24px;
 }
-/* The picture behind the guide is the shared full-bleed stage, exactly as on every other page:
-   the hero draws no picture of its own on a desktop or phone. */
-/* On every layout, television and handheld included. */
-.shell .live-hero-art, html.television .shell .live-hero-art, html.handheld .shell .live-hero-art, html.phone-portrait.handheld .shell .live-hero-art { display: none; }
 .live-hero-progress {
   width: min(420px, 100%); height: 5px; border-radius: 999px; background: rgba(255, 255, 255, 0.18); overflow: hidden;
 }
