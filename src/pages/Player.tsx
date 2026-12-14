@@ -113,7 +113,19 @@ export function PlayerPage() {
   const pausedRef = useRef(true)
   pausedRef.current = paused
   const skipWatch = useRef(0)
-  useEffect(() => () => window.clearTimeout(skipWatch.current), [])
+  /** Where Forward and Back have walked to, until the one seek they add up to is sent. */
+  const pendingSeek = useRef<number | null>(null)
+  const seekTimer = useRef(0)
+  /** The last position the picture really reached, and whether the viewer asked for the start. */
+  const goodPosition = useRef({ id: "", seconds: 0 })
+  const seekedToStart = useRef(false)
+  useEffect(
+    () => () => {
+      window.clearTimeout(skipWatch.current)
+      window.clearTimeout(seekTimer.current)
+    },
+    [],
+  )
   const [buffering, setBuffering] = useState(true)
   const [ready, setReady] = useState(false)
   const [position, setPosition] = useState(0)
@@ -504,6 +516,16 @@ export function PlayerPage() {
     const liveChannel = liveRoute || isLiveTvChannel(source)
     const report = (kind: "start" | "progress" | "stop", isPaused = video.paused) => {
       positionRef.current = currentSeconds()
+      // The place saved for resuming is where the picture really got to. A frozen or black player
+      // reports zero, and saving that would make Resume start the film over: a position near the
+      // start is only believed when the viewer asked for the start or the film really began there.
+      const itemId = (itemRef.current ?? source).Id
+      if (goodPosition.current.id !== itemId) goodPosition.current = { id: itemId, seconds: 0 }
+      if (positionRef.current >= 5) goodPosition.current.seconds = positionRef.current
+      const saved =
+        !liveChannel && positionRef.current < 3 && goodPosition.current.seconds > 30 && !seekedToStart.current
+          ? goodPosition.current.seconds
+          : positionRef.current
       // Reporting the start is what marks this item as playing. The progress timer and the stop
       // that saves the position on the way out both key off it, so it is set here rather than at
       // each of the places that can report a start.
@@ -514,7 +536,7 @@ export function PlayerPage() {
         itemId: playing.Id,
         playSessionId: playback.playSessionId,
         mediaSourceId: playback.mediaSourceId,
-        positionTicks: secondsToTicks(positionRef.current),
+        positionTicks: secondsToTicks(saved),
         paused: isPaused,
         mode: playback.mode,
         live: liveChannel,
@@ -1468,6 +1490,7 @@ export function PlayerPage() {
     if (!quiet) wake()
     setEnded(false)
     const next = Math.max(0, seconds)
+    seekedToStart.current = next < 3
     // A transcoded stream is opened at the point playback resumes from, so the element's own
     // timeline begins there rather than at zero: a position in the title's seconds has to be read
     // against that offset before it is handed to the player. Without it, a seek in a resumed
@@ -1561,9 +1584,9 @@ export function PlayerPage() {
         )
         return
       }
-      skipWatch.current = window.setTimeout(check, 3500)
+      skipWatch.current = window.setTimeout(check, 5000)
     }
-    skipWatch.current = window.setTimeout(check, 3500)
+    skipWatch.current = window.setTimeout(check, 5000)
   }
 
   function chooseSubtitle(index: number | null, burn: boolean) {
@@ -1735,12 +1758,23 @@ export function PlayerPage() {
   function nudge(direction: "back" | "forward") {
     const seconds = direction === "back" ? prefs.skipBack : prefs.skipForward
     const delta = direction === "back" ? -seconds : seconds
-    const next = Math.max(0, positionRef.current + delta)
+    // Presses that come close together add up to one seek: each press used to start its own, and a
+    // transcode asked to restart several times in a second is what froze or blacked the picture.
+    // The target is also kept short of the end, where there is nothing left to play.
+    const from = pendingSeek.current ?? positionRef.current
+    const next = Math.max(0, duration > 0 ? Math.min(from + delta, duration - 3) : from + delta)
+    pendingSeek.current = next
     setSeekFlash({ direction, seconds })
     window.clearTimeout(flashTimer.current)
     flashTimer.current = window.setTimeout(() => setSeekFlash(null), 900)
     showSeekPreview(next)
-    seekTo(next)
+    window.clearTimeout(seekTimer.current)
+    seekTimer.current = window.setTimeout(() => {
+      const target = pendingSeek.current
+      pendingSeek.current = null
+      if (target == null) return
+      if (seekTo(target)) watchSkip(target)
+    }, 350)
   }
 
   function openMenu(name: MenuName, opener?: HTMLElement | null) {

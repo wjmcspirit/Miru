@@ -4055,9 +4055,17 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         const position = Math.max(0, Number(body.PositionTicks) || 0)
         const runtime = entry.durationTicks
         const data = { ...store.get(viewerId(), itemId) }
-        data.PlaybackPositionTicks = position
+        // A player that froze or went black reports the start of the film. Replacing a place the
+        // viewer reached a moment ago with that would make Resume start the film over, so a report
+        // of "the first three seconds" does not overwrite a place past thirty seconds that was
+        // saved in the last two minutes. A real restart advances past three seconds within one
+        // progress report and is saved from then on.
+        const before = data.PlaybackPositionTicks || 0
+        const recent = Date.now() - Date.parse(data.LastPlayedDate || "") < 120_000
+        const lostPlace = position < 30_000_000 && before > 300_000_000 && recent
+        if (!lostPlace) data.PlaybackPositionTicks = position
         data.LastPlayedDate = new Date().toISOString()
-        if (runtime > 0 && position >= runtime * 0.9) {
+        if (!lostPlace && runtime > 0 && position >= runtime * 0.9) {
           if (!data.Played) data.PlayCount = (data.PlayCount || 0) + 1
           data.Played = true
           data.PlaybackPositionTicks = 0
