@@ -411,13 +411,22 @@ export function SettingsPage() {
         </section>
       )}
       {active.id === "about" && (
-        <section className="settings-section" aria-labelledby="about-heading">
-          <header className="settings-section-head">
-            <h2 id="about-heading">About</h2>
-          </header>
-          <p className="settings-product">TUVO</p>
+        <section className="settings-section" aria-label="About">
+          <img className="about-lockup" src="/tuvo-lockup.png" alt="TUVO" />
           <p>Version {APP_VERSION}</p>
           <p className="eyebrow">Beta</p>
+          <p className="about-lead">
+            Your movies, shows and live TV, in one place. TUVO runs on your own computer and streams your library to your
+            browser, phone and Google TV. Your files stay with you, with no subscription.
+          </p>
+          <ul className="about-points">
+            <li>Browse by collection and genre, and keep favorites</li>
+            <li>Live TV with a guide</li>
+            <li>Skip intros and credits</li>
+            <li>A profile for each person, with control over what they can watch</li>
+            <li>Pick up where you left off on any device</li>
+          </ul>
+          <h3 className="about-subhead">Credits</h3>
           <div className="about-credit-cards">
             <div className="about-credit-card">
               <a href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer" aria-label="TMDB">
