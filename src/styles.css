@@ -11463,3 +11463,12 @@ html.television .shell > .topnav .rail-avatar { width: 52px; height: 52px; }
 html.television .shell > .topnav .rail-profile { width: 66px; height: 66px; }
 html.television .shell > .topnav { transition: transform 0.22s ease, opacity 0.22s ease; }
 html.television .shell > .topnav.topnav-away { transform: translateY(-140%); opacity: 0; pointer-events: none; }
+
+/* ---- Television spacing: clear room under page titles, whole rows in a scrolled grid ---------- */
+html.television .page-head,
+html.television .library-head,
+html.television .favorites-head { margin-bottom: 40px; }
+html.television .library-head .count-line { margin-top: 10px; }
+/* The row gap is wider than the margin a scrolled grid row is parked at (40), so the line above is
+   never half-visible at the top edge. */
+html.television .grid { row-gap: 64px; }
