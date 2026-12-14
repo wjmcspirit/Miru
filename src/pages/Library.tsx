@@ -1,19 +1,17 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
-import { useParams, useSearchParams } from "react-router-dom"
+import { Link, useLocation, useNavigationType, useParams, useSearchParams } from "react-router-dom"
 import { LiveTvGuide } from "../components/LiveTvGuide"
 import { HeroCarousel } from "../components/HeroCarousel"
 import { PosterCard } from "../components/Cards"
-import { Row } from "../components/Row"
-import { FilterIcon, SortIcon, ViewIcon } from "../components/Icons"
+import { FilterIcon, GenreIcon, SortIcon, ViewIcon } from "../components/Icons"
 import { Loading, Problem } from "../components/Status"
 import { usePinnedArt, useCinemaStage, useStage } from "../components/Stage"
 import * as api from "../lib/api"
 import { libraryItemTypes, mergeAddedSeries, seriesFallback, seriesFromAddedEpisodes, addedSeriesNote, type AddedSeries } from "../lib/format"
 import { itemCardHref } from "../lib/seasons"
 import { backdropSrc, ownBackdropSrc } from "../lib/images"
-import { FEATURED_LIMIT, collectionHeroDeck, movieHeroDeck, recentlyAddedCollections, shuffleWith, showHeroDeck } from "../lib/heroDeck"
-import { collectionSizeLabel } from "../lib/collections"
+import { FEATURED_LIMIT, collectionHeroDeck, movieHeroDeck, shuffleWith, showHeroDeck } from "../lib/heroDeck"
 import { heroSeed, keepDeck, keptDeck } from "../lib/heroSeat"
 import { DEFAULT_LIBRARY_VIEW, EPISODE_SORT, LIBRARY_FILTERS, librarySorts, mergeLibraryView, savedLibraryView } from "../lib/libraryView"
 import { isBackKey, noteBackKeydown, ownArrows, ownBack, placeFocus } from "../lib/remote"
@@ -114,6 +112,14 @@ function useCollectionBackdrop(userId: string, enabled: boolean, boxsets: Item[]
 
 export function LibraryPage() {
   const { id = "" } = useParams()
+  const navigation = useNavigationType()
+  const location = useLocation()
+  // One seed per visit: Back or reload keeps the session's picks, any other arrival draws new ones.
+  const visitSeed = useMemo(
+    () => (navigation === "POP" ? heroSeed() : 1 + Math.floor(Math.random() * 2147483646)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [location.key],
+  )
   const [params, setParams] = useSearchParams()
   const { userId, libraries } = useSession()
   const { prefs, setPrefs } = usePrefs()
@@ -530,7 +536,11 @@ export function LibraryPage() {
         start: items.length,
         limit: PAGE,
       })
-      setItems((current) => [...current, ...(result.Items || [])])
+      // A shuffled list is drawn again for every page, so a title already on screen is skipped.
+      setItems((current) => {
+        const have = new Set(current.map((entry) => entry.Id))
+        return [...current, ...(result.Items || []).filter((entry) => !have.has(entry.Id))]
+      })
       setTotal(result.TotalRecordCount || total)
       setStatus("ready")
       setMorePass((pass) => pass + 1)
@@ -613,7 +623,9 @@ export function LibraryPage() {
       return
     }
     const seat = `movies:${userId}:${id}:${genreId || ""}:${studioId || ""}`
-    const kept = keptDeck(seat)
+    // Coming to Movies from the menu or a link draws a new random deck every time. Only the Back
+    // button (or a reload) returns to the deck that was on screen when the page was left.
+    const kept = navigation === "POP" ? keptDeck(seat) : null
     if (kept) {
       setMovieDeck(kept)
       return
@@ -650,7 +662,7 @@ export function LibraryPage() {
       return
     }
     const seat = `collections:${userId}:${id}:${genreId || ""}:${studioId || ""}`
-    const kept = keptDeck(seat)
+    const kept = navigation === "POP" ? keptDeck(seat) : null
     if (kept) {
       setCollectionDeck(kept)
       return
@@ -700,9 +712,9 @@ export function LibraryPage() {
   const showDeck = useMemo(
     () =>
       shows
-        ? showHeroDeck(orderedShows, items, FEATURED_LIMIT)
+        ? showHeroDeck(orderedShows, items, FEATURED_LIMIT, visitSeed)
         : [],
-    [items, orderedShows, shows],
+    [items, orderedShows, shows, visitSeed],
   )
   const [showSlide, setShowSlide] = useState<Item | null>(null)
   const showHeroItem =
@@ -723,7 +735,6 @@ export function LibraryPage() {
      fallback for a server that will not answer, and neither the grid's order nor its paging is
      touched. `lastCollection` is what the hero was showing when the viewer last left, so coming
      back does not open on the same collection twice in a row. */
-  const addedCollections = useMemo(() => (collections ? recentlyAddedCollections(items) : []), [collections, items])
   const collectionPool = useMemo(
     () => (collections ? (collectionDeck || []).slice(0, FEATURED_LIMIT) : []),
     [collectionDeck, collections],
@@ -786,7 +797,7 @@ export function LibraryPage() {
     !live,
   )
 
-  const hasMore = settled && status !== "error" && status !== "loading" && (addedMore || items.length < total) && !live
+  const hasMore = settled && status !== "error" && status !== "loading" && (addedMore || items.length < total) && !live && sort !== "Random"
 
   useEffect(() => {
     const node = sentinel.current
@@ -870,6 +881,14 @@ export function LibraryPage() {
             <p className="count-line">{countLine}</p>
           </div>
           <div className="library-icons" ref={toolsRef}>
+            {genres.length > 0 && (movies || shows || collections) && (
+              <div className="tool">
+                <Link className="tool-btn" to={`/library/${id}/genres`} aria-label="Genres">
+                  <GenreIcon size={22} />
+                  <span className="tool-caption" aria-hidden="true">Genres</span>
+                </Link>
+              </div>
+            )}
             <ToolMenu label="View" icon={<ViewIcon size={22} />} open={menu === "view"} active={viewOn} onToggle={() => setMenu(menu === "view" ? null : "view")} onClose={() => setMenu(null)} onStep={(dir) => stepMenu("view", dir)}>
               <p className="tool-label">Shape</p>
               {(["poster", "landscape"] as HomeCardStyle[]).map((option) => (
@@ -905,7 +924,7 @@ export function LibraryPage() {
                   {option.label}
                 </button>
               ))}
-              <button
+              {sort !== "Random" && <button
                 type="button"
                 onClick={() => {
                   const nextOrder = order === "Ascending" ? "Descending" : "Ascending"
@@ -921,10 +940,18 @@ export function LibraryPage() {
                     ? order === "Ascending"
                       ? "Lowest"
                       : "Highest"
-                    : order === "Ascending"
-                      ? "Oldest"
-                      : "Newest"}
-              </button>
+                    : sort === "Runtime"
+                      ? order === "Ascending"
+                        ? "Shortest"
+                        : "Longest"
+                      : sort === "PlayCount"
+                        ? order === "Ascending"
+                          ? "Fewest"
+                          : "Most"
+                        : order === "Ascending"
+                          ? "Oldest"
+                          : "Newest"}
+              </button>}
             </ToolMenu>
             <ToolMenu label="Filter" icon={<FilterIcon size={22} />} open={menu === "filter"} active={filterOn} onToggle={() => setMenu(menu === "filter" ? null : "filter")} onClose={() => setMenu(null)} onStep={(dir) => stepMenu("filter", dir)}>
               {LIBRARY_FILTERS.map((option) => (
@@ -977,22 +1004,6 @@ export function LibraryPage() {
             )}
           </div>
         </header>
-      )}
-      {/* What the server dated, newest first. A collection it gave no creation date for is not
-          dated and is not put here on a date this app invented. */}
-      {collections && addedCollections.length > 0 && (
-        <Row title="Recently added collections" className={`size-${size}`}>
-          {addedCollections.map((entry) => (
-            <PosterCard
-              key={entry.Id}
-              item={entry}
-              layout="poster"
-              size={size}
-              href={itemCardHref(entry)}
-              note={collectionSizeLabel(entry.ChildCount)}
-            />
-          ))}
-        </Row>
       )}
       {!live && byTitle && menu === "letters" && (
         <nav className="letter-row" ref={lettersRef} aria-label="Jump to letter">

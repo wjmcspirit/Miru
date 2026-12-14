@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { useLogoTone } from "./useLogoTone"
 import { Link } from "react-router-dom"
 import * as api from "../lib/api"
 import { cachedLiveTvArtwork, type LiveTvArtwork } from "../lib/liveTvArtwork"
@@ -92,8 +93,16 @@ export function LiveTvRow({
     return () => window.clearInterval(timer)
   }, [])
 
+  // A fresh random order each time the page loads. Each channel keeps its draw while the row stays
+  // mounted, so the guide refresh and the clock tick never reshuffle cards under the viewer.
+  const draws = useRef(new Map<string, number>())
   const airing = useMemo(
-    () => channels.map((channel) => ({ channel, program: programAt(programs, channel.Id, now, channel.Name) })),
+    () => [...channels]
+      .sort((a, b) => {
+        for (const id of [a.Id, b.Id]) if (!draws.current.has(id)) draws.current.set(id, Math.random())
+        return draws.current.get(a.Id)! - draws.current.get(b.Id)!
+      })
+      .map((channel) => ({ channel, program: programAt(programs, channel.Id, now, channel.Name) })),
     [channels, programs, now],
   )
 
@@ -162,6 +171,7 @@ function ChannelCard({
   const kind = art?.kind
   const template = !art || kind === "channel"
   const seriesLogo = art?.logo || null
+  const logoTone = useLogoTone(seriesLogo)
   // The hidden template's station logo and the backdrop wordmark are different pictures with
   // different jobs; one failing must not hide the other.
   const [stationLogoBroken, setStationLogoBroken] = useState(false)
@@ -198,7 +208,7 @@ function ChannelCard({
         <span className="live-channel-scrim" aria-hidden="true" />
         {kind === "backdrop" ? (
           seriesLogo && !backdropLogoBroken ? (
-            <img className="live-channel-logo" src={seriesLogo} alt="" aria-hidden="true" onError={() => setBackdropLogoBroken(true)} />
+            <img className={`live-channel-logo${logoTone ? ` tone-${logoTone}` : ""}`} src={seriesLogo} alt="" aria-hidden="true" onError={() => setBackdropLogoBroken(true)} />
           ) : (
             <span className="live-channel-title-badge">{info.title}</span>
           )

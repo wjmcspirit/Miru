@@ -246,7 +246,7 @@ h1, h2, h3 {
    row of posters - fits a 16:9 television without an immediate scroll. */
 .search-screen {
   position: relative;
-  margin-top: -20px;
+  margin-top: 12px;
   margin-bottom: -52px;
 }
 .search-body { position: relative; z-index: 1; }
@@ -7157,18 +7157,23 @@ body { background: var(--bg); }
   z-index: 0;
   top: 50%;
   right: clamp(26px, 5vw, 88px);
-  width: clamp(180px, 16vw, 300px);
-  height: 88%;
+  /* The same picture as the portrait on the left: its width, its 2:3 shape, sharp and unshaded. */
+  width: 205px;
+  aspect-ratio: 2 / 3;
   overflow: hidden;
-  border-radius: 16px;
-  opacity: 0.52;
+  border-radius: var(--card-radius, 8px);
+  background: #101216;
   pointer-events: none;
   transform: translateY(-50%);
-  -webkit-mask-image: linear-gradient(180deg, transparent, #000 12%, #000 82%, transparent);
-  mask-image: linear-gradient(180deg, transparent, #000 12%, #000 82%, transparent);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.5);
 }
-.person-profile .person-side-portrait img { width: 100%; height: 100%; object-fit: cover; object-position: center 24%; }
+.person-profile .person-side-portrait img { width: 100%; height: 100%; object-fit: cover; }
 .person-profile .detail-layout { position: relative; z-index: 1; }
+/* The bio never runs under the picture on the right: the column leaves the picture's width, its
+   distance from the edge and a gap clear of its own, whatever the window. */
+.person-profile .detail-layout {
+  padding-right: max(0px, calc(205px + clamp(26px, 5vw, 88px) + 32px - var(--strip-pad)));
+}
 .person-name {
   margin: 0;
   font-size: clamp(34px, 3.3vw, 64px);
@@ -7310,6 +7315,7 @@ body { background: var(--bg); }
   .person-profile .person-hero { padding-block: 24px 28px; }
   .person-profile .detail-layout { grid-template-columns: minmax(132px, 180px) minmax(0, 1fr); }
   .person-side-portrait { display: none; }
+  .person-profile .detail-layout { padding-right: 0; }
 }
 @media (max-width: 560px) {
   .person-profile .detail-layout { grid-template-columns: 104px minmax(0, 1fr); gap: 16px; }
@@ -8458,6 +8464,20 @@ html.television:not(.handheld) .side.nav-icons .side-nav .nav-label {
 .card.live-channel.dpad-focus .card-art .live-channel-station-logo {
   filter: brightness(0) invert(1) drop-shadow(0 2px 6px rgba(0, 0, 0, 0.85));
 }
+/* Keep a wordmark's real colours on the card: a flat white silhouette smears detailed logos.
+   Light logos get a dark shadow; dark ones get a pale halo so they still read on the scrim. */
+.live-channel-art .live-channel-logo.tone-light,
+.card.live-channel:focus .card-art .live-channel-logo.tone-light,
+.card.live-channel:focus-visible .card-art .live-channel-logo.tone-light,
+.card.live-channel.dpad-focus .card-art .live-channel-logo.tone-light {
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.85));
+}
+.live-channel-art .live-channel-logo.tone-dark,
+.card.live-channel:focus .card-art .live-channel-logo.tone-dark,
+.card.live-channel:focus-visible .card-art .live-channel-logo.tone-dark,
+.card.live-channel.dpad-focus .card-art .live-channel-logo.tone-dark {
+  filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.95)) drop-shadow(0 0 7px rgba(255, 255, 255, 0.55));
+}
 .card.live-channel:hover .card-art .live-channel-image,
 .card.live-channel:hover .card-art .live-channel-station-bg,
 .card.live-channel:hover .card-art .live-channel-blur,
@@ -9536,7 +9556,7 @@ body .stage { display: none !important; }
   backdrop-filter: blur(16px);
   box-shadow: 0 10px 32px rgba(0, 0, 0, 0.38);
 }
-.shell > .topnav .nav-pill { grid-column: 2; max-width: calc(100vw - 460px); overflow-x: auto; scrollbar-width: none; }
+.shell > .topnav .nav-pill { grid-column: 2; max-width: none; overflow: visible; scrollbar-width: none; }
 .shell > .topnav .nav-pill::-webkit-scrollbar { display: none; width: 0; height: 0; }
 .shell > .topnav .utility-pill { grid-column: 3; justify-self: end; gap: 2px; }
 
@@ -9615,7 +9635,7 @@ body .stage { display: none !important; }
 @media (max-width: 1100px) {
   .shell > .topnav { padding-left: 20px; padding-right: 20px; }
   .shell > .topnav .brand-wide { height: 44px; max-width: 176px; }
-  .shell > .topnav .nav-pill { max-width: calc(100vw - 380px); }
+  .shell > .topnav .nav-pill { max-width: none; overflow: visible; }
   .shell > .topnav .nav-pill .nav { padding: 0 12px; font-size: 14px; }
 }
 
@@ -9818,7 +9838,7 @@ body .stage { display: none !important; }
   text-shadow: none;
 }
 .shell .hero.plex .overview {
-  max-width: 46ch;
+  max-width: 58ch;
   margin: 0;
   min-height: 0;
   color: var(--ds-body);
@@ -9946,7 +9966,7 @@ body .stage { display: none !important; }
   gap: 40px;
   height: auto;
   min-height: calc(var(--live-card-w) * 9 / 16 + 36px);
-  padding: 18px 24px 18px 24px;
+  padding: 18px 24px 44px 24px;
   background: transparent;
   overflow: visible;
 }
@@ -11227,7 +11247,8 @@ html:not(.handheld) .shell .live-hero {
 .live-hero-progress span { display: block; height: 100%; border-radius: 999px; background: #ff6b00; box-shadow: 0 0 10px rgba(255, 107, 0, 0.55); }
 
 /* Live hero: longer synopsis, click for the full text */
-.shell .live-hero-overview { max-width: 64ch; -webkit-line-clamp: 4; }
+/* Same synopsis as every other hero: 15px, 1.55 line height, three lines, 58ch wide. */
+.shell .live-hero-overview { max-width: 58ch; -webkit-line-clamp: 2; font-size: 15px; line-height: 1.55; }
 .live-hero-overview-btn { background: none; border: 0; padding: 0; text-align: left; font: inherit; cursor: pointer; }
 .live-hero-overview-btn:hover, .live-hero-overview-btn:focus-visible { color: #fff; }
 .live-synopsis-backdrop { position: fixed; inset: 0; z-index: 300; display: grid; place-items: center; background: rgba(5, 8, 15, 0.7); }
@@ -11287,10 +11308,99 @@ html:not(.handheld) .shell .live-hero {
 .shell > .topnav.nav-compact .nav-pill .nav { width: 44px; min-width: 44px; padding: 0; gap: 0; }
 .shell > .topnav.nav-compact .nav-pill .nav-label { display: none; }
 
-/* One logo box on every hero - Home, the libraries, Collections and Favorites. A logo is as wide as
-   the copy allows or as tall as the box allows, so a squarish one carries the same weight as a long
-   one, and the lines under it sit in the same place on every page. */
-@media (min-width: 900px) and (min-height: 500px) {
-  html:not(.handheld) .shell .hero.plex .hero-title { height: 150px; min-height: 150px; align-items: flex-end; justify-content: flex-start; }
-  html:not(.handheld) .shell .hero.plex .hero-title .logo-title { width: 100%; height: 100%; max-width: 560px; max-height: 150px; object-fit: contain; object-position: left bottom; }
+/* One logo box for every Home, Favorites and library hero: a wide wordmark is held by the width of the
+   copy column, and a squarer or taller logo is given the full box height instead of the thin strip it
+   had, so no page's title reads smaller than another's. The picture is scaled to fill the box
+   (contain, left-aligned) rather than left at its own small size. */
+.shell .hero.plex .hero-title { min-height: 0; align-items: flex-start; }
+.shell .hero.plex .hero-title .logo-title,
+.home > .hero.plex .hero-title .logo-title {
+  width: min(100%, 560px);
+  height: 120px;
+  max-height: none;
+  object-fit: contain;
+  object-position: left center;
 }
+
+/* The title box fills the copy column. Without this it shrank to its own content, so a logo given
+   "100% of the box" collapsed to the picture's own small size instead of filling the box. */
+.shell .hero.plex .hero-title { width: 100%; align-self: stretch; }
+.shell .hero.plex .hero-title .logo-title,
+.home > .hero.plex .hero-title .logo-title { height: 132px; }
+
+/* Live TV hero: the programme's logo art, the same box as the other heroes' logos. */
+.shell .live-hero-title { display: flex; align-items: flex-start; width: 100%; margin: 0; }
+.shell .live-hero-title .logo-title { width: min(100%, 560px); height: 132px; object-fit: contain; object-position: left center; }
+.shell .live-hero-title h1 { margin: 0; }
+
+/* Genres: a wall of picture tiles, one for each genre of a library. */
+.genre-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 18px;
+  padding: 8px var(--strip-pad) 40px;
+}
+.genre-tile {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: var(--card-radius, 8px);
+  background: #101216;
+  color: #fff;
+  text-decoration: none;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.32);
+}
+.genre-tile-art {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+}
+.genre-tile::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, rgba(5, 8, 12, 0.82), rgba(5, 8, 12, 0.12) 60%);
+}
+.genre-tile-name {
+  position: relative;
+  z-index: 1;
+  padding: 14px 16px;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.genre-tile:focus-visible,
+.genre-tile.dpad-focus,
+.genre-tile:hover {
+  outline: 3px solid var(--ds-blue, #1aa7ff);
+  outline-offset: 2px;
+}
+.genres-page { padding-top: 28px; }
+.genres-page .library-head { padding-inline: var(--strip-pad); }
+
+/* ---- Television: the sizes a couch needs ------------------------------------------------------
+   A TV is measured as a 960-wide window, so the small-window rules above would otherwise apply
+   on the big screen. A television gets the menu, the hero copy, the row headings and the card
+   titles at the larger sizes a ten-foot app uses (about 1.4x the desktop text). */
+html.television .shell > .topnav .brand-wide { height: 56px; max-width: 232px; }
+html.television .shell > .topnav .nav-pill .nav { padding: 0 16px; font-size: 26px; gap: 10px; height: 56px; min-height: 56px; }
+html.television .shell > .topnav .nav svg { width: 28px; height: 28px; flex-basis: 28px; }
+html.television .shell > .topnav .nav-pill { height: 66px; }
+html.television .shell > .topnav.nav-compact .nav-pill .nav { width: 58px; min-width: 58px; padding: 0; }
+html.television .shell .hero.plex .overview,
+html.television .shell .live-hero-overview { font-size: 19px; line-height: 1.45; }
+html.television .shell .hero.plex .hero-split-meta,
+html.television .shell .live-hero-meta,
+html.television .shell .live-hero-episode { font-size: 18px; }
+/* Hero logo art stays modest on the couch screen so it never crowds the copy or buttons. */
+html.television .shell .hero.plex .hero-title { min-height: 0; height: 56px; }
+html.television .shell .hero.plex .hero-title .logo-title { max-height: 56px; max-width: 380px; }
+html.television .shell .live-hero-title .logo-title { width: min(100%, 380px); height: 88px; }
+html.television .row-head h2 { font-size: 34px; }
+html.television .card-title { font-size: 22px; }
+html.television .card-sub { font-size: 18px; }
+/* The menu's name is sized by its own rule, so the television size is stated for it too. */
+html.television .shell > .topnav .nav-pill .nav .nav-label { font-size: 26px; }

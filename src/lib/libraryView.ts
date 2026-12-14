@@ -21,6 +21,17 @@ export const LIBRARY_SORTS: { id: string; label: string }[] = [
   { id: "ProductionYear", label: "Year" },
 ]
 
+/** Sorts that only mean something for films: how long, how often and when they were last watched. */
+const MOVIE_SORTS: { id: string; label: string }[] = [
+  { id: "Runtime", label: "Runtime" },
+  { id: "DatePlayed", label: "Last watched" },
+  { id: "PlayCount", label: "Play count" },
+]
+
+/** A shuffled list, for "pick something". It is offered by every library that lists titles. */
+export const RANDOM_SORT = "Random"
+const RANDOM_OPTION = { id: RANDOM_SORT, label: "Random" }
+
 /**
  * A show library's own sort. It is not a Jellyfin sort field: Tuvo asks for the newest
  * episodes and lists the series they belong to, which is why the page translates it.
@@ -44,7 +55,7 @@ export function mergeLibraryView(view: LibraryView | undefined, patch: Partial<L
 }
 
 /** Every sort this build can ask for, including the one only a show library offers. */
-const EVERY_LIBRARY_SORT: { id: string; label: string }[] = [...LIBRARY_SORTS, { id: EPISODE_SORT, label: "Recently added episodes" }]
+const EVERY_LIBRARY_SORT: { id: string; label: string }[] = [...LIBRARY_SORTS, ...MOVIE_SORTS, RANDOM_OPTION, { id: EPISODE_SORT, label: "Recently added episodes" }]
 
 /**
  * The Sort menu's options for a library: a show library also lists its newest episodes, and a
@@ -52,12 +63,12 @@ const EVERY_LIBRARY_SORT: { id: string; label: string }[] = [...LIBRARY_SORTS, {
  * sort could only hand the list back in the order it arrived in while the menu said otherwise.
  */
 export function librarySorts(collectionType?: string) {
-  if (collectionType === "tvshows") return EVERY_LIBRARY_SORT
+  if (collectionType === "tvshows") return [...LIBRARY_SORTS, RANDOM_OPTION, { id: EPISODE_SORT, label: "Recently added episodes" }]
   if (collectionType === "boxsets") {
     const ratings = new Set(["CommunityRating", "UserRating", "ServerRating"])
-    return LIBRARY_SORTS.filter((option) => !ratings.has(option.id))
+    return [...LIBRARY_SORTS.filter((option) => !ratings.has(option.id)), RANDOM_OPTION]
   }
-  return LIBRARY_SORTS
+  return [...LIBRARY_SORTS, ...MOVIE_SORTS, RANDOM_OPTION]
 }
 
 /**

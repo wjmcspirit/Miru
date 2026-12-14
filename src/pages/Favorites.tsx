@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { useLocation, useNavigate, useParams } from "react-router-dom"
+import { useLocation, useNavigate, useNavigationType, useParams } from "react-router-dom"
 import { PosterCard } from "../components/Cards"
 import { HeroCarousel } from "../components/HeroCarousel"
 import { SegmentedPills } from "../components/SegmentedPills"
@@ -194,11 +194,13 @@ export function FavoritesPage() {
   const heroSeat = `favorites:${userId}:${category}`
   // A kept deck is only trusted for the favourites still on the shelf: a title unfavorited while
   // the page was open must not go on being featured, and a deck that lost slides is picked again.
+  const arrival = useNavigationType()
   const keptHero = useMemo(() => {
-    const kept = keptDeck(heroSeat)
+    const kept = arrival === "POP" ? keptDeck(heroSeat) : null
     if (!kept) return null
     const alive = kept.filter((slide) => shown.some((item) => item.Id === slide.Id))
     return alive.length ? alive : null
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [heroSeat, shown])
   const heroDeck = useMemo(
     () => keptHero || favoriteHeroDeck(shown, FEATURED_LIMIT, lastFavoriteHero),

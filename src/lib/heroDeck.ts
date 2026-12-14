@@ -190,7 +190,7 @@ export function topUpLimit(eligible: number, asked: number, want = HERO_DECK_LIM
  * the rest of the library follows, so a library with nothing recent still has a hero rather than an
  * empty one, and a library with more than ten series still turns through ten.
  */
-export function showHeroDeck(recent: Item[], grid: Item[], limit = HERO_DECK_LIMIT) {
+export function showHeroDeck(recent: Item[], grid: Item[], limit = HERO_DECK_LIMIT, seed?: number) {
   const rest = grid.filter((item) => item.Type === "Series" || !item.Type)
   // One of each series, the one whose newest episode was added most recently first: a show's own
   // `DateLastMediaAdded` is when its last episode arrived, which is the recency the page means. The
@@ -202,9 +202,10 @@ export function showHeroDeck(recent: Item[], grid: Item[], limit = HERO_DECK_LIM
     return Number.isFinite(stamp) ? stamp : 0
   }
   const preferred = [...recent, ...rest].filter((item) => !disliked(item))
-  return oneOfEach(preferred.length > 0 ? preferred : [...recent, ...rest])
-    .sort((a, b) => gained(b) - gained(a))
-    .slice(0, limit)
+  const pool = oneOfEach(preferred.length > 0 ? preferred : [...recent, ...rest])
+  // With a seed the hero is a random sample of the shows; without one it is the newest first.
+  if (seed !== undefined) return shuffleWith(pool, seed).slice(0, limit)
+  return pool.sort((a, b) => gained(b) - gained(a)).slice(0, limit)
 }
 
 /**

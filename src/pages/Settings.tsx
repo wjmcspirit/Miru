@@ -5,7 +5,7 @@ import { LayoutSettings } from "../components/HomeEditor"
 import { FeatureSettings } from "../components/FeatureSettings"
 import { ChevronIcon } from "../components/Icons"
 import { Choice, Pick, SettingsRow, Stepper, Switch, type Option } from "../components/SettingsControls"
-import { SettingsBackdrop } from "../components/SettingsBackdrop"
+import { useRandomStageArt } from "../components/useRandomStageArt"
 import * as api from "../lib/api"
 import { brandServerName } from "../lib/brand"
 import { isPhoneScreen } from "../lib/device"
@@ -120,6 +120,7 @@ function sectionHint(section: (typeof SECTIONS)[number]) {
 }
 
 export function SettingsPage() {
+  useRandomStageArt()
   const { section } = useParams<{ section?: string }>()
   const navigate = useNavigate()
   const { serverUrl, serverName, serverVersion, userName, libraries, logout, disconnect } = useSession()
@@ -277,7 +278,6 @@ export function SettingsPage() {
   if (!active) {
     return (
       <div className="settings">
-        <SettingsBackdrop />
         <header className="settings-head">
           <h1>Settings</h1>
           <p className="hint">How TUVO looks and plays on this device.</p>
@@ -313,7 +313,6 @@ export function SettingsPage() {
 
   return (
     <div className="settings">
-      <SettingsBackdrop />
       <header className="settings-head">
         <button className="settings-back" type="button" onClick={backToSettings}>
           <ChevronIcon direction="left" size={18} />
@@ -419,6 +418,13 @@ export function SettingsPage() {
           <p className="settings-product">TUVO</p>
           <p>Version {APP_VERSION}</p>
           <p className="eyebrow">Beta</p>
+          <div className="settings-block">
+            <p className="hint">
+              This product uses the TMDB API but is not endorsed or certified by TMDB. Movie and show
+              information and pictures come from TMDB (themoviedb.org). Some logos and artwork come
+              from fanart.tv.
+            </p>
+          </div>
           {Capacitor.isNativePlatform() && (
             <>
               <div className="actions">

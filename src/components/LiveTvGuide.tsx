@@ -20,6 +20,7 @@ import * as api from "../lib/api"
 import { usePinnedArt, useShellAmbient } from "./Stage"
 import { HeartIcon, PlayIcon } from "./Icons"
 import { MediaImage, PosterCard } from "./Cards"
+import { TitleLogo } from "./Title"
 import { Row } from "./Row"
 
 /** How often the guide re-reads the clock, in milliseconds: twice a minute keeps the marker honest. */
@@ -97,7 +98,10 @@ export function LiveTvGuide({
   // A window that is not the clock's own - another day, or one the viewer has not jumped from -
   // has no "now" to read the hero from, so it opens on what is airing when the window does.
   const anchor = liveAt === null ? new Date(span.start.getTime() + 60_000) : now
-  const firstChannel = channels[0] || null
+  // The page opens on a random channel each load. The pick is made once, from a fixed random
+  // number, so the guide's own refreshes keep the same hero until the viewer moves.
+  const openingDraw = useRef(Math.random())
+  const firstChannel = channels.length ? channels[Math.floor(openingDraw.current * channels.length)] : null
   const details = firstChannel &&
     inspection && channels.some((channel) => channel.Id === inspection.channel.Id)
       ? inspection
@@ -205,7 +209,13 @@ export function LiveTvGuide({
               </>
             ) : null}
           </p>
-          <h1>{labels.title}</h1>
+          {heroArtwork?.item && ["Series", "Movie", "Episode"].includes(heroArtwork.item.Type || "") ? (
+            <div className="live-hero-title">
+              <TitleLogo item={heroArtwork.item} />
+            </div>
+          ) : (
+            <h1>{labels.title}</h1>
+          )}
           {labels.sub ? <p className="live-hero-episode">{labels.sub}</p> : null}
           <p className="live-hero-meta">
             {when}
