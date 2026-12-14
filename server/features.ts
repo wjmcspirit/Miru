@@ -965,7 +965,7 @@ async function encoderWorks(ffmpeg: string, encoder: string) {
     ffmpeg,
     [
       "-hide_banner", "-loglevel", "error",
-      "-f", "lavfi", "-i", "color=c=black:s=64x64:d=0.1",
+      "-f", "lavfi", "-i", "color=c=black:s=640x360:d=0.1",
       "-c:v", encoder, "-f", "null", "-",
     ],
     5000,
