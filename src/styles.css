@@ -11450,15 +11450,6 @@ html.television {
 html.television .shell > .topnav {
   padding-top: 16px;
 }
-html.television .shell > .topnav::before {
-  height: calc(var(--header-h) + 36px);
-  background: linear-gradient(
-    180deg,
-    #0b0f19 0,
-    #0b0f19 var(--header-h),
-    rgba(11, 15, 25, 0) 100%
-  );
-}
 html.television .shell > .topnav .brand-wide { height: 68px; max-width: 280px; }
 html.television .shell > .topnav .rail-brand { height: 68px; }
 html.television .shell > .topnav .nav-pill { height: 80px; padding: 6px; }
@@ -11470,3 +11461,5 @@ html.television .shell > .topnav.nav-compact .nav-pill .nav { width: 70px; min-w
 html.television .shell > .topnav .utility-pill .nav { width: 66px; height: 66px; }
 html.television .shell > .topnav .rail-avatar { width: 52px; height: 52px; }
 html.television .shell > .topnav .rail-profile { width: 66px; height: 66px; }
+html.television .shell > .topnav { transition: transform 0.22s ease, opacity 0.22s ease; }
+html.television .shell > .topnav.topnav-away { transform: translateY(-140%); opacity: 0; pointer-events: none; }

@@ -1,5 +1,5 @@
 import { userImageUrl } from "../lib/images"
-import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react"
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom"
 import { isLiveTvLibrary, isMovieLibrary, isShowLibrary, navLabel, railEntries } from "../lib/homeLayout"
 import { isCollectionsLibrary } from "../lib/collections"
@@ -97,6 +97,27 @@ export function Shell() {
       window.clearTimeout(later)
     }
   }, [rail.length])
+
+  // On the television the bar moves away once the page is scrolled down, so rows never slide behind
+  // it; it comes back at the top of the page and whenever the remote's focus is in it (Back from a
+  // row jumps there).
+  useEffect(() => {
+    const bar = topnavRef.current
+    if (!bar) return
+    const top = () => Math.max(window.scrollY, document.documentElement.scrollTop, ...Array.from(document.querySelectorAll<HTMLElement>(".main")).map((el) => el.scrollTop))
+    const update = () => {
+      const away = document.documentElement.classList.contains("television") && top() > 40 && !bar.contains(document.activeElement)
+      bar.classList.toggle("topnav-away", away)
+    }
+    update()
+    window.addEventListener("scroll", update, true)
+    document.addEventListener("focusin", update, true)
+    document.addEventListener("focusout", () => window.setTimeout(update, 0), true)
+    return () => {
+      window.removeEventListener("scroll", update, true)
+      document.removeEventListener("focusin", update, true)
+    }
+  }, [])
 
   function libraryNavIcon(library: (typeof libraries)[number], size = icon) {
     const kind = (library.CollectionType || "").toLowerCase()
