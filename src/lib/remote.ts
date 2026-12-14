@@ -499,7 +499,11 @@ export function placeReveal(node: HTMLElement, column = true) {
   }
   const band = containerOf(node)
   if (band && kind(band) === "grid") {
-    park(main, node, 16)
+    // On a television the menu has slid away by the time a grid is scrolled, so the row parks a
+    // clean margin below the top edge; the row gap is wider than that margin (see styles), which
+    // keeps the previous row's titles and years wholly off screen.
+    if (document.documentElement.classList.contains("television")) parkClear(main, node, 40)
+    else park(main, node, 16)
     return
   }
   const rect = node.getBoundingClientRect()
@@ -558,6 +562,15 @@ function navInset(top: number) {
  * root zoom, and adding them directly over-scrolls the page by the zoom factor every time the
  * remote moves along a row - which is the whole page lurching under the viewer.
  */
+function parkClear(main: HTMLElement, target: HTMLElement, pad: number) {
+  const mainTop = main.getBoundingClientRect().top
+  const scale = scrollScale(main)
+  const delta = (target.getBoundingClientRect().top - mainTop) / scale - pad
+  if (Math.abs(delta) < 3) return
+  const max = main.scrollHeight - main.clientHeight
+  main.scrollTop = Math.max(0, Math.min(max, main.scrollTop + delta))
+}
+
 function park(main: HTMLElement, target: HTMLElement, pad: number) {
   const mainTop = main.getBoundingClientRect().top
   const scale = scrollScale(main)
