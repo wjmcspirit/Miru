@@ -537,7 +537,7 @@ function placeWithin(main: HTMLElement, node: HTMLElement, pad = 16) {
   if (top >= pad && bottom <= height - pad) return
   const move = top < pad ? top - pad : bottom - (height - pad)
   const max = main.scrollHeight - height
-  main.scrollTop = Math.max(0, Math.min(max, main.scrollTop + move))
+  glide(main, Math.max(0, Math.min(max, main.scrollTop + move)))
 }
 
 /**
@@ -562,13 +562,22 @@ function navInset(top: number) {
  * root zoom, and adding them directly over-scrolls the page by the zoom factor every time the
  * remote moves along a row - which is the whole page lurching under the viewer.
  */
+/**
+ * Move the page column to a scroll position. On a television the move glides rather than jumps, so a
+ * press of the remote reads as the page sliding to its new place; elsewhere it is immediate.
+ */
+function glide(main: HTMLElement, top: number) {
+  if (document.documentElement.classList.contains("television")) main.scrollTo({ top, behavior: "smooth" })
+  else main.scrollTop = top
+}
+
 function parkClear(main: HTMLElement, target: HTMLElement, pad: number) {
   const mainTop = main.getBoundingClientRect().top
   const scale = scrollScale(main)
   const delta = (target.getBoundingClientRect().top - mainTop) / scale - pad
   if (Math.abs(delta) < 3) return
   const max = main.scrollHeight - main.clientHeight
-  main.scrollTop = Math.max(0, Math.min(max, main.scrollTop + delta))
+  glide(main, Math.max(0, Math.min(max, main.scrollTop + delta)))
 }
 
 function park(main: HTMLElement, target: HTMLElement, pad: number) {
@@ -580,7 +589,7 @@ function park(main: HTMLElement, target: HTMLElement, pad: number) {
   const delta = (target.getBoundingClientRect().top - mainTop) / scale - top
   if (Math.abs(delta) < 3) return
   const max = main.scrollHeight - main.clientHeight
-  main.scrollTop = Math.max(0, Math.min(max, main.scrollTop + delta))
+  glide(main, Math.max(0, Math.min(max, main.scrollTop + delta)))
 }
 
 /**
