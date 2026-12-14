@@ -26,7 +26,7 @@ const LANGUAGES: [string, string][] = [
 ]
 
 /** Searches OpenSubtitles through this server and saves the chosen file beside the video. */
-export function SubtitleFinder({ item, onClose }: { item: Item; onClose: () => void }) {
+export function SubtitleFinder({ item, onClose, inline = false }: { item: Item; onClose: () => void; inline?: boolean }) {
   const [language, setLanguage] = useState("en")
   const [results, setResults] = useState<Found[]>([])
   const [configured, setConfigured] = useState(true)
@@ -81,7 +81,7 @@ export function SubtitleFinder({ item, onClose }: { item: Item; onClose: () => v
     }
   }
 
-  return createPortal(
+  const dialog = (
     <div className="info-pop media-pop" role="dialog" aria-modal="true" aria-label="Find subtitles">
       <div className="info-backdrop" onClick={onClose} />
       <div className="info-sheet media-sheet">
@@ -94,6 +94,7 @@ export function SubtitleFinder({ item, onClose }: { item: Item; onClose: () => v
             Close
           </button>
         </header>
+        <div className="subtitle-body">
         {!configured ? (
           <p className="hint">
             Subtitle search is off. Add an OpenSubtitles key in the server dashboard under Metadata to turn it on.
@@ -132,8 +133,10 @@ export function SubtitleFinder({ item, onClose }: { item: Item; onClose: () => v
             {status}
           </p>
         )}
+        </div>
       </div>
-    </div>,
-    document.body,
+    </div>
   )
+  // Over a playing video the dialog stays inside the player, which may be the full-screen element.
+  return inline ? dialog : createPortal(dialog, document.body)
 }

@@ -11435,3 +11435,5 @@ html.television .shell > .topnav .nav-pill .nav .nav-label { font-size: 26px; }
 .subtitle-results li { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.05); }
 .subtitle-results li > div { display: grid; gap: 2px; min-width: 0; }
 .subtitle-results strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.subtitle-body { padding: 18px 24px 24px; display: grid; gap: 12px; }
+.subtitle-body .subtitle-language { margin: 0; }

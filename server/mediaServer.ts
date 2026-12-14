@@ -3385,6 +3385,11 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
             episode: isEpisode ? item.IndexNumber : undefined,
             language: q("language") || "en",
           })
+          // Closest to this file's own name first, then the most downloaded.
+          const words = (text: string) => new Set(text.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 1))
+          const mine = words(path.basename(entry.file, path.extname(entry.file)))
+          const score = (name: string) => [...words(name)].filter((word) => mine.has(word)).length
+          results.sort((a, b) => score(b.release || b.name) - score(a.release || a.name) || b.downloads - a.downloads)
           sendJson(res, 200, { configured: true, results })
           return
         }
