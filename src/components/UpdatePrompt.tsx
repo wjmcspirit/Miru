@@ -1,7 +1,7 @@
 import { Capacitor } from "@capacitor/core"
 import { useEffect, useState } from "react"
 import { useLocation } from "react-router-dom"
-import { isBackKey } from "../lib/remote"
+import { isBackKey, noteBackKeydown, ownBack } from "../lib/remote"
 import { APP_VERSION, installedUpdateResult, installRelease, latestRelease, type AppUpdate } from "../lib/version"
 
 export function UpdatePrompt() {
@@ -36,14 +36,30 @@ export function UpdatePrompt() {
   // The remote's Back key closes the popup, so it can never trap the viewer.
   useEffect(() => {
     if (!open) return
+    // A Google TV remote's Back reaches the app as a native event rather than a keydown, so the
+    // popup also registers as the owner of that press.
+    const release = ownBack(() => {
+      setHidden(true)
+      return true
+    })
     const onKey = (event: KeyboardEvent) => {
       if (!isBackKey(event)) return
       event.preventDefault()
+      noteBackKeydown()
       setHidden(true)
     }
     window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
+    return () => {
+      release()
+      window.removeEventListener("keydown", onKey)
+    }
   }, [open])
+  // The "updated" notice is only news: it leaves by itself.
+  useEffect(() => {
+    if (!installed || hidden) return
+    const timer = window.setTimeout(() => setHidden(true), 10_000)
+    return () => window.clearTimeout(timer)
+  }, [installed, hidden])
 
   if ((!available && !installed && !error) || hidden || location.pathname.startsWith("/play/")) return null
 
