@@ -675,7 +675,8 @@ export function genres(userId: string, parentId: string) {
 
 export interface SubtitleSearch {
   configured: boolean
-  results: { fileId: number; name: string; language: string; release: string; downloads: number; hearingImpaired: boolean; exactMatch?: boolean }[]
+  results: { fileId: number; name: string; language: string; release: string; downloads: number; hearingImpaired: boolean; exactMatch?: boolean; aiTranslated?: boolean }[]
+  alreadyHas?: boolean
 }
 
 /** Subtitles OpenSubtitles offers for one title, searched by this server. */

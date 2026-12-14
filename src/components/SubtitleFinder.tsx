@@ -12,6 +12,7 @@ interface Found {
   downloads: number
   hearingImpaired: boolean
   exactMatch?: boolean
+  aiTranslated?: boolean
 }
 
 const LANGUAGES: [string, string][] = [
@@ -32,6 +33,7 @@ export function SubtitleFinder({ item, onClose, inline = false }: { item: Item; 
   const [results, setResults] = useState<Found[]>([])
   const [configured, setConfigured] = useState(true)
   const [status, setStatus] = useState("Searching…")
+  const [alreadyHas, setAlreadyHas] = useState(false)
   const [saving, setSaving] = useState<number | null>(null)
 
   useEffect(() => {
@@ -60,6 +62,7 @@ export function SubtitleFinder({ item, onClose, inline = false }: { item: Item; 
         if (closed) return
         setConfigured(found.configured)
         setResults(found.results)
+        setAlreadyHas(Boolean(found.alreadyHas))
         setStatus(found.configured ? (found.results.length ? "" : "No subtitles found for this language.") : "")
       })
       .catch((caught: unknown) => {
@@ -112,13 +115,18 @@ export function SubtitleFinder({ item, onClose, inline = false }: { item: Item; 
                 ))}
               </select>
             </label>
+            {alreadyHas && (
+              <p className="hint">
+                This video already has subtitles in this language built in. Those are usually in sync, so try them first in the Subtitles menu.
+              </p>
+            )}
             <ul className="subtitle-results">
               {results.map((found) => (
                 <li key={found.fileId}>
                   <div>
                     <strong>{found.release || found.name}</strong>
                     <span className="hint">
-                      {found.exactMatch ? "Exact match for your file · " : ""}{found.downloads.toLocaleString()} downloads{found.hearingImpaired ? " · hearing impaired" : ""}
+                      {found.exactMatch ? "Exact match for your file · " : ""}{found.aiTranslated ? "Machine translated · " : ""}{found.downloads.toLocaleString()} downloads{found.hearingImpaired ? " · hearing impaired" : ""}
                     </span>
                   </div>
                   <button className="btn tiny" type="button" disabled={saving !== null} onClick={() => void save(found)}>

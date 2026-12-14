@@ -38,6 +38,8 @@ export interface SubtitleResult {
   fromTrusted: boolean
   /** Made for this exact video file, so its timing fits. */
   exactMatch: boolean
+  /** Machine translated: rougher wording and often loose timing. */
+  aiTranslated: boolean
 }
 
 type Fetch = typeof fetch
@@ -105,6 +107,7 @@ export async function searchSubtitles(
       hearingImpaired: Boolean(attributes.hearing_impaired),
       fromTrusted: Boolean(attributes.from_trusted),
       exactMatch: Boolean(attributes.moviehash_match),
+      aiTranslated: Boolean(attributes.ai_translated || attributes.machine_translated),
     })
   }
   return results.slice(0, 20)
