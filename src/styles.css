@@ -8278,7 +8278,9 @@ html.television:not(.handheld) .side.nav-icons .side-nav .nav-label {
   max-height: 32%;
   object-fit: contain;
   object-position: left bottom;
-  filter: brightness(0) invert(1) drop-shadow(0 2px 6px rgba(0, 0, 0, 0.85));
+  /* Real colours with a pale edge and a dark shadow: readable whether the wordmark is light or dark, and
+     the fallback when its brightness could not be read (a flat white silhouette smears detailed logos). */
+  filter: drop-shadow(0 0 1.5px rgba(255, 255, 255, 0.7)) drop-shadow(0 2px 6px rgba(0, 0, 0, 0.85));
   pointer-events: none;
 }
 /* The shared image rule asks for `cover`; a wordmark must keep its whole shape inside the box. */
@@ -8459,7 +8461,9 @@ html.television:not(.handheld) .side.nav-icons .side-nav .nav-label {
 }
 .card.live-channel:focus .card-art .live-channel-logo,
 .card.live-channel:focus-visible .card-art .live-channel-logo,
-.card.live-channel.dpad-focus .card-art .live-channel-logo,
+.card.live-channel.dpad-focus .card-art .live-channel-logo {
+  filter: drop-shadow(0 0 1.5px rgba(255, 255, 255, 0.7)) drop-shadow(0 2px 6px rgba(0, 0, 0, 0.85));
+}
 .card.live-channel:focus .card-art .live-channel-station-logo,
 .card.live-channel:focus-visible .card-art .live-channel-station-logo,
 .card.live-channel.dpad-focus .card-art .live-channel-station-logo {
