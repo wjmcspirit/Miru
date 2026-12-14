@@ -11391,10 +11391,14 @@ html.television .shell > .topnav .nav svg { width: 28px; height: 28px; flex-basi
 html.television .shell > .topnav .nav-pill { height: 66px; }
 html.television .shell > .topnav.nav-compact .nav-pill .nav { width: 58px; min-width: 58px; padding: 0; }
 html.television .shell .hero.plex .overview,
-html.television .shell .live-hero-overview { font-size: 24px; line-height: 1.45; }
+html.television .shell .live-hero-overview { font-size: 19px; line-height: 1.45; }
 html.television .shell .hero.plex .hero-split-meta,
 html.television .shell .live-hero-meta,
-html.television .shell .live-hero-episode { font-size: 22px; }
+html.television .shell .live-hero-episode { font-size: 18px; }
+/* Hero logo art stays modest on the couch screen so it never crowds the copy or buttons. */
+html.television .shell .hero.plex .hero-title { min-height: 0; height: 56px; }
+html.television .shell .hero.plex .hero-title .logo-title { max-height: 56px; max-width: 380px; }
+html.television .shell .live-hero-title .logo-title { width: min(100%, 380px); height: 88px; }
 html.television .row-head h2 { font-size: 34px; }
 html.television .card-title { font-size: 22px; }
 html.television .card-sub { font-size: 18px; }
