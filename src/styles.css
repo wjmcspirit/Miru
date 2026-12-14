@@ -11408,6 +11408,20 @@ html.television .shell > .topnav .nav-pill .nav .nav-label { font-size: 26px; }
 /* Credits in Settings > About stay smaller than the TUVO name above them. */
 .about-credits { display: grid; gap: 10px; justify-items: start; }
 .about-credit-logo { display: block; width: 150px; height: auto; }
-.about-credits a { color: var(--accent, #4aa3ff); text-decoration: underline; text-underline-offset: 3px; }
-.about-credits a:hover, .about-credits a:focus-visible { color: #fff; }
-.about-credits a:has(> .about-credit-logo) { text-decoration: none; }
+.about-credit-cards a { color: var(--accent, #4aa3ff); text-decoration: underline; text-underline-offset: 3px; }
+.about-credit-cards a:hover, .about-credit-cards a:focus-visible { color: #fff; }
+.about-credit-cards a:has(> .about-credit-logo) { text-decoration: none; }
+.about-credit-cards { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 12px; }
+.about-credit-card {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  justify-items: start;
+  width: min(100%, 340px);
+  padding: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: var(--card-radius, 12px);
+  background: rgba(255, 255, 255, 0.04);
+}
+.about-credit-card .about-credit-logo { width: 100%; max-width: 220px; height: auto; }
+.about-credit-card .hint { margin: 0; }
