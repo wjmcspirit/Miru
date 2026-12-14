@@ -11438,3 +11438,35 @@ html.television .shell > .topnav .nav-pill .nav .nav-label { font-size: 26px; }
 .subtitle-results strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .subtitle-body { padding: 18px 24px 24px; display: grid; gap: 12px; }
 .subtitle-body .subtitle-language { margin: 0; }
+
+/* ---- Television menu: bigger, and nothing scrolls through it -----------------------------------
+   The bar is fixed, and its old shade faded out over the height of the bar itself, so posters and
+   row titles showed through behind the logo and the menu. On the television the bar now has a solid
+   band the full height of the header (the page's own top padding follows the same figure), with a
+   short fade under it, and the menu is larger, in the way Wholphin and Plex draw it. */
+html.television {
+  --header-h: 112px;
+}
+html.television .shell > .topnav {
+  padding-top: 16px;
+}
+html.television .shell > .topnav::before {
+  height: calc(var(--header-h) + 36px);
+  background: linear-gradient(
+    180deg,
+    #0b0f19 0,
+    #0b0f19 var(--header-h),
+    rgba(11, 15, 25, 0) 100%
+  );
+}
+html.television .shell > .topnav .brand-wide { height: 68px; max-width: 280px; }
+html.television .shell > .topnav .rail-brand { height: 68px; }
+html.television .shell > .topnav .nav-pill { height: 80px; padding: 6px; }
+html.television .shell > .topnav .utility-pill { height: 80px; padding: 6px; }
+html.television .shell > .topnav .nav-pill .nav { padding: 0 16px; font-size: 28px; gap: 10px; height: 66px; min-height: 66px; }
+html.television .shell > .topnav .nav-pill .nav .nav-label { font-size: 28px; }
+html.television .shell > .topnav .nav svg { width: 34px; height: 34px; flex-basis: 34px; }
+html.television .shell > .topnav.nav-compact .nav-pill .nav { width: 70px; min-width: 70px; padding: 0; }
+html.television .shell > .topnav .utility-pill .nav { width: 66px; height: 66px; }
+html.television .shell > .topnav .rail-avatar { width: 52px; height: 52px; }
+html.television .shell > .topnav .rail-profile { width: 66px; height: 66px; }
