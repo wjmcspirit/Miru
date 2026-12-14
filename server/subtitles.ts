@@ -24,6 +24,8 @@ export interface SubtitleQuery {
   season?: number
   episode?: number
   language: string
+  /** OpenSubtitles' hash of the video file; a result made for this exact file is flagged. */
+  movieHash?: string
 }
 
 export interface SubtitleResult {
@@ -34,6 +36,8 @@ export interface SubtitleResult {
   downloads: number
   hearingImpaired: boolean
   fromTrusted: boolean
+  /** Made for this exact video file, so its timing fits. */
+  exactMatch: boolean
 }
 
 type Fetch = typeof fetch
@@ -82,6 +86,7 @@ export async function searchSubtitles(
   if (query.season != null) params.set("season_number", String(query.season))
   if (query.episode != null) params.set("episode_number", String(query.episode))
   if (query.year && query.season == null) params.set("year", String(query.year))
+  if (query.movieHash) params.set("moviehash", query.movieHash)
   params.set("order_by", "download_count")
   const response = await fetcher(`${API}/subtitles?${params}`, { headers: headers(creds) })
   if (!response.ok) await failure(response, "the search")
@@ -99,6 +104,7 @@ export async function searchSubtitles(
       downloads: Number(attributes.download_count) || 0,
       hearingImpaired: Boolean(attributes.hearing_impaired),
       fromTrusted: Boolean(attributes.from_trusted),
+      exactMatch: Boolean(attributes.moviehash_match),
     })
   }
   return results.slice(0, 20)
@@ -149,4 +155,28 @@ export async function downloadSubtitle(
 /** The name a downloaded subtitle is saved under, beside its video, so a scan finds it. */
 export function sidecarName(videoBase: string, language: string) {
   return `${videoBase}.${cleanLanguage(language).slice(0, 2)}.srt`
+}
+
+/**
+ * OpenSubtitles' file hash: the file's size plus every 64-bit word of its first and last 64 KB,
+ * as 16 hex digits. A subtitle made for this exact file comes back flagged as a match.
+ */
+export async function movieHash(file: string): Promise<string | null> {
+  const { open } = await import("node:fs/promises")
+  const handle = await open(file, "r").catch(() => null)
+  if (!handle) return null
+  try {
+    const { size } = await handle.stat()
+    if (size < 131072) return null
+    const mask = (1n << 64n) - 1n
+    let hash = BigInt(size)
+    const buffer = Buffer.alloc(65536)
+    for (const position of [0, size - 65536]) {
+      await handle.read(buffer, 0, 65536, position)
+      for (let offset = 0; offset < 65536; offset += 8) hash = (hash + buffer.readBigUInt64LE(offset)) & mask
+    }
+    return hash.toString(16).padStart(16, "0")
+  } finally {
+    await handle.close()
+  }
 }

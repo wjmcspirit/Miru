@@ -40,7 +40,7 @@ import { createLibraryMeta } from "./libraryMeta"
 import { TUVO_PRODUCT_VERSION } from "../shared/productVersion"
 import { fetchUpdateManifest, isNewerProductVersion, type UpdateArtifact } from "../shared/updateManifest"
 import { createFanartLogos } from "./fanart"
-import { downloadSubtitle, searchSubtitles, SubtitleError, sidecarName } from "./subtitles"
+import { downloadSubtitle, movieHash, searchSubtitles, SubtitleError, sidecarName } from "./subtitles"
 import { COLLECTIONS_LIBRARY_ID, createCollections, type CollectionIndex } from "./collections"
 import { createWorth, selectWorth, WORTH_LIMIT, WORTH_MIN_ROW, type WorthFilm } from "./worth"
 import { selectSimilar, SIMILAR_LIMIT } from "./similar"
@@ -3384,12 +3384,19 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
             season: isEpisode ? item.ParentIndexNumber ?? 1 : undefined,
             episode: isEpisode ? item.IndexNumber : undefined,
             language: q("language") || "en",
+            movieHash: (await movieHash(entry.file)) || undefined,
           })
-          // Closest to this file's own name first, then the most downloaded.
+          // Made for this exact file first; then closest to its name, camera recordings last.
           const words = (text: string) => new Set(text.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 1))
           const mine = words(path.basename(entry.file, path.extname(entry.file)))
-          const score = (name: string) => [...words(name)].filter((word) => mine.has(word)).length
-          results.sort((a, b) => score(b.release || b.name) - score(a.release || a.name) || b.downloads - a.downloads)
+          const score = (name: string) =>
+            [...words(name)].filter((word) => mine.has(word)).length - (/\b(cam|hdcam|ts|telesync|hdts)\b/i.test(name) ? 20 : 0)
+          results.sort(
+            (a, b) =>
+              Number(b.exactMatch) - Number(a.exactMatch) ||
+              score(b.release || b.name) - score(a.release || a.name) ||
+              b.downloads - a.downloads,
+          )
           sendJson(res, 200, { configured: true, results })
           return
         }
