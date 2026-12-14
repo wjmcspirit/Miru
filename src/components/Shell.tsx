@@ -70,6 +70,8 @@ export function Shell() {
       const utility = bar.querySelector<HTMLElement>(".utility-pill")
       if (!pill || !brand || !utility) return
       bar.classList.remove("nav-compact")
+      // The television keeps the names: its sizes are set to fit them.
+      if (document.documentElement.classList.contains("television")) return
       const style = getComputedStyle(bar)
       const pad = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0)
       const gap = parseFloat(style.columnGap) || 16

@@ -11450,13 +11450,13 @@ html.television {
 html.television .shell > .topnav {
   padding-top: 16px;
 }
-html.television .shell > .topnav .brand-wide { height: 68px; max-width: 280px; }
+html.television .shell > .topnav .brand-wide { height: 60px; max-width: 220px; }
 html.television .shell > .topnav .rail-brand { height: 68px; }
 html.television .shell > .topnav .nav-pill { height: 80px; padding: 6px; }
 html.television .shell > .topnav .utility-pill { height: 80px; padding: 6px; }
-html.television .shell > .topnav .nav-pill .nav { padding: 0 16px; font-size: 28px; gap: 10px; height: 66px; min-height: 66px; }
-html.television .shell > .topnav .nav-pill .nav .nav-label { font-size: 28px; }
-html.television .shell > .topnav .nav svg { width: 34px; height: 34px; flex-basis: 34px; }
+html.television .shell > .topnav .nav-pill .nav { padding: 0 12px; font-size: 24px; gap: 8px; height: 62px; min-height: 66px; }
+html.television .shell > .topnav .nav-pill .nav .nav-label { font-size: 24px; }
+html.television .shell > .topnav .nav svg { width: 30px; height: 30px; flex-basis: 30px; }
 html.television .shell > .topnav.nav-compact .nav-pill .nav { width: 70px; min-width: 70px; padding: 0; }
 html.television .shell > .topnav .utility-pill .nav { width: 66px; height: 66px; }
 html.television .shell > .topnav .rail-avatar { width: 52px; height: 52px; }
