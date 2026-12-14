@@ -29,6 +29,8 @@ export interface TuvoConfig {
   tmdbApiKey?: string
   /** A fanart.tv key for collection logos; same rules as the TMDb key. */
   fanartApiKey?: string
+  /** The language audio starts in when a title has several tracks (ISO 639, default English). */
+  audioLanguage?: string
   /** OpenSubtitles key for subtitle search, and the owner's own login for a bigger download allowance. */
   openSubtitlesApiKey?: string
   openSubtitlesUser?: string

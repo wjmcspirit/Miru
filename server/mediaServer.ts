@@ -17,6 +17,7 @@ import {
   TICKS,
   scanLibrary,
   subtitleOrdinal,
+  preferredAudioIndex,
   type LibraryEntry,
   type MediaItem,
   type MediaLibrary,
@@ -2235,10 +2236,8 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       if (!file) throw new Error("This item has no file to play.")
       const audioStreams = entry.streams.filter((stream) => stream.Type === "Audio")
       const subtitleStreams = entry.streams.filter((stream) => stream.Type === "Subtitle" && !stream.IsExternal)
-      const audioOrdinal = Math.max(
-        0,
-        audioParam != null ? audioStreams.findIndex((stream) => stream.Index === Number(audioParam)) : 0,
-      )
+      const wantedAudio = audioParam != null ? Number(audioParam) : preferredAudioIndex(entry.streams, options.store?.config().audioLanguage || "eng")
+      const audioOrdinal = Math.max(0, audioStreams.findIndex((stream) => stream.Index === wantedAudio))
       const burn = subtitleParam != null && Number(subtitleParam) >= 0
         ? subtitleStreams.findIndex((stream) => stream.Index === Number(subtitleParam))
         : -1
@@ -3958,6 +3957,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         }
         const playSessionId = randomBytes(16).toString("hex")
         const startTicks = Math.max(0, Number(body.StartTimeTicks) || 0)
+        const preferredAudio = preferredAudioIndex(entry.streams, options.store?.config().audioLanguage || "eng")
         // The client advertises HEVC only after checking that this device can decode it. A
         // server with no usable HEVC encoder still falls back to H.264 inside the transcoder.
         const hevc = body.SupportsHevc === true
@@ -3974,8 +3974,9 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         if (Number.isFinite(maxBitrate) && maxBitrate > 0) {
           params.set("MaxBitrate", String(Math.floor(maxBitrate)))
         }
-        const audioIndex = Number(body.AudioStreamIndex)
+        const audioIndex = body.AudioStreamIndex == null ? NaN : Number(body.AudioStreamIndex)
         if (Number.isFinite(audioIndex) && audioIndex >= 0) params.set("AudioStreamIndex", String(audioIndex))
+        else if (preferredAudio != null) params.set("AudioStreamIndex", String(preferredAudio))
         const subtitleIndex = Number(body.SubtitleStreamIndex)
         if (Number.isFinite(subtitleIndex) && subtitleIndex >= 0) {
           params.set("SubtitleStreamIndex", String(subtitleIndex))
@@ -3984,7 +3985,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         const transcodingUrl = `/Videos/${entry.item.Id}/master.m3u8?${params.toString()}`
         sendJson(res, 200, {
           PlaySessionId: playSessionId,
-          MediaSources: [{ ...source, TranscodingUrl: transcodingUrl }],
+          MediaSources: [{ ...source, DefaultAudioStreamIndex: preferredAudio ?? source.DefaultAudioStreamIndex, TranscodingUrl: transcodingUrl }],
         })
         return
       }

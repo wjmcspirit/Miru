@@ -1914,7 +1914,12 @@ export async function openPlayback(options: {
     })
     const source = probe.MediaSources?.[0]
     if (!source) throw new Error("Jellyfin did not return a playable version of this title.")
-    const friendly = browserCanPlay(source, options.audioStreamIndex, native, hevcCapable)
+    // A file whose preferred audio track is not its first cannot be played straight from the file,
+    // because a player starts on the first track. The server's own stream starts on the right one.
+    const firstAudio = streamByType(source, "Audio")?.Index
+    const wrongFirstTrack =
+      options.audioStreamIndex == null && source.DefaultAudioStreamIndex != null && firstAudio != null && source.DefaultAudioStreamIndex !== firstAudio
+    const friendly = !wrongFirstTrack && browserCanPlay(source, options.audioStreamIndex, native, hevcCapable)
     const direct = friendly ? directPlaybackPlan(options.itemId, source, probe.PlaySessionId, native) : null
     if (direct) {
       return {
