@@ -418,6 +418,13 @@ export function SettingsPage() {
           <p className="settings-product">TUVO</p>
           <p>Version {APP_VERSION}</p>
           <p className="eyebrow">Beta</p>
+          <div className="settings-block">
+            <p className="hint">
+              This product uses the TMDB API but is not endorsed or certified by TMDB. Movie and show
+              information and pictures come from TMDB (themoviedb.org). Some logos and artwork come
+              from fanart.tv.
+            </p>
+          </div>
           {Capacitor.isNativePlatform() && (
             <>
               <div className="actions">
