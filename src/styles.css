@@ -11372,15 +11372,15 @@ html:not(.handheld) .shell .live-hero {
    on the big screen. A television gets the menu, the hero copy, the row headings and the card
    titles at the larger sizes a ten-foot app uses (about 1.4x the desktop text). */
 html.television .shell > .topnav .brand-wide { height: 56px; max-width: 232px; }
-html.television .shell > .topnav .nav-pill .nav { padding: 0 18px; font-size: 20px; gap: 10px; height: 48px; min-height: 48px; }
-html.television .shell > .topnav .nav svg { width: 24px; height: 24px; flex-basis: 24px; }
-html.television .shell > .topnav .nav-pill { height: 58px; }
-html.television .shell > .topnav.nav-compact .nav-pill .nav { width: 50px; min-width: 50px; padding: 0; }
+html.television .shell > .topnav .nav-pill .nav { padding: 0 16px; font-size: 26px; gap: 10px; height: 56px; min-height: 56px; }
+html.television .shell > .topnav .nav svg { width: 28px; height: 28px; flex-basis: 28px; }
+html.television .shell > .topnav .nav-pill { height: 66px; }
+html.television .shell > .topnav.nav-compact .nav-pill .nav { width: 58px; min-width: 58px; padding: 0; }
 html.television .shell .hero.plex .overview,
-html.television .shell .live-hero-overview { font-size: 20px; line-height: 1.5; }
+html.television .shell .live-hero-overview { font-size: 24px; line-height: 1.45; }
 html.television .shell .hero.plex .hero-split-meta,
 html.television .shell .live-hero-meta,
-html.television .shell .live-hero-episode { font-size: 18px; }
-html.television .row-head h2 { font-size: 26px; }
-html.television .card-title { font-size: 18px; }
-html.television .card-sub { font-size: 16px; }
+html.television .shell .live-hero-episode { font-size: 22px; }
+html.television .row-head h2 { font-size: 34px; }
+html.television .card-title { font-size: 22px; }
+html.television .card-sub { font-size: 18px; }
