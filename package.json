@@ -38,6 +38,7 @@
     "server:exe": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File installer/build.ps1",
     "servercheck": "esbuild tools/mediaServerCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.tuvo/mediaServerCheck.mjs && node node_modules/.tuvo/mediaServerCheck.mjs",
     "updatemanifestcheck": "esbuild tools/updateManifestCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.tuvo/updateManifestCheck.mjs && node node_modules/.tuvo/updateManifestCheck.mjs",
+    "subtitlecheck": "esbuild tools/subtitleCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.tuvo/subtitleCheck.mjs && node node_modules/.tuvo/subtitleCheck.mjs",
     "skipcheck": "esbuild tools/skipCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.tuvo/skipCheck.mjs && node node_modules/.tuvo/skipCheck.mjs",
     "introdbcheck": "esbuild tools/introDbCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.tuvo/introDbCheck.mjs && node node_modules/.tuvo/introDbCheck.mjs",
     "preview": "vite preview",

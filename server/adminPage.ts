@@ -288,6 +288,12 @@ function fanartLine() {
   return 'No key is saved yet. Collections show their name in type until one is added.';
 }
 
+function openSubtitlesLine() {
+  const os = (state && state.openSubtitles) || {};
+  if (os.saved) return 'A key is saved' + (os.hasLogin ? ' with the login for ' + os.user + '.' : '.') + ' Nothing saved is shown again; type new values to replace them.';
+  return 'No key is saved yet. Subtitle search stays off until one is added.';
+}
+
 function tmdbValue() {
   const tmdb = (state && state.tmdb) || {};
   if (tmdb.fromEnvironment) return 'Key from the environment';
@@ -775,6 +781,15 @@ function renderMetadataSection() {
     '<p class="hint" id="fanart-state">' + esc(fanartLine()) + '</p>' +
     '<div class="actions"><span class="spacer"></span>' + (state.fanart && state.fanart.saved ? '<button class="btn small ghost" id="fanart-remove" type="button">Remove saved key</button>' : '') + '<button class="btn primary" id="fanart-save" type="button">Save key</button></div>' +
     '<div class="hint" id="fanart-note"></div><div class="error" id="fanart-err"></div>' +
+  '</div><div class="block"><h3>Subtitles (OpenSubtitles)</h3>' +
+    '<p class="hint">Lets a viewer search for a subtitle and save it beside the video. Create a free API consumer at opensubtitles.com and paste its key. Adding your own OpenSubtitles login is optional and gives you a larger daily download allowance.</p>' +
+    '<div class="field"><label for="os-key">OpenSubtitles API key</label>' +
+      '<div class="key-row"><input id="os-key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste the API key" /><button class="btn small ghost" id="os-reveal" type="button">Show</button></div></div>' +
+    '<div class="field"><label for="os-user">OpenSubtitles username (optional)</label><input id="os-user" type="text" autocomplete="off" spellcheck="false" /></div>' +
+    '<div class="field"><label for="os-pass">OpenSubtitles password (optional)</label><input id="os-pass" type="password" autocomplete="off" spellcheck="false" /></div>' +
+    '<p class="hint" id="os-state">' + esc(openSubtitlesLine()) + '</p>' +
+    '<div class="actions"><span class="spacer"></span>' + (state.openSubtitles && state.openSubtitles.saved ? '<button class="btn small ghost" id="os-remove" type="button">Remove saved key and login</button>' : '') + '<button class="btn primary" id="os-save" type="button">Save</button></div>' +
+    '<div class="hint" id="os-note"></div><div class="error" id="os-err"></div>' +
   '</div></section>';
 }
 
@@ -1052,6 +1067,53 @@ function wire(view) {
       } catch (error) {
         target.textContent = error.message;
         button.disabled = false;
+      }
+    };
+    const osKey = document.getElementById('os-key');
+    const osReveal = document.getElementById('os-reveal');
+    osReveal.onclick = () => {
+      const showing = osKey.type === 'text';
+      osKey.type = showing ? 'password' : 'text';
+      osReveal.textContent = showing ? 'Show' : 'Hide';
+    };
+    document.getElementById('os-save').onclick = async () => {
+      const target = document.getElementById('os-err');
+      target.textContent = '';
+      const userBox = document.getElementById('os-user');
+      const passBox = document.getElementById('os-pass');
+      if (!osKey.value.trim() && !userBox.value.trim()) {
+        target.textContent = 'Enter the OpenSubtitles key first.';
+        return;
+      }
+      const button = document.getElementById('os-save');
+      button.disabled = true;
+      try {
+        await api('/opensubtitles', { method: 'POST', body: JSON.stringify({ key: osKey.value, user: userBox.value, password: passBox.value }) });
+        osKey.value = '';
+        osKey.type = 'password';
+        userBox.value = '';
+        passBox.value = '';
+        await load();
+        const note = document.getElementById('os-note');
+        if (note) note.textContent = 'Saved. Subtitle search is now on.';
+      } catch (error) {
+        target.textContent = error.message;
+        button.disabled = false;
+      }
+    };
+    const osRemove = document.getElementById('os-remove');
+    if (osRemove) osRemove.onclick = async () => {
+      const target = document.getElementById('os-err');
+      target.textContent = '';
+      osRemove.disabled = true;
+      try {
+        await api('/opensubtitles', { method: 'POST', body: JSON.stringify({ remove: true }) });
+        await load();
+        const note = document.getElementById('os-note');
+        if (note) note.textContent = 'Saved key and login removed.';
+      } catch (error) {
+        target.textContent = error.message;
+        osRemove.disabled = false;
       }
     };
     const fanartRemove = document.getElementById('fanart-remove');

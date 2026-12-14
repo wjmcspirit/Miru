@@ -29,6 +29,10 @@ export interface TuvoConfig {
   tmdbApiKey?: string
   /** A fanart.tv key for collection logos; same rules as the TMDb key. */
   fanartApiKey?: string
+  /** OpenSubtitles key for subtitle search, and the owner's own login for a bigger download allowance. */
+  openSubtitlesApiKey?: string
+  openSubtitlesUser?: string
+  openSubtitlesPassword?: string
   /** Tunarr endpoints used by Tuvo Server's standalone Live TV library. */
   tunarrPlaylistUrl?: string
   tunarrXmltvUrl?: string
