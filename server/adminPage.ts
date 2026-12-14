@@ -411,7 +411,12 @@ function renderSetup() {
     body =
       '<div class="card"><header><h2>Scanning your library</h2></header>' +
       '<p class="hint" id="scan-line">Reading your folders. A large library takes a minute the first time.</p>' +
-      '<div class="actions"><button class="btn primary" id="to-dash" disabled>Open settings</button></div></div>';
+      '<div class="actions"><button class="btn primary" id="to-dash" disabled>Open settings</button></div></div>' +
+      '<div class="card"><header><h2>What to do next</h2></header>' +
+      '<p class="hint"><strong>1. Open TUVO on your TV or phone.</strong> It finds this computer by itself on your home Wi-Fi. Sign in with the account name you just chose.</p>' +
+      '<p class="hint" style="margin-top:10px"><strong>2. Add the free keys (optional, 5 minutes).</strong> They are what give TUVO its posters, cast, logos and subtitles. Without them your library still plays, it just looks plainer. Open Settings, then Metadata:</p>' +
+      '<ul class="hint" style="margin:8px 0 0 18px"><li><strong>The Movie Database (TMDb)</strong>: synopses, cast and posters. Free account at themoviedb.org, under Settings, API.</li><li><strong>fanart.tv</strong>: title logos and collection art. Free account at fanart.tv.</li><li><strong>OpenSubtitles</strong>: subtitle search from the player. Free account at opensubtitles.com, under API consumers.</li></ul>' +
+      '<p class="hint" style="margin-top:10px">Each key is yours alone and stays on this computer. Nothing is sent anywhere else.</p></div>';
   }
 
   root.innerHTML =
