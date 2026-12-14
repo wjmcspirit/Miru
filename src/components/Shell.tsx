@@ -76,13 +76,26 @@ export function Shell() {
       // The pill is centred between two equal-share columns, so what it may take is the width left by
       // the wider of the two outer blocks on each side of it.
       const side = Math.max(brand.offsetWidth, utility.offsetWidth)
-      const room = bar.clientWidth - pad - 2 * side - 2 * gap
-      if (pill.scrollWidth > room) bar.classList.add("nav-compact")
+      // A margin on top of the measured room: the pill also has a ceiling of its own in the style
+      // sheet, so a pill that is wider than what it is allowed to draw is compact too, not clipped.
+      const room = bar.clientWidth - pad - 2 * side - 2 * gap - 24
+      if (pill.scrollWidth > Math.min(room, pill.clientWidth) + 1) bar.classList.add("nav-compact")
     }
     fit()
     const observer = new ResizeObserver(fit)
     observer.observe(bar)
-    return () => observer.disconnect()
+    // The labels are drawn in a web font that arrives after the first measure, and a television
+    // changes its scale after the window is first laid out: measure again when either settles.
+    void document.fonts?.ready.then(fit)
+    window.addEventListener("resize", fit)
+    window.addEventListener("load", fit)
+    const later = window.setTimeout(fit, 1500)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener("resize", fit)
+      window.removeEventListener("load", fit)
+      window.clearTimeout(later)
+    }
   }, [rail.length])
 
   function libraryNavIcon(library: (typeof libraries)[number], size = icon) {
