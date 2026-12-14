@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useLogoTone } from "./useLogoTone"
 import { Link } from "react-router-dom"
 import * as api from "../lib/api"
@@ -93,8 +93,16 @@ export function LiveTvRow({
     return () => window.clearInterval(timer)
   }, [])
 
+  // A fresh random order each time the page loads. Each channel keeps its draw while the row stays
+  // mounted, so the guide refresh and the clock tick never reshuffle cards under the viewer.
+  const draws = useRef(new Map<string, number>())
   const airing = useMemo(
-    () => channels.map((channel) => ({ channel, program: programAt(programs, channel.Id, now, channel.Name) })),
+    () => [...channels]
+      .sort((a, b) => {
+        for (const id of [a.Id, b.Id]) if (!draws.current.has(id)) draws.current.set(id, Math.random())
+        return draws.current.get(a.Id)! - draws.current.get(b.Id)!
+      })
+      .map((channel) => ({ channel, program: programAt(programs, channel.Id, now, channel.Name) })),
     [channels, programs, now],
   )
 
