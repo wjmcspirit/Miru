@@ -9542,7 +9542,7 @@ body .stage { display: none !important; }
   backdrop-filter: blur(16px);
   box-shadow: 0 10px 32px rgba(0, 0, 0, 0.38);
 }
-.shell > .topnav .nav-pill { grid-column: 2; max-width: calc(100vw - 460px); overflow-x: auto; scrollbar-width: none; }
+.shell > .topnav .nav-pill { grid-column: 2; max-width: none; overflow: visible; scrollbar-width: none; }
 .shell > .topnav .nav-pill::-webkit-scrollbar { display: none; width: 0; height: 0; }
 .shell > .topnav .utility-pill { grid-column: 3; justify-self: end; gap: 2px; }
 
@@ -9621,7 +9621,7 @@ body .stage { display: none !important; }
 @media (max-width: 1100px) {
   .shell > .topnav { padding-left: 20px; padding-right: 20px; }
   .shell > .topnav .brand-wide { height: 44px; max-width: 176px; }
-  .shell > .topnav .nav-pill { max-width: calc(100vw - 380px); }
+  .shell > .topnav .nav-pill { max-width: none; overflow: visible; }
   .shell > .topnav .nav-pill .nav { padding: 0 12px; font-size: 14px; }
 }
 
