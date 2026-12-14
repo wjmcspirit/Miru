@@ -3394,10 +3394,17 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
           results.sort(
             (a, b) =>
               Number(b.exactMatch) - Number(a.exactMatch) ||
+              Number(a.aiTranslated) - Number(b.aiTranslated) ||
               score(b.release || b.name) - score(a.release || a.name) ||
               b.downloads - a.downloads,
           )
-          sendJson(res, 200, { configured: true, results })
+          // Say when the file already carries subtitles in the language asked for.
+          const wanted = (q("language") || "en").slice(0, 2).toLowerCase()
+          const names: Record<string, string[]> = { en: ["eng", "en"], es: ["spa", "es"], fr: ["fre", "fra", "fr"], de: ["ger", "deu", "de"], it: ["ita", "it"], pt: ["por", "pt"], ja: ["jpn", "ja"], ko: ["kor", "ko"], zh: ["chi", "zho", "zh"] }
+          const codes = names[wanted] || [wanted]
+          const have = entry.streams.some((stream) => stream.Type === "Subtitle" && codes.includes((stream.Language || "").toLowerCase())) ||
+            entry.subtitles.some((subtitle) => codes.includes(subtitle.language.toLowerCase()))
+          sendJson(res, 200, { configured: true, results, alreadyHas: have })
           return
         }
         if (method === "POST") {
