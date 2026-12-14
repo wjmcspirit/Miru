@@ -40,6 +40,7 @@ import { createLibraryMeta } from "./libraryMeta"
 import { TUVO_PRODUCT_VERSION } from "../shared/productVersion"
 import { fetchUpdateManifest, isNewerProductVersion, type UpdateArtifact } from "../shared/updateManifest"
 import { createFanartLogos } from "./fanart"
+import { downloadSubtitle, searchSubtitles, SubtitleError, sidecarName } from "./subtitles"
 import { COLLECTIONS_LIBRARY_ID, createCollections, type CollectionIndex } from "./collections"
 import { createWorth, selectWorth, WORTH_LIMIT, WORTH_MIN_ROW, type WorthFilm } from "./worth"
 import { selectSimilar, SIMILAR_LIMIT } from "./similar"
@@ -2612,6 +2613,16 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
           const saved = Boolean((options.store?.config().fanartApiKey || "").trim())
           return { configured: environment || saved, saved, fromEnvironment: environment }
         },
+        openSubtitles: () => {
+          const config = options.store?.config()
+          const saved = Boolean((config?.openSubtitlesApiKey || "").trim())
+          return {
+            configured: saved,
+            saved,
+            hasLogin: Boolean(config?.openSubtitlesUser && config?.openSubtitlesPassword),
+            user: config?.openSubtitlesUser || "",
+          }
+        },
         scan: () => scanJob.state(),
         skip: {
           series: () =>
@@ -3339,6 +3350,57 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
 
       if (!parts[3] && method === "GET") {
         sendJson(res, 200, await metadata.forItem(metaItem))
+        return
+      }
+    }
+
+    /**
+     * Subtitle search for one title, and saving a chosen one beside its video. A saved file is picked
+     * up by the library's folder watch like any other sidecar subtitle.
+     */
+    if (parts[0] === "tuvo" && parts[1] === "subtitles" && parts[2]) {
+      const entry = library.entries.get(parts[2])
+      if (!entry || !canSeeEntry(entry) || !entry.file) {
+        notFound(res)
+        return
+      }
+      const config = options.store?.config()
+      const apiKey = (config?.openSubtitlesApiKey || "").trim()
+      if (!apiKey) {
+        sendJson(res, 200, { configured: false, results: [] })
+        return
+      }
+      const creds = { apiKey, username: config?.openSubtitlesUser, password: config?.openSubtitlesPassword }
+      try {
+        if (method === "GET") {
+          const item = entry.item
+          const isEpisode = item.Type === "Episode"
+          const ids = item.ProviderIds || {}
+          const results = await searchSubtitles(creds, {
+            title: (isEpisode ? item.SeriesName : item.Name) || item.Name || "",
+            year: isEpisode ? undefined : item.ProductionYear,
+            tmdbId: isEpisode ? undefined : ids.Tmdb || ids.tmdb,
+            imdbId: ids.Imdb || ids.imdb,
+            season: isEpisode ? item.ParentIndexNumber ?? 1 : undefined,
+            episode: isEpisode ? item.IndexNumber : undefined,
+            language: q("language") || "en",
+          })
+          sendJson(res, 200, { configured: true, results })
+          return
+        }
+        if (method === "POST") {
+          const body = await readJson(req)
+          const language = String(body.language || "en")
+          const { text, remaining } = await downloadSubtitle(creds, Number(body.fileId))
+          const target = path.join(path.dirname(entry.file), sidecarName(path.basename(entry.file, path.extname(entry.file)), language))
+          await fs.writeFile(target, text, "utf8")
+          log(`Saved subtitle ${path.basename(target)}`)
+          sendJson(res, 200, { ok: true, file: path.basename(target), remaining })
+          return
+        }
+      } catch (error) {
+        const status = error instanceof SubtitleError ? error.status : 500
+        sendJson(res, status, { message: error instanceof Error ? error.message : "Subtitle search failed." })
         return
       }
     }

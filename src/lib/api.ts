@@ -673,6 +673,24 @@ export function genres(userId: string, parentId: string) {
   return jf<ItemList>(`/Genres?${params}`)
 }
 
+export interface SubtitleSearch {
+  configured: boolean
+  results: { fileId: number; name: string; language: string; release: string; downloads: number; hearingImpaired: boolean }[]
+}
+
+/** Subtitles OpenSubtitles offers for one title, searched by this server. */
+export function searchSubtitles(itemId: string, language: string) {
+  return request<SubtitleSearch>(`/tuvo/subtitles/${encodeURIComponent(itemId)}?language=${encodeURIComponent(language)}`)
+}
+
+/** Saves one found subtitle beside the title's video file. */
+export function saveSubtitle(itemId: string, fileId: number, language: string) {
+  return request<{ ok: boolean; file: string }>(`/tuvo/subtitles/${encodeURIComponent(itemId)}`, {
+    method: "POST",
+    body: JSON.stringify({ fileId, language }),
+  })
+}
+
 /** One random title of a genre in a library, for the picture on that genre's tile. */
 export function genreSample(userId: string, parentId: string, genreId: string, types: string) {
   const params = new URLSearchParams({

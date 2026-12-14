@@ -1,9 +1,10 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { MediaImage, PosterCard } from "../components/Cards"
-import { CheckIcon, HeartIcon, InfoIcon, PlayIcon, RewindIcon, SeasonIcon } from "../components/Icons"
+import { CaptionsIcon, CheckIcon, HeartIcon, InfoIcon, PlayIcon, RewindIcon, SeasonIcon } from "../components/Icons"
 import { TrailerButton } from "../components/TrailerButton"
 import { MediaInfo } from "../components/MediaInfo"
+import { SubtitleFinder } from "../components/SubtitleFinder"
 import { MetaLine, MetaText, SEPARATOR } from "../components/Meta"
 import { RatingAction, RatingBadges, externalScore } from "../components/Rating"
 import { Row } from "../components/Row"
@@ -39,6 +40,7 @@ export function ItemPage() {
   /** Which action in the band is being written right now, for the guard these buttons need. */
   const saving = useRef("")
   const [infoOpen, setInfoOpen] = useState(false)
+  const [subtitlesOpen, setSubtitlesOpen] = useState(false)
   // Bumped when a show or season is marked watched or unwatched: their episodes live in the
   // body below, so the row and the season progress have to read them again rather than keep the
   // state from before the folder was toggled.
@@ -310,6 +312,12 @@ export function ItemPage() {
           Media info
         </button>
       )}
+      {(item.Type === "Movie" || item.Type === "Episode") && (
+        <button className="btn icon-btn" type="button" onClick={() => setSubtitlesOpen(true)}>
+          <CaptionsIcon size={16} />
+          Subtitles
+        </button>
+      )}
     </>
   )
   // A film and a show use the same compact row as Home's feature: one orange Play pill and a
@@ -351,6 +359,12 @@ export function ItemPage() {
         <button className="btn action-circle" type="button" onClick={() => setInfoOpen(true)} aria-label="Media info">
           <InfoIcon size={20} />
           <span className="action-tooltip" aria-hidden="true">Media info</span>
+        </button>
+      )}
+      {(item.Type === "Movie" || item.Type === "Episode") && (
+        <button className="btn action-circle" type="button" onClick={() => setSubtitlesOpen(true)} aria-label="Find subtitles">
+          <CaptionsIcon size={20} />
+          <span className="action-tooltip" aria-hidden="true">Subtitles</span>
         </button>
       )}
       <RatingAction item={item} iconOnly tooltip="Rate" />
@@ -425,6 +439,7 @@ export function ItemPage() {
         </header>
       )}
       {infoOpen && <MediaInfo item={item} onClose={() => setInfoOpen(false)} />}
+      {subtitlesOpen && <SubtitleFinder item={item} onClose={() => setSubtitlesOpen(false)} />}
       <ItemBody
         item={item}
         meta={meta}

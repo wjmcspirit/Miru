@@ -38,6 +38,8 @@ export interface AdminBridge {
   /** Whether TMDb has a key, and whether an environment variable overrides a saved one. */
   tmdb: () => { configured: boolean; saved: boolean; fromEnvironment: boolean }
   fanart: () => { configured: boolean; saved: boolean; fromEnvironment: boolean }
+  /** Whether OpenSubtitles has a key, and whether the owner's own login is saved too. */
+  openSubtitles: () => { configured: boolean; saved: boolean; hasLogin: boolean; user: string }
   scan: () => ScanState
   /** Starts a scan unless one is running; the answer says which. */
   startScan: () => { started: boolean; state: ScanState }
@@ -325,6 +327,7 @@ export async function handleAdmin(
       // Only whether a key exists is ever sent: the key itself stays on the server.
       tmdb: bridge.tmdb(),
       fanart: bridge.fanart(),
+      openSubtitles: bridge.openSubtitles(),
       tunarrPlaylistUrl: current.tunarrPlaylistUrl || "",
       tunarrXmltvUrl: current.tunarrXmltvUrl || "",
       folders: stats.folders,
@@ -574,6 +577,45 @@ export async function handleAdmin(
     }
     await bridge.persist({ ...current, fanartApiKey: key })
     json(res, 200, { ok: true, ...bridge.fanart() })
+    return true
+  }
+
+  if (route === "/opensubtitles" && method === "POST") {
+    const payload = await body(req)
+    const current = bridge.config()
+    if (payload.remove === true) {
+      const next = { ...current }
+      delete next.openSubtitlesApiKey
+      delete next.openSubtitlesUser
+      delete next.openSubtitlesPassword
+      await bridge.persist(next)
+      json(res, 200, { ok: true, ...bridge.openSubtitles() })
+      return true
+    }
+    const key = typeof payload.key === "string" ? payload.key.trim() : ""
+    const user = typeof payload.user === "string" ? payload.user.trim() : ""
+    const password = typeof payload.password === "string" ? payload.password : ""
+    if (!key && !current.openSubtitlesApiKey) {
+      json(res, 400, { error: "Enter your OpenSubtitles API key first." })
+      return true
+    }
+    if (key && (key.length > 400 || /\s/.test(key))) {
+      json(res, 400, { error: "That does not look like an OpenSubtitles API key." })
+      return true
+    }
+    if (user.length > 200 || password.length > 400) {
+      json(res, 400, { error: "That login is too long." })
+      return true
+    }
+    const next = { ...current }
+    if (key) next.openSubtitlesApiKey = key
+    // An empty login box leaves a saved login as it is; a new name and password replace it.
+    if (user && password) {
+      next.openSubtitlesUser = user
+      next.openSubtitlesPassword = password
+    }
+    await bridge.persist(next)
+    json(res, 200, { ok: true, ...bridge.openSubtitles() })
     return true
   }
 
