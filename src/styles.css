@@ -9952,7 +9952,7 @@ body .stage { display: none !important; }
   gap: 40px;
   height: auto;
   min-height: calc(var(--live-card-w) * 9 / 16 + 36px);
-  padding: 18px 24px 18px 24px;
+  padding: 18px 24px 44px 24px;
   background: transparent;
   overflow: visible;
 }
@@ -11234,7 +11234,7 @@ html:not(.handheld) .shell .live-hero {
 
 /* Live hero: longer synopsis, click for the full text */
 /* Same synopsis as every other hero: 15px, 1.55 line height, three lines, 58ch wide. */
-.shell .live-hero-overview { max-width: 58ch; -webkit-line-clamp: 3; font-size: 15px; line-height: 1.55; }
+.shell .live-hero-overview { max-width: 58ch; -webkit-line-clamp: 2; font-size: 15px; line-height: 1.55; }
 .live-hero-overview-btn { background: none; border: 0; padding: 0; text-align: left; font: inherit; cursor: pointer; }
 .live-hero-overview-btn:hover, .live-hero-overview-btn:focus-visible { color: #fff; }
 .live-synopsis-backdrop { position: fixed; inset: 0; z-index: 300; display: grid; place-items: center; background: rgba(5, 8, 15, 0.7); }
