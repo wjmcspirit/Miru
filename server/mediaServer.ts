@@ -2277,7 +2277,12 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         const audioCodec = (audioStreams[audioOrdinal]?.Codec || "").toLowerCase()
         // AAC already fits both containers. Copy it so the first sound is not waiting on a
         // second encoder; everything else becomes stereo AAC.
-        if (audioCodec === "aac") args.push("-c:a", "copy")
+        // A copied track cannot start between its own packets: after a seek it begins at the
+        // keyframe before the requested time and plays seconds ahead of the picture. So a copy is
+        // only used from the start; after a seek or resume the sound is encoded to land on time.
+        const seeking = startTicks > TICKS / 2
+        if (audioCodec === "aac" && !seeking) args.push("-c:a", "copy")
+        else if (audioCodec === "aac") args.push("-c:a", "aac", "-b:a", "384k")
         else args.push("-c:a", "aac", "-b:a", "192k", "-ac", "2")
       }
       args.push("-f", "hls", "-hls_time", outputCodec === "hevc" ? "2" : "4")
