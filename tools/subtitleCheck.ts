@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
-import { downloadSubtitle, searchSubtitles, sidecarName } from "../server/subtitles"
+import { downloadSubtitle, movieHash, searchSubtitles, sidecarName } from "../server/subtitles"
+import { writeFileSync } from "node:fs"
 
 const creds = { apiKey: "test-key", username: "u", password: "p" }
 const calls: string[] = []
@@ -29,4 +30,8 @@ assert.ok(file.text.includes("Hi"))
 assert.equal(file.remaining, 7)
 await assert.rejects(downloadSubtitle(creds, 0, fake))
 assert.equal(sidecarName("Film (2001)", "EN"), "Film (2001).en.srt")
+writeFileSync("/tmp/hashtest.bin", Buffer.alloc(200000, 1))
+const hash = await movieHash("/tmp/hashtest.bin")
+assert.equal(hash?.length, 16)
+assert.equal(await movieHash("/tmp/does-not-exist.bin"), null)
 console.log("Subtitle search checks passed")

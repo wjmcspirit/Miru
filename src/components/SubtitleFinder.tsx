@@ -11,6 +11,7 @@ interface Found {
   release: string
   downloads: number
   hearingImpaired: boolean
+  exactMatch?: boolean
 }
 
 const LANGUAGES: [string, string][] = [
@@ -117,7 +118,7 @@ export function SubtitleFinder({ item, onClose, inline = false }: { item: Item; 
                   <div>
                     <strong>{found.release || found.name}</strong>
                     <span className="hint">
-                      {found.downloads.toLocaleString()} downloads{found.hearingImpaired ? " · hearing impaired" : ""}
+                      {found.exactMatch ? "Exact match for your file · " : ""}{found.downloads.toLocaleString()} downloads{found.hearingImpaired ? " · hearing impaired" : ""}
                     </span>
                   </div>
                   <button className="btn tiny" type="button" disabled={saving !== null} onClick={() => void save(found)}>
