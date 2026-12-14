@@ -16,6 +16,7 @@ import { nativeEngine, nativePlayer } from "../lib/nativePlayer"
 import { warmMedia } from "../lib/preload"
 import { isTrailerItem } from "../lib/trailer"
 import { pickTrickplay, segmentAt, segmentEnd, segmentKey, segmentLabel } from "../lib/segments"
+import { SubtitleFinder } from "../components/SubtitleFinder"
 import { isLiveTvChannel } from "../lib/liveTv"
 import { playbackStep, skipAction, skipMode, startTicks, type PlaybackMark } from "../lib/playback"
 import { itemCardHref } from "../lib/seasons"
@@ -101,6 +102,7 @@ export function PlayerPage() {
   // A control asked for while its bar was still inert, waiting for the commit that can focus it.
   const pendingFocus = useRef<HTMLElement | null>(null)
   const [item, setItem] = useState<Item | null>(null)
+  const [findingSubtitles, setFindingSubtitles] = useState(false)
   // The item the current player was built for. A native chain moves the picture on to another
   // episode inside that same player, so this stays on the episode that was opened while `item`
   // follows what is on screen now.
@@ -2446,6 +2448,11 @@ export function PlayerPage() {
                   {option.burn ? " · burn in" : ""}
                 </button>
               ))}
+              {item && (item.Type === "Movie" || item.Type === "Episode") && (
+                <button type="button" onClick={() => setFindingSubtitles(true)}>
+                  Find more subtitles…
+                </button>
+              )}
             </Menu>
           )}
           {menu === "audio" && plan && (
@@ -2474,6 +2481,7 @@ export function PlayerPage() {
           )}
         </div>
       </div>
+      {findingSubtitles && item && <SubtitleFinder item={item} inline onClose={() => setFindingSubtitles(false)} />}
       </div>
   )
 }
