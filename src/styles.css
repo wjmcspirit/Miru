@@ -11318,3 +11318,51 @@ html:not(.handheld) .shell .live-hero {
 .shell .live-hero-title { display: flex; align-items: flex-start; width: 100%; margin: 0; }
 .shell .live-hero-title .logo-title { width: min(100%, 560px); height: 132px; object-fit: contain; object-position: left center; }
 .shell .live-hero-title h1 { margin: 0; }
+
+/* Genres: a wall of picture tiles, one for each genre of a library. */
+.genre-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 18px;
+  padding: 8px var(--strip-pad) 40px;
+}
+.genre-tile {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: var(--card-radius, 8px);
+  background: #101216;
+  color: #fff;
+  text-decoration: none;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.32);
+}
+.genre-tile-art {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+}
+.genre-tile::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, rgba(5, 8, 12, 0.82), rgba(5, 8, 12, 0.12) 60%);
+}
+.genre-tile-name {
+  position: relative;
+  z-index: 1;
+  padding: 14px 16px;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.genre-tile:focus-visible,
+.genre-tile.dpad-focus,
+.genre-tile:hover {
+  outline: 3px solid var(--ds-blue, #1aa7ff);
+  outline-offset: 2px;
+}
+.genres-page { padding-top: 28px; }
+.genres-page .library-head { padding-inline: var(--strip-pad); }

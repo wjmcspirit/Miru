@@ -355,6 +355,16 @@ export function ViewIcon(props: IconProps) {
   )
 }
 
+export function GenreIcon(props: IconProps) {
+  return (
+    <Base {...props}>
+      <path d="M4 8.5 12 4l8 4.5-8 4.5z" />
+      <path d="m4 12.5 8 4.5 8-4.5" />
+      <path d="m4 16.5 8 4.5 8-4.5" />
+    </Base>
+  )
+}
+
 export function ListIcon(props: IconProps) {
   return (
     <Base {...props}>

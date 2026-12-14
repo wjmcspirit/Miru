@@ -12,6 +12,7 @@ import { ConnectPage } from "./pages/Connect"
 import { FavoritesPage } from "./pages/Favorites"
 import { HomePage } from "./pages/Home"
 import { ItemPage } from "./pages/Item"
+import { GenresPage } from "./pages/Genres"
 import { LibraryPage } from "./pages/Library"
 import { LoginPage } from "./pages/Login"
 import { ManagePage } from "./pages/Manage"
@@ -63,6 +64,7 @@ export function App() {
       <Route element={<RequireAuth />}>
         <Route path="/" element={<HomePage />} />
         <Route path="/library/:id" element={<LibraryPage />} />
+        <Route path="/library/:id/genres" element={<GenresPage />} />
         <Route path="/item/:id" element={<ItemPage />} />
         {/* A person's page is their own screen rather than a library item: it is made of the
             provider's facts and the library's own copies of their work. */}

@@ -1140,6 +1140,11 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     return false
   }
 
+  /** A genre's id: its name, lower-cased and encoded, so the same genre has the same id on every run. */
+  function genreIdOf(name: string) {
+    return `genre-${encodeURIComponent(name.trim().toLowerCase())}`
+  }
+
   function sortValue(entry: LibraryEntry, item: MediaItem, field: string): string | number {
     switch (field) {
       case "sortname":
@@ -1189,6 +1194,8 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         const played = Date.parse(store.get(viewerId(), item.Id).LastPlayedDate || "")
         return Number.isFinite(played) ? played : 0
       }
+      case "playcount":
+        return store.get(viewerId(), item.Id).PlayCount || 0
       default:
         return item.Name.toLowerCase()
     }
@@ -1288,7 +1295,17 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     if (mediaTypes.size > 0) pool = pool.filter((entry) => entry.item.MediaType === "Video")
     // This library has no genres, studios or people, so asking for one is answered with nothing
     // rather than with everything.
-    if (genreIds || studioIds || personIds) pool = []
+    if (genreIds) {
+      // A genre is the provider's own word for a title, read from the answers already on disk (the
+      // same ones the Worth shelf is drawn from), so only a title the server has matched has one.
+      const wanted = new Set(genreIds.split(",").map((value) => value.trim()).filter(Boolean))
+      const have = new Set<string>()
+      for (const film of await worthFilms()) {
+        if (film.genres.some((name) => wanted.has(genreIdOf(name)))) have.add(film.id)
+      }
+      pool = pool.filter((entry) => have.has(entry.item.Id))
+    }
+    if (studioIds || personIds) pool = []
     if (minPremiere || maxPremiere) pool = []
 
     if (filters.size > 0) {
@@ -3982,7 +3999,25 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     }
 
     if (parts[0] === "Genres") {
-      sendJson(res, 200, { Items: [], TotalRecordCount: 0 })
+      // The genres of the titles this viewer can see in a library, with the provider's names. A
+      // title the server has not matched has none, so a library that was never matched has no
+      // genres to list and the app offers none.
+      const parent = q("ParentId") || q("parentId")
+      const counts = new Map<string, { name: string; count: number }>()
+      for (const film of await worthFilms()) {
+        if (!canSeeEntry(film.entry)) continue
+        if (parent && !film.entry.ancestors.includes(parent) && film.entry.item.ParentId !== parent) continue
+        for (const name of film.genres) {
+          const id = genreIdOf(name)
+          const seen = counts.get(id)
+          if (seen) seen.count += 1
+          else counts.set(id, { name, count: 1 })
+        }
+      }
+      const items = [...counts.entries()]
+        .map(([id, genre]) => ({ Id: id, Name: genre.name, Type: "Genre", ChildCount: genre.count }))
+        .sort((a, b) => a.Name.localeCompare(b.Name))
+      sendJson(res, 200, { Items: items, TotalRecordCount: items.length })
       return
     }
 
