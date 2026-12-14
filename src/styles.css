@@ -8464,6 +8464,20 @@ html.television:not(.handheld) .side.nav-icons .side-nav .nav-label {
 .card.live-channel.dpad-focus .card-art .live-channel-station-logo {
   filter: brightness(0) invert(1) drop-shadow(0 2px 6px rgba(0, 0, 0, 0.85));
 }
+/* Keep a wordmark's real colours on the card: a flat white silhouette smears detailed logos.
+   Light logos get a dark shadow; dark ones get a pale halo so they still read on the scrim. */
+.live-channel-art .live-channel-logo.tone-light,
+.card.live-channel:focus .card-art .live-channel-logo.tone-light,
+.card.live-channel:focus-visible .card-art .live-channel-logo.tone-light,
+.card.live-channel.dpad-focus .card-art .live-channel-logo.tone-light {
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.85));
+}
+.live-channel-art .live-channel-logo.tone-dark,
+.card.live-channel:focus .card-art .live-channel-logo.tone-dark,
+.card.live-channel:focus-visible .card-art .live-channel-logo.tone-dark,
+.card.live-channel.dpad-focus .card-art .live-channel-logo.tone-dark {
+  filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.95)) drop-shadow(0 0 7px rgba(255, 255, 255, 0.55));
+}
 .card.live-channel:hover .card-art .live-channel-image,
 .card.live-channel:hover .card-art .live-channel-station-bg,
 .card.live-channel:hover .card-art .live-channel-blur,

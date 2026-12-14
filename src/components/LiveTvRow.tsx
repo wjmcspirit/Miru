@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
+import { useLogoTone } from "./useLogoTone"
 import { Link } from "react-router-dom"
 import * as api from "../lib/api"
 import { cachedLiveTvArtwork, type LiveTvArtwork } from "../lib/liveTvArtwork"
@@ -162,6 +163,7 @@ function ChannelCard({
   const kind = art?.kind
   const template = !art || kind === "channel"
   const seriesLogo = art?.logo || null
+  const logoTone = useLogoTone(seriesLogo)
   // The hidden template's station logo and the backdrop wordmark are different pictures with
   // different jobs; one failing must not hide the other.
   const [stationLogoBroken, setStationLogoBroken] = useState(false)
@@ -198,7 +200,7 @@ function ChannelCard({
         <span className="live-channel-scrim" aria-hidden="true" />
         {kind === "backdrop" ? (
           seriesLogo && !backdropLogoBroken ? (
-            <img className="live-channel-logo" src={seriesLogo} alt="" aria-hidden="true" onError={() => setBackdropLogoBroken(true)} />
+            <img className={`live-channel-logo${logoTone ? ` tone-${logoTone}` : ""}`} src={seriesLogo} alt="" aria-hidden="true" onError={() => setBackdropLogoBroken(true)} />
           ) : (
             <span className="live-channel-title-badge">{info.title}</span>
           )
