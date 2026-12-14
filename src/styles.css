@@ -11384,3 +11384,5 @@ html.television .shell .live-hero-episode { font-size: 22px; }
 html.television .row-head h2 { font-size: 34px; }
 html.television .card-title { font-size: 22px; }
 html.television .card-sub { font-size: 18px; }
+/* The menu's name is sized by its own rule, so the television size is stated for it too. */
+html.television .shell > .topnav .nav-pill .nav .nav-label { font-size: 26px; }

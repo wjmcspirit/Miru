@@ -99,6 +99,35 @@
         var height = window.innerHeight
         if (width < 200 || height < 200) return
         var nativeApp = Boolean(capacitor && typeof capacitor.isNativePlatform === "function" && capacitor.isNativePlatform())
+        // TV preview: open the app with ?tv=1 on a computer to draw the television layout, the way the
+        // TV draws it (?tv=0 turns it off again; the choice is remembered). A television is a 960-wide
+        // window at twice the density, so a computer shows the same thing when the browser's zoom is
+        // set until the badge in the corner reads 960 wide.
+        var preview = false
+        try {
+          var asked = new URLSearchParams(window.location.search).get("tv")
+          if (asked === "1") window.localStorage.setItem("tuvo.tvPreview", "1")
+          if (asked === "0") window.localStorage.removeItem("tuvo.tvPreview")
+          preview = !nativeApp && window.localStorage.getItem("tuvo.tvPreview") === "1"
+        } catch (failure) {
+          preview = false
+        }
+        window.tuvoTvPreview = preview
+        if (preview) nativeApp = true
+        var badge = document.getElementById("tv-preview-badge")
+        if (preview && document.body) {
+          if (!badge) {
+            badge = document.createElement("div")
+            badge.id = "tv-preview-badge"
+            badge.style.cssText = "position:fixed;left:8px;bottom:8px;z-index:2147483647;padding:4px 10px;border-radius:999px;font:12px/1.4 sans-serif;color:#fff;pointer-events:none;zoom:" + (1 / (parseFloat(document.documentElement.style.zoom) || 1))
+            document.body.appendChild(badge)
+          }
+          var like = Math.abs(width - 960) < 40
+          badge.style.background = like ? "rgba(20,140,70,.9)" : "rgba(170,90,0,.92)"
+          badge.textContent = "TV preview " + width + " wide" + (like ? " - like the TV" : " - zoom the browser until this reads 960")
+        } else if (badge) {
+          badge.remove()
+        }
         // Read the layout viewport, the width the stylesheet's media queries see. A mobile browser
         // that fits a wider page can report a larger window.innerWidth than this viewport.
         var viewportWidth = document.documentElement.clientWidth || width
