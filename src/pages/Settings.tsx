@@ -418,17 +418,26 @@ export function SettingsPage() {
           <p className="settings-product">TUVO</p>
           <p>Version {APP_VERSION}</p>
           <p className="eyebrow">Beta</p>
-          <div className="settings-block about-credits">
-            <a href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer" aria-label="TMDB">
-              <img className="about-credit-logo" src="/brand/credits/tmdb.svg" alt="TMDB" />
-            </a>
-            <p className="hint">
-              This product uses the TMDB API but is not endorsed or certified by TMDB. Movie and show
-              information and pictures come from{" "}
-              <a href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer">themoviedb.org</a>.
-              Some logos and artwork come from{" "}
-              <a href="https://fanart.tv" target="_blank" rel="noopener noreferrer">fanart.tv</a>.
-            </p>
+          <div className="about-credit-cards">
+            <div className="about-credit-card">
+              <a href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer" aria-label="TMDB">
+                <img className="about-credit-logo" src="/brand/credits/tmdb.svg" alt="TMDB" />
+              </a>
+              <p className="hint">
+                This product uses the TMDB API but is not endorsed or certified by TMDB. Movie and show
+                information and pictures come from{" "}
+                <a href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer">themoviedb.org</a>.
+              </p>
+            </div>
+            <div className="about-credit-card">
+              <a href="https://fanart.tv" target="_blank" rel="noopener noreferrer" aria-label="fanart.tv">
+                <img className="about-credit-logo" src="/brand/credits/fanart.png" alt="fanart.tv" />
+              </a>
+              <p className="hint">
+                Some logos and artwork come from{" "}
+                <a href="https://fanart.tv" target="_blank" rel="noopener noreferrer">fanart.tv</a>.
+              </p>
+            </div>
           </div>
           {Capacitor.isNativePlatform() && (
             <>
