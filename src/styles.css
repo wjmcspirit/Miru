@@ -11408,3 +11408,6 @@ html.television .shell > .topnav .nav-pill .nav .nav-label { font-size: 26px; }
 /* Credits in Settings > About stay smaller than the TUVO name above them. */
 .about-credits { display: grid; gap: 10px; justify-items: start; }
 .about-credit-logo { display: block; width: 150px; height: auto; }
+.about-credits a { color: var(--accent, #4aa3ff); text-decoration: underline; text-underline-offset: 3px; }
+.about-credits a:hover, .about-credits a:focus-visible { color: #fff; }
+.about-credits a:has(> .about-credit-logo) { text-decoration: none; }
