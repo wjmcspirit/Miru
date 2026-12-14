@@ -1482,6 +1482,10 @@ export function backToNav(): boolean {
   const tabs = focusSnapshot(nav).map((item) => item.node).filter((node) => !node.classList.contains("rail-brand"))
   const tab = tabs.find((node) => node.classList.contains("nav") && node.classList.contains("active")) || tabs[0]
   if (!tab) return false
+  // The menu belongs to the top of the page (on a television it slides away as the page scrolls), so
+  // Back takes the page to its top as it brings the menu back, and nothing shows behind the menu.
+  window.scrollTo({ top: 0 })
+  document.querySelectorAll<HTMLElement>(".main").forEach((el) => { el.scrollTop = 0 })
   if (active instanceof HTMLElement && active !== document.body && place(active) === "main") cross(active, tab)
   else focusNode(tab)
   return true
