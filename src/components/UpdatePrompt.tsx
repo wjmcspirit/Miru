@@ -39,10 +39,12 @@ export function UpdatePrompt() {
     const onKey = (event: KeyboardEvent) => {
       if (!isBackKey(event)) return
       event.preventDefault()
+      event.stopImmediatePropagation()
       setHidden(true)
     }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
+    // Capture phase: the remote engine also listens for Back and would otherwise move the focus.
+    window.addEventListener("keydown", onKey, true)
+    return () => window.removeEventListener("keydown", onKey, true)
   }, [open])
 
   if ((!available && !installed && !error) || hidden || location.pathname.startsWith("/play/")) return null
