@@ -7156,7 +7156,8 @@ body { background: var(--bg); }
   position: absolute;
   z-index: 0;
   top: 50%;
-  right: clamp(26px, 5vw, 88px);
+  /* Same distance from the edge as the portrait on the left has from its edge. */
+  right: var(--strip-pad);
   /* The same picture as the portrait on the left: its width, its 2:3 shape, sharp and unshaded. */
   width: 205px;
   aspect-ratio: 2 / 3;
@@ -7172,7 +7173,7 @@ body { background: var(--bg); }
 /* The bio never runs under the picture on the right: the column leaves the picture's width, its
    distance from the edge and a gap clear of its own, whatever the window. */
 .person-profile .detail-layout {
-  padding-right: max(0px, calc(205px + clamp(26px, 5vw, 88px) + 32px - var(--strip-pad)));
+  padding-right: calc(205px + 32px);
 }
 .person-name {
   margin: 0;
