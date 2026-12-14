@@ -577,8 +577,10 @@ function parkClear(main: HTMLElement, target: HTMLElement, pad: number) {
   const delta = (target.getBoundingClientRect().top - mainTop) / scale - pad
   if (Math.abs(delta) < 3) return
   const max = main.scrollHeight - main.clientHeight
-  glide(main, Math.max(0, Math.min(max, main.scrollTop + delta)))
-}
+    // The first rows sit just under the page title: parking one of them would leave half of the
+  // title's second line clipped at the top edge, so a page this near its top returns to the top.
+  const wanted = main.scrollTop + delta
+  glide(main, wanted < 160 ? 0 : Math.max(0, Math.min(max, wanted)))
 
 function park(main: HTMLElement, target: HTMLElement, pad: number) {
   const mainTop = main.getBoundingClientRect().top
