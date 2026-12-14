@@ -1208,3 +1208,30 @@ function sourceFor(
     TranscodingContainer: "ts",
   }
 }
+
+const AUDIO_LANGUAGE_CODES: Record<string, string[]> = {
+  en: ["eng", "en"], es: ["spa", "es"], fr: ["fre", "fra", "fr"], de: ["ger", "deu", "de"],
+  it: ["ita", "it"], pt: ["por", "pt"], ja: ["jpn", "ja"], ko: ["kor", "ko"], zh: ["chi", "zho", "zh"],
+  ru: ["rus", "ru"], nl: ["dut", "nld", "nl"], sv: ["swe", "sv"], pl: ["pol", "pl"], tr: ["tur", "tr"],
+}
+
+/**
+ * The audio track a title should start on: the viewer's language first, so a film whose first track
+ * is dubbed does not open in the wrong language. Commentary and audio-description tracks are never
+ * the default. Falls back to the file's own default track, then the first one.
+ */
+export function preferredAudioIndex(streams: MediaStreamInfo[], language = "eng"): number | undefined {
+  const audio = streams.filter((stream) => stream.Type === "Audio")
+  if (audio.length === 0) return undefined
+  const base = language.toLowerCase().slice(0, 2)
+  const codes = AUDIO_LANGUAGE_CODES[base] || [language.toLowerCase()]
+  const plain = (stream: MediaStreamInfo) => !/commentary|descriptive|description|audio desc/i.test(`${stream.Title || ""} ${stream.DisplayTitle || ""}`)
+  const inLanguage = (stream: MediaStreamInfo) => codes.includes((stream.Language || "").toLowerCase())
+  return (
+    audio.find((stream) => inLanguage(stream) && plain(stream) && stream.IsDefault) ||
+    audio.find((stream) => inLanguage(stream) && plain(stream)) ||
+    audio.find((stream) => stream.IsDefault && plain(stream)) ||
+    audio.find(plain) ||
+    audio[0]
+  ).Index
+}
