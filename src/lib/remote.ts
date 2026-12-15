@@ -658,6 +658,8 @@ function nearest(current: FocusItem, items: FocusItem[], key: "ArrowUp" | "Arrow
     const dy = item.cy - current.cy
     if (key === "ArrowDown" && dy < 8) continue
     if (key === "ArrowUp" && dy > -8) continue
+    // A control beside this one (the heart next to "View collection") is Left/Right, never Up/Down.
+    if (overlapsY(current.rect, item.rect)) continue
     if (Math.abs(dx) > Math.max(reach, Math.abs(dy) * 2.2)) continue
     const score = Math.abs(dy) + Math.abs(dx) * 1.25
     if (score < bestScore) {
