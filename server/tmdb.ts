@@ -815,7 +815,7 @@ export function createMetadata(options: Options) {
       profile: answer.profile_path ? `${IMAGE}/w342${answer.profile_path}` : undefined,
       profileImages,
       credits,
-      knownFor: credits.filter((credit) => knownForKeys.has(`${credit.kind}:${credit.tmdbId}`)).slice(0, 12),
+      knownFor: credits.filter((credit) => knownForKeys.has(`${credit.kind}:${credit.tmdbId}`)).slice(0, 40),
     }
   }
 

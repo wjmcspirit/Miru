@@ -265,7 +265,12 @@ function KnownCard({ credit, owned, layout }: { credit: PersonCredit; owned: Per
       </Link>
     )
   }
-  return <div className={`card ${layout} known-card external`}>{body}</div>
+  // A button, not a div, so the remote can stop on it and scroll the whole row.
+  return (
+    <button type="button" className={`card ${layout} known-card external`}>
+      {body}
+    </button>
+  )
 }
 
 /**
