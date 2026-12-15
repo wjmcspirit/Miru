@@ -7231,7 +7231,7 @@ body { background: var(--bg); }
 /* The career's row: no accent, no hover lift on what cannot be opened. */
 .person-known-row .row-head { align-items: baseline; }
 .known-card { cursor: pointer; }
-.known-card.external { cursor: default; }
+.known-card.external { cursor: default; background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; }
 .known-card.external .card-art img { opacity: 0.62; filter: saturate(0.7); }
 .known-card.external .card-title { color: var(--muted-strong); }
 .known-card.external:hover { transform: none; }
