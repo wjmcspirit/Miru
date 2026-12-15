@@ -11672,3 +11672,12 @@ html.television .series-head .browse-hero .hero-copy > * { flex: 0 0 auto; margi
 html.television .series-head .browse-hero .hero-copy > .actions { margin-top: auto; padding-top: 4px; }
 html.television .series-head .browse-hero .hero-copy > .hero-synopsis { flex: 0 1 auto; min-height: 0; }
 html.television .series-head .browse-hero .hero-title { height: auto; min-height: 0; }
+
+/* TV show pages: the summary is two lines, so the buttons stay level with the poster bottom. */
+html.television .series-head .browse-hero .hero-synopsis .overview,
+html.television .series-head .browse-hero .synopsis-control,
+html.television .series-head .browse-hero .hero-copy .overview {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  max-height: calc(2 * 1.45em);
+}
