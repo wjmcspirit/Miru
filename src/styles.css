@@ -11715,3 +11715,11 @@ html.television .series-head .browse-hero .hero-title .logo-title {
   max-height: 130px; height: 130px; width: auto; max-width: 600px; object-fit: contain; object-position: left top; margin: 0;
 }
 html.television .detail-copy > .studio-pills, html.television .series-head .browse-hero .hero-copy > .studio-pills { margin-top: 6px; }
+
+/* A narrow banner column keeps the whole row of actions on one line: the Play button gives up its
+   word (it is still its accessible name) and becomes a 44 circle like the others. */
+@container (max-width: 500px) {
+  .shell .hero.plex .actions { flex-wrap: nowrap; gap: 8px; }
+  .shell .hero.plex .actions .btn-primary { flex: 0 0 44px; width: 44px; padding: 0; }
+  .shell .hero.plex .actions .btn-primary .btn-label { display: none; }
+}

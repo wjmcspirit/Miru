@@ -143,9 +143,9 @@ export function HeroCopy({
   const actions = (
     <div className="actions" data-nav-flow={flow}>
       {/* The one filled button: the title's primary action, with the play mark and bold ink. */}
-      <Link className="btn btn-primary" to={href}>
+      <Link className="btn btn-primary" to={href} aria-label={label}>
         <PlayIcon size={18} />
-        {label}
+        <span className="btn-label">{label}</span>
       </Link>
       {/* Everything else is a 44 circle. The words are the tooltip and the accessible name, so the
           row stays one clean line of marks on a television. Details is offered unless the primary
