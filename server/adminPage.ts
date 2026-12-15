@@ -669,8 +669,14 @@ function renderAddressesSection() {
       (away.length > 0
         ? '<p class="hint">Tailscale is running on this computer. Away from home, enter this address in the TUVO app on a phone that also has Tailscale:</p>' +
           away.map((url) => '<div class="address"><span class="mono">' + esc(url) + '</span><button class="btn small ghost" data-copy="' + esc(url) + '">Copy</button></div>').join('')
-        : '<p class="hint">TUVO can stream to your phone from anywhere without opening anything on your router. It uses Tailscale, a free private network app:</p>' +
-          '<ol class="hint" style="margin:8px 0 0 18px"><li>Install Tailscale on this computer (tailscale.com/download) and sign in.</li><li>Install Tailscale on your phone and sign in with the same account.</li><li>Come back to this page. A new address starting with 100. appears here.</li><li>In the TUVO app, choose Enter a server address and type it in.</li></ol>') +
+        : '<p class="hint">Watch from anywhere, for example at work or on a trip. TUVO uses a free app called Tailscale to make a private, secure link between your phone and this computer. Nothing is opened to the internet, and you set it up once. It is free for personal use.</p>' +
+          '<ol class="steps-list" style="margin:12px 0 0 20px;display:grid;gap:12px;font-size:14px;line-height:1.5">' +
+          '<li><strong>On this computer: install Tailscale.</strong> Open <a href="https://tailscale.com/download/windows" target="_blank" rel="noreferrer">tailscale.com/download/windows</a>, download it and run the installer. When it asks you to sign in, use a Google, Microsoft or Apple account. Remember which one: you need the same account on your phone. When it works, a small Tailscale icon appears next to the clock and says Connected.</li>' +
+          '<li><strong>On your phone: install Tailscale too.</strong> Android: <a href="https://play.google.com/store/apps/details?id=com.tailscale.ipn" target="_blank" rel="noreferrer">Tailscale on Google Play</a>. Open it and sign in with the <em>same</em> account. Turn the switch on at the top.</li>' +
+          '<li><strong>On this computer: come back to this page and reload it.</strong> A box appears here that says Tailscale is running, with an address that looks like 100.80.12.34 followed by :8097. Press Copy next to it.</li>' +
+          '<li><strong>On your phone, away from home: open TUVO.</strong> Keep Tailscale switched on. On the connect screen choose Enter a server address, paste the address you copied, and press Connect. Sign in as usual.</li>' +
+          '</ol>' +
+          '<p class="hint" style="margin-top:12px">At home, keep using TUVO as normal. The 100. address is only for when you are away. If something does not work, check that Tailscale shows Connected on both devices. More help: <a href="https://tailscale.com/kb/1017/install" target="_blank" rel="noreferrer">Tailscale install guide</a>.</p>') +
       '<p class="hint" style="margin-top:10px">Only your own devices can reach it. Nothing is opened to the internet.</p>' +
     '</div></section>';
 }
