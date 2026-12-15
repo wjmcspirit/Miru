@@ -11636,20 +11636,40 @@ html.television .detail-copy .tagline + .hero-synopsis .overview,
 html.television .detail-copy .tagline + .overview,
 html.television .detail-copy .tagline + .synopsis-control { -webkit-line-clamp: 2; line-clamp: 2; max-height: calc(2 * 1.45em); }
 
-/* TV movie/collection pages: the copy column is exactly as tall as the poster, evenly spaced from
-   the top (pill, logo, facts, tagline, synopsis), with the button row always pinned to the poster's
-   bottom edge. `contain: size` stops the copy from ever making the row taller than the poster. */
-html.television article:not(.collection-page) .detail-layout:has(.detail-copy-actions) { align-items: stretch; }
-html.television article:not(.collection-page) .detail-layout:has(.detail-copy-actions) .detail-copy {
+/* TV movie and collection pages share one layout: the copy column is as tall as the poster, the
+   pill, logo, facts, tagline and synopsis stack from the top with an even 16px gap, and the button
+   row is pinned to the bottom (4px short of the poster's edge so the focus ring is never clipped),
+   always at least 20px under the synopsis. Movies use `contain: size` so the copy can never make
+   the row taller than the poster; a collection keeps its natural height as a minimum. */
+html.television .detail-layout:has(.detail-copy-actions) { align-items: stretch; }
+html.television .detail-layout:has(.detail-copy-actions) .detail-copy {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 20px;
-  contain: size;
-  padding-block: 0 !important;
-  overflow: hidden;
+  align-self: stretch;
+  gap: 16px !important;
+  padding-block: 0 4px !important;
+  overflow: visible;
 }
-html.television article:not(.collection-page) .detail-layout:has(.detail-copy-actions) .detail-copy > * { flex: 0 0 auto; margin-block: 0; }
-html.television article:not(.collection-page) .detail-layout:has(.detail-copy-actions) .detail-copy > .detail-copy-actions { margin-top: auto; }
-html.television article:not(.collection-page) .detail-layout:has(.detail-copy-actions) .detail-copy > .hero-synopsis,
-html.television article:not(.collection-page) .detail-layout:has(.detail-copy-actions) .detail-copy > .synopsis-control { flex: 0 1 auto; min-height: 0; }
+html.television article:not(.collection-page) .detail-layout:has(.detail-copy-actions) .detail-copy { contain: size; }
+html.television .detail-layout:has(.detail-copy-actions) .detail-copy > * { flex: 0 0 auto; margin-block: 0; }
+html.television .detail-layout:has(.detail-copy-actions) .detail-copy > .detail-copy-actions { margin-top: auto; padding-top: 4px; }
+html.television .detail-layout:has(.detail-copy-actions) .detail-copy > .hero-synopsis,
+html.television .detail-layout:has(.detail-copy-actions) .detail-copy > .synopsis-control { flex: 0 1 auto; min-height: 0; }
+
+/* TV show pages follow the same rhythm as movies: 16px between every item, the button row pinned
+   to the poster's bottom edge (4px short, so its focus ring is never clipped). */
+html.television .series-head .browse-hero { align-items: stretch; }
+html.television .series-head .browse-hero .hero-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  align-self: stretch;
+  gap: 16px !important;
+  padding-block: 0 4px !important;
+  overflow: visible;
+}
+html.television .series-head .browse-hero .hero-copy > * { flex: 0 0 auto; margin-block: 0; }
+html.television .series-head .browse-hero .hero-copy > .actions { margin-top: auto; padding-top: 4px; }
+html.television .series-head .browse-hero .hero-copy > .hero-synopsis { flex: 0 1 auto; min-height: 0; }
+html.television .series-head .browse-hero .hero-title { height: auto; min-height: 0; }
