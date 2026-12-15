@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { Suspense, lazy, useEffect, useRef, useState } from "react"
 import { Link, Navigate, Route, Routes, useNavigate } from "react-router-dom"
 import { RemoteNav } from "./components/RemoteNav"
 import { Shell } from "./components/Shell"
@@ -9,20 +9,22 @@ import { markStartupReady } from "./lib/startup"
 import { profileChosen } from "./lib/profiles"
 import { normalizeServer } from "./lib/storage"
 import { ConnectPage } from "./pages/Connect"
-import { FavoritesPage } from "./pages/Favorites"
 import { HomePage } from "./pages/Home"
-import { ItemPage } from "./pages/Item"
-import { GenresPage } from "./pages/Genres"
 import { LibraryPage } from "./pages/Library"
 import { LoginPage } from "./pages/Login"
-import { ManagePage } from "./pages/Manage"
-import { PersonPage } from "./pages/Person"
-import { PlayerPage } from "./pages/Player"
 import { ProfilesPage } from "./pages/Profiles"
-import { SearchPage } from "./pages/Search"
-import { SettingsPage } from "./pages/Settings"
-import { WorthWatchingPage } from "./pages/WorthWatching"
 import { usePrefs, useSession } from "./session"
+
+// Pages other than the first screens load when they are opened, so the app starts on a smaller script.
+const FavoritesPage = lazy(() => import("./pages/Favorites").then((m) => ({ default: m.FavoritesPage })))
+const ItemPage = lazy(() => import("./pages/Item").then((m) => ({ default: m.ItemPage })))
+const GenresPage = lazy(() => import("./pages/Genres").then((m) => ({ default: m.GenresPage })))
+const ManagePage = lazy(() => import("./pages/Manage").then((m) => ({ default: m.ManagePage })))
+const PersonPage = lazy(() => import("./pages/Person").then((m) => ({ default: m.PersonPage })))
+const PlayerPage = lazy(() => import("./pages/Player").then((m) => ({ default: m.PlayerPage })))
+const SearchPage = lazy(() => import("./pages/Search").then((m) => ({ default: m.SearchPage })))
+const SettingsPage = lazy(() => import("./pages/Settings").then((m) => ({ default: m.SettingsPage })))
+const WorthWatchingPage = lazy(() => import("./pages/WorthWatching").then((m) => ({ default: m.WorthWatchingPage })))
 
 function RequireAuth() {
   const { serverUrl, accessToken } = useSession()
@@ -38,6 +40,17 @@ function RequireAuth() {
 }
 
 export function App() {
+  // Once the first screen is up, the pages most likely to be opened next are fetched quietly, so
+  // opening a title or pressing Play does not wait for its script.
+  useEffect(() => {
+    const warm = window.setTimeout(() => {
+      void import("./pages/Item")
+      void import("./pages/Player")
+      void import("./pages/Search")
+    }, 2500)
+    return () => window.clearTimeout(warm)
+  }, [])
+
   useEffect(() => {
     document.getElementById("boot")?.remove()
     // Report only once a frame is actually on screen: a launch that paints nothing has to
@@ -57,6 +70,7 @@ export function App() {
       <RemoteNav />
       <UpdatePrompt />
       <ServerDiscovery />
+      <Suspense fallback={null}>
       <Routes>
       <Route path="/connect" element={<ConnectPage />} />
       <Route path="/login" element={<LoginPage />} />
@@ -100,6 +114,7 @@ export function App() {
       </Route>
       <Route path="/play/:id" element={<PlayGate />} />
       </Routes>
+      </Suspense>
     </>
   )
 }
