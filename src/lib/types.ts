@@ -201,6 +201,8 @@ export interface PublicUser {
   Id: string
   Name: string
   HasPassword: boolean
+  /** True for the server's owner: the one profile that may change matches and artwork. */
+  IsOwner?: boolean
   PrimaryImageTag?: string
 }
 

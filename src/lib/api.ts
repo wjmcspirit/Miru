@@ -238,6 +238,18 @@ export type TokenState = "valid" | "rejected" | "unknown"
  * answer that never arrives proves nothing either, so it is `unknown` rather than a rejection.
  * The request is quiet, so asking does not arm the sign-out handler again.
  */
+let ownerAnswer: Promise<boolean> | null = null
+/** Whether the signed-in profile is the server's owner. Asked once and kept. */
+export function isOwner() {
+  ownerAnswer ??= request<PublicUser>("/Users/Me", undefined, true)
+    .then((user) => user.IsOwner !== false)
+    .catch(() => {
+      ownerAnswer = null
+      return false
+    })
+  return ownerAnswer
+}
+
 export async function verifyToken(token: string): Promise<TokenState> {
   try {
     await request<PublicUser>("/Users/Me", undefined, true, token)

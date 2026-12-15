@@ -856,6 +856,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       return {
         Id: found.id,
         Name: found.name,
+        IsOwner: found.id === userId,
         HasPassword: found.hasPassword,
         HasPin: found.hasPin,
         PrimaryImageTag: avatarTags.get(found.id),
@@ -864,6 +865,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     return {
       Id: userId,
       Name: userName,
+      IsOwner: true,
       HasPassword: Boolean(options.store ? Boolean(options.store.config().passwordHash) : password),
       PrimaryImageTag: avatarTags.get(userId),
     }
@@ -3304,6 +3306,11 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         return
       }
 
+      if ((parts[3] === "match" || parts[3] === "unmatch") && method === "POST" && tokenUser !== userId) {
+        sendJson(res, 403, { Message: "Only the server owner can change matches." })
+        return
+      }
+
       if (parts[3] === "match" && method === "POST") {
         const body = await readJson(req)
         const tmdbId = String(body.tmdbId || "").trim()
@@ -3434,6 +3441,10 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
      * the two stores beside it; nothing in this block writes to a media file or to watch history.
      */
     if (parts[0] === "tuvo" && parts[1] === "manage") {
+      if (tokenUser !== userId) {
+        sendJson(res, 403, { Message: "Only the server owner can change metadata and artwork." })
+        return
+      }
       try {
         if (!parts[2] && method === "GET") {
           sendJson(res, 200, await libraryMeta.overview())

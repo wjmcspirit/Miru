@@ -9,7 +9,7 @@ import type { Item } from "../lib/types"
 /**
  * A pencil on a film's or show's page: Change match, Artwork, Edit details, Refresh and Clear match
  * in one small menu, so a correction no longer means going to Settings and finding the title in the
- * big list. It reuses the manager's own dialogs, and every control in the menu is a plain button so
+ * big list. Only the server owner sees it; the server refuses everyone else too. It reuses the manager's own dialogs, and every control in the menu is a plain button so
  * the remote walks it like any other row.
  */
 export function EditMenu({ item }: { item: Item }) {
@@ -17,8 +17,17 @@ export function EditMenu({ item }: { item: Item }) {
   const [managed, setManaged] = useState<ManageItem | null>(null)
   const [dialog, setDialog] = useState<"match" | "art" | "edit" | null>(null)
   const [note, setNote] = useState("")
+  const [owner, setOwner] = useState(false)
   const changed = useRef(false)
   const box = useRef<HTMLSpanElement>(null)
+
+  useEffect(() => {
+    let live = true
+    void api.isOwner().then((value) => live && setOwner(value))
+    return () => {
+      live = false
+    }
+  }, [])
 
   useEffect(() => {
     if (!open) return
@@ -40,7 +49,7 @@ export function EditMenu({ item }: { item: Item }) {
     }
   }, [open])
 
-  if ((item.Type !== "Movie" && item.Type !== "Series") || !item.Id) return null
+  if (!owner || (item.Type !== "Movie" && item.Type !== "Series") || !item.Id) return null
 
   async function find() {
     if (managed) return managed
