@@ -369,7 +369,6 @@ function menuOptions(pop: HTMLElement) {
 function focusNode(node: HTMLElement, column = true) {
   markFocus(node)
   if (place(node) === "main" && !node.closest(".tool-pop, .trailer-pop, .description-pop")) returnMain = node
-  if (node.classList.contains("live-guide-cell")) returnGuide = node
   rememberSeat(node)
   node.focus({ preventScroll: true })
   if (node.closest(".topnav")) {
@@ -971,7 +970,6 @@ let returnMain: HTMLElement | null = null
 // The last listing the remote was on in the guide. The guide's panel stands above its grid rather
 // than inside it, so Down from the panel's Watch action has no listing of its own to land in: the
 // viewer returns to the card they were reading, not to the timeline's NOW control.
-let returnGuide: HTMLElement | null = null
 
 // ---------------------------------------------------------------------------
 // Returning to where the viewer was
