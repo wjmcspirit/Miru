@@ -161,6 +161,11 @@ export function EditMenu({ item }: { item: Item }) {
           document.body,
         )}
       {note && <span className="edit-menu-note" role="status">{note}</span>}
+      {/* The windows are drawn on the page body, above everything: inside the title page they sat
+          behind the season row, which drew over the artwork picker. */}
+      {dialog && managed &&
+        createPortal(
+          <>
       {dialog === "match" && managed && (
         <MatchDialog
           itemId={managed.id}
@@ -192,6 +197,9 @@ export function EditMenu({ item }: { item: Item }) {
           }}
         />
       )}
+          </>,
+          document.body,
+        )}
     </span>
   )
 }
