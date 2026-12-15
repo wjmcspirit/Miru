@@ -649,7 +649,10 @@ function renderAddressesSection() {
   const local = urls.find((url) => /127\\.0\\.0\\.1|localhost/.test(url)) || urls[0] || '';
   // Everything that is not the address opened here is offered as a network address, so a server
   // pinned to one interface shows that address once rather than twice.
-  const lan = urls.filter((url) => url !== local);
+  // A Tailscale address is in the 100.64.0.0/10 range: it is the one that works away from home.
+  const isAway = (url) => /^http:\\/\\/100\\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\\./.test(url);
+  const away = urls.filter(isAway);
+  const lan = urls.filter((url) => url !== local && !isAway(url));
   return '<section class="settings-section"><div class="block"><h3>On this computer</h3>' +
     (local
       ? '<div class="address"><span class="mono">' + esc(local) + '</span><a class="btn small" href="' + esc(local) + '" target="_blank" rel="noreferrer">Open</a></div>'
@@ -661,6 +664,14 @@ function renderAddressesSection() {
         : '<p class="hint">TUVO is listening only on this computer, so a TV or phone cannot reach it. This address works in a browser here.</p>') +
       '<p class="hint">Use a 192.168 address on your TV, Firestick or phone. The app finds this server on its own when it is on the same network.</p>' +
       (lan.length > 0 ? '<div class="actions"><button class="btn ghost" id="copy-all">Copy all addresses</button></div>' : '') +
+    '</div>' +
+    '<div class="block"><h3>Watching away from home</h3>' +
+      (away.length > 0
+        ? '<p class="hint">Tailscale is running on this computer. Away from home, enter this address in the TUVO app on a phone that also has Tailscale:</p>' +
+          away.map((url) => '<div class="address"><span class="mono">' + esc(url) + '</span><button class="btn small ghost" data-copy="' + esc(url) + '">Copy</button></div>').join('')
+        : '<p class="hint">TUVO can stream to your phone from anywhere without opening anything on your router. It uses Tailscale, a free private network app:</p>' +
+          '<ol class="hint" style="margin:8px 0 0 18px"><li>Install Tailscale on this computer (tailscale.com/download) and sign in.</li><li>Install Tailscale on your phone and sign in with the same account.</li><li>Come back to this page. A new address starting with 100. appears here.</li><li>In the TUVO app, choose Enter a server address and type it in.</li></ol>') +
+      '<p class="hint" style="margin-top:10px">Only your own devices can reach it. Nothing is opened to the internet.</p>' +
     '</div></section>';
 }
 

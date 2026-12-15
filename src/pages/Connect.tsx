@@ -116,12 +116,13 @@ export function ConnectPage() {
             <input
               value={address}
               onChange={(event) => setAddress(event.target.value)}
-              placeholder={useLocalProxy() ? DEFAULT_SERVER : "http://192.168.0.10:8096"}
+              placeholder={useLocalProxy() ? DEFAULT_SERVER : "http://192.168.0.10:8097"}
               autoCapitalize="off"
               autoCorrect="off"
               spellCheck={false}
               required
             />
+            <span className="hint">Away from home? Use the address that starts with 100. shown in the server's Addresses page, on a phone that has Tailscale.</span>
           </label>
         )}
         {error && <p className="error">{error}</p>}
