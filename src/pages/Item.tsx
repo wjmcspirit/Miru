@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, typ
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { MediaImage, PosterCard } from "../components/Cards"
 import { CheckIcon, HeartIcon, InfoIcon, PlayIcon, RewindIcon, SeasonIcon } from "../components/Icons"
+import { EditMenu } from "../components/EditMenu"
 import { TrailerButton } from "../components/TrailerButton"
 import { MediaInfo } from "../components/MediaInfo"
 import { MetaLine, MetaText, SEPARATOR } from "../components/Meta"
@@ -354,6 +355,7 @@ export function ItemPage() {
         </button>
       )}
       <RatingAction item={item} iconOnly tooltip="Rate" />
+      <EditMenu item={item} />
     </>
   )
 

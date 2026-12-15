@@ -11682,6 +11682,21 @@ html.television .series-head .browse-hero .hero-copy .overview {
   max-height: calc(2 * 1.45em);
 }
 
+/* The pencil on a film's or show's page: a small menu under the button. Never on the television. */
+.edit-menu { position: relative; display: inline-flex; }
+.edit-menu-list {
+  position: absolute; top: calc(100% + 8px); left: 0; z-index: 30; min-width: 190px;
+  display: grid; padding: 6px; border-radius: 12px;
+  background: rgba(20, 24, 33, 0.97); border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+.edit-menu-list button {
+  display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 0; border-radius: 8px;
+  background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.edit-menu-list button:hover, .edit-menu-list button:focus-visible { background: rgba(255, 255, 255, 0.1); }
+.edit-menu-note { position: absolute; top: calc(100% + 8px); left: 0; white-space: nowrap; font-size: 13px; opacity: 0.85; }
+html.television .edit-menu { display: none; }
 /* TV movie and collection pages: the summary is two lines, the same as show pages. */
 html.television .detail-copy .hero-synopsis .overview,
 html.television .detail-copy .overview,
