@@ -320,6 +320,14 @@ export function ItemPage() {
   const compactActionBand = (
     <>
       {item.Type === "BoxSet" && <CollectionPlay members={bodyItems} />}
+      {/* A season is one step inside its show: the way back to the show's own page, with all of its
+          seasons, is the first control of the band. */}
+      {item.Type === "Season" && item.SeriesId && (
+        <Link className="btn action-circle" to={`/item/${item.SeriesId}`} aria-label={`All seasons of ${item.SeriesName || "the show"}`}>
+          <SeasonIcon size={20} />
+          <span className="action-tooltip" aria-hidden="true">All seasons</span>
+        </Link>
+      )}
       <PlayActions item={item} compact />
       {item.Type !== "BoxSet" && <TrailerButton item={item} iconOnly tooltip="Trailer" />}
       {canFavorite(item) && (
