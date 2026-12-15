@@ -11620,3 +11620,7 @@ html.television .shell .live-hero-actions .btn svg { width: 24px; height: 24px; 
 /* Live hero on the TV: room above the copy so "LIVE • CH n" never sits under the logo. */
 html.television .shell .live-hero { padding-top: 44px; }
 html.television .shell .live-hero-title .logo-title { height: 100px; }
+
+/* TV: a banner with no title art draws the name in type; give it room for two lines. */
+html.television .shell .hero.plex .hero-title { height: auto; min-height: 96px; }
+html.television .shell .hero.plex .hero-title h1 { font-size: clamp(32px, 9cqw, 50px); line-height: 1.08; overflow: visible; }
