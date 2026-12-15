@@ -501,7 +501,7 @@ function skippedFiles() {
 /** Which page of the dashboard is open: the landing page, or one category behind a hash. */
 const SECTIONS = {
   library: { name: 'Library', hint: 'The folders TUVO reads, the scan that keeps them in step, and any file it could not place.' },
-  skipping: { name: 'Skipping', hint: 'Where intros and credits are, for the shows your files do not describe themselves.' },
+  skipping: { name: 'Skipping', hint: 'Fix a Skip Intro or Skip Credits button that is missing or in the wrong place.' },
   groups: { name: 'Collections', hint: 'Put a film in a collection yourself, when the movie database does not.' },
   addresses: { name: 'Addresses', hint: 'Where a TV, phone or Firestick finds this server on your network.' },
   startup: { name: 'Startup', hint: 'Whether the server is already running when you sign in to Windows.' },
@@ -555,7 +555,7 @@ function renderLanding() {
           libraryValue,
         ) +
         cardRow('groups', 'Collections', 'Add a film to a collection by hand.', state.collectionOverrides ? countText(state.collectionOverrides, 'film placed', 'films placed') : 'Automatic') +
-        cardRow('skipping', 'Skipping', 'Intro and credits points for shows your files do not describe.', state.skips ? countText(state.skips, 'show set', 'shows set') : 'Not set') +
+        cardRow('skipping', 'Skipping', 'Fix a missing or mistimed Skip Intro or Skip Credits button.', state.skips ? countText(state.skips, 'show set', 'shows set') : 'Not set') +
       '</div></section>' +
       '<section class="settings-group"><h2 class="settings-group-name">This server</h2><div class="settings-cards">' +
         cardRow('addresses', 'Addresses', 'Where your TV, phone or Firestick finds TUVO.', countText(urls.length, 'address', 'addresses')) +
@@ -768,22 +768,24 @@ function renderSkippingSection() {
   const chosen = skipSeries.find((show) => show.Id === skipSelected) || skipSeries[0];
   const range = chosen.Skip || {};
   return '<section class="settings-section">' +
-    '<div class="block"><h3>Set by hand</h3>' +
-      '<p class="hint">One range covers every episode of the show. Times are in seconds; credits are measured back from the end, so a show whose credits start at 41:30 of a 43:00 episode is 90.</p>' +
+    '<div class="block"><h3>Fix a Skip button by hand</h3>' +
+      '<p class="hint">While you watch a show, TUVO can offer a Skip Intro or Skip Credits button. It usually finds the right moment by itself, so most people never need this page. Use it only when a show has no button, or the button shows at the wrong time.</p>' +
+      '<ol class="hint" style="margin:10px 0 14px 20px;display:grid;gap:6px;line-height:1.5"><li>Pick the show below.</li><li>Play an episode and note when the intro starts and ends. For example, an intro from 0:15 to 1:35.</li><li>Type those times in seconds. 0:15 is 15 and 1:35 is 95 (1 minute is 60 seconds, plus 35).</li><li>For credits, type how many seconds before the end of the episode they start. If the credits start 90 seconds before it ends, type 90.</li><li>Press Save. It applies to every episode of that show. Leave a box empty to skip that part.</li></ol>' +
       '<div class="field"><label for="skip-series">Show</label><select id="skip-series">' +
         skipSeries.map((show) => '<option value="' + esc(show.Id) + '"' + (show.Id === chosen.Id ? ' selected' : '') + '>' + esc(show.Name) + (show.Skip ? ' · set' : '') + '</option>').join('') +
       '</select></div>' +
       '<div class="row">' +
-        '<div class="field"><label for="skip-intro-start">Intro starts (seconds)</label><input id="skip-intro-start" type="number" min="0" step="1" value="' + (range.introStart == null ? '' : range.introStart) + '" placeholder="e.g. 15" /></div>' +
-        '<div class="field"><label for="skip-intro-end">Intro ends (seconds)</label><input id="skip-intro-end" type="number" min="0" step="1" value="' + (range.introEnd == null ? '' : range.introEnd) + '" placeholder="e.g. 95" /></div>' +
+        '<div class="field"><label for="skip-intro-start">Intro starts at (seconds from the beginning)</label><input id="skip-intro-start" type="number" min="0" step="1" value="' + (range.introStart == null ? '' : range.introStart) + '" placeholder="e.g. 15" /></div>' +
+        '<div class="field"><label for="skip-intro-end">Intro ends at (seconds from the beginning)</label><input id="skip-intro-end" type="number" min="0" step="1" value="' + (range.introEnd == null ? '' : range.introEnd) + '" placeholder="e.g. 95" /></div>' +
       '</div>' +
       '<div class="field"><label for="skip-credits">Credits start this many seconds before the end</label><input id="skip-credits" type="number" min="0" step="1" value="' + (range.creditsOffset == null ? '' : range.creditsOffset) + '" placeholder="e.g. 90" /></div>' +
       '<div class="actions"><button class="btn" id="skip-clear" type="button">Clear this show</button><span class="spacer"></span><button class="btn primary" id="skip-save" type="button">Save</button></div>' +
       '<div class="hint" id="skip-note">' + esc(skipNote) + '</div><div class="error" id="skip-err"></div>' +
     '</div>' +
-    '<div class="block"><h3>From the files themselves</h3>' +
-      '<p class="hint">A file whose own chapters are named “Intro”, “Opening”, “End Credits” or “Outro” already offers a skip without anything set here. A range set above wins over the chapter for the same type.</p>' +
-      '<p class="hint">When a file has neither, TUVO asks TheIntroDB — a community list of intro, recap and credits times — once per episode and keeps the answer, so a show nobody has timed simply plays without a skip.</p>' +
+    '<div class="block"><h3>How TUVO finds them on its own</h3>' +
+      '<p class="hint">For each episode, TUVO looks in this order, and stops at the first one that works:</p>' +
+      '<ol class="hint" style="margin:8px 0 0 20px;display:grid;gap:6px;line-height:1.5"><li>What you typed on this page.</li><li>Chapter marks inside the video file itself, if they are named Intro, Opening, End Credits or Outro.</li><li>TheIntroDB, a free community list of intro and credits times. TUVO asks once per episode and remembers the answer.</li></ol>' +
+      '<p class="hint" style="margin-top:10px">If none of these has the answer, the episode simply plays without a Skip button.</p>' +
     '</div>' +
   '</section>';
 }
