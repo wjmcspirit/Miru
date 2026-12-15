@@ -11705,3 +11705,12 @@ html.television .detail-copy .synopsis-control {
   line-clamp: 2;
   max-height: calc(2 * 1.45em);
 }
+
+/* TV: shows and movies hold their logo the same way - one 130px box starting right under the pill,
+   the logo against its left edge - and the studio line keeps a little air under the summary. */
+html.television .series-head .browse-hero .hero-title { align-items: flex-start; justify-content: flex-start; }
+html.television .series-head .browse-hero .hero-title .title-logo,
+html.television .series-head .browse-hero .hero-title .logo-title {
+  max-height: 130px; height: 130px; width: auto; max-width: 600px; object-fit: contain; object-position: left center; margin: 0;
+}
+html.television .detail-copy > .studio-pills, html.television .series-head .browse-hero .hero-copy > .studio-pills { margin-top: 6px; }
