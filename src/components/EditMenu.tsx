@@ -5,7 +5,7 @@ import { MatchDialog } from "./MatchDialog"
 import { ArtworkDialog, EditDialog } from "../pages/Manage"
 import * as api from "../lib/api"
 import { matchKind, type ManageItem } from "../lib/manage"
-import { holdBack, isBackKey } from "../lib/remote"
+import { holdBack, isBackKey, placeFocus } from "../lib/remote"
 import type { Item } from "../lib/types"
 
 /**
@@ -70,7 +70,9 @@ export function EditMenu({ item }: { item: Item }) {
 
   function closeMenu() {
     setOpen(false)
-    window.setTimeout(() => button.current?.focus(), 0)
+    window.setTimeout(() => {
+      if (button.current) placeFocus(button.current)
+    }, 30)
   }
 
   if (!owner || (item.Type !== "Movie" && item.Type !== "Series") || !item.Id) return null
