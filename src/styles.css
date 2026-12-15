@@ -11573,3 +11573,6 @@ html.television .detail-copy .studio-pills a,
 html.television .detail-copy .studio-pills span { font-size: 19px; }
 html.television .tool-caption { font-size: 18px; }
 html.television .library-icons .tool-btn { width: 96px; height: 84px; }
+
+/* Room between the Live hero buttons and the guide on the TV. */
+html.television .shell .live-hero { padding-bottom: 76px; }
