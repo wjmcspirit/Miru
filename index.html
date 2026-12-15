@@ -32,9 +32,12 @@
         align-items: center;
         justify-content: center;
         background: #0B0F19;
+        /* Lifts the group a little above centre, where the native splash picture holds the logo. */
+        padding-bottom: calc(var(--boot-logo-width, min(920px, 68vw)) * 0.052);
+        box-sizing: border-box;
       }
-      /* The width the native splash draws the logo at, in design units: 764 of the effective
-         1364-unit TV canvas, which is 56% of the screen. The script below (and
+      /* The width the boot picture is drawn at, in design units, so its visible logo is the same size
+         as the native splash's (see the script below). The script below (and
          src/main.tsx, which re-runs it) sets --boot-logo-width to that once the root zoom is
          on, so the boot splash and the splash behind it are the same size. Without it - a
          plain browser, or a shell with no document-start script support - the fallback keeps
@@ -170,9 +173,11 @@
         // layout measured from `100vw` (the hero card) grew with the television and squeezed the
         // column beside it. The card is one 16:9 rectangle on every panel.
         root.style.setProperty("--app-width", Math.round(width / scale) + "px")
-        // 764 design units of the effective 1364-wide canvas is 56% of screen: the width the native splash draws the
-        // logo at, so the native splash and the boot splash are the same size.
-        root.style.setProperty("--boot-logo-width", "764px")
+        // The native splash picture draws the visible logo (icon to the last letter) across 56% of
+        // the screen. The boot picture's own file has empty margins, so the visible logo is about
+        // 76% of it: the picture is drawn 56 / 76 = 74% of the screen wide, in design units, so the
+        // logo itself is the same size in both and nothing jumps when the boot splash takes over.
+        root.style.setProperty("--boot-logo-width", Math.round((0.738 * width) / scale) + "px")
       }
       window.tuvoFitTelevision()
     </script>
