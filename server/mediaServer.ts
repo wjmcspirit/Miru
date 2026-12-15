@@ -1,4 +1,5 @@
 import "./legacyEnv"
+import { BUILTIN_FANART_KEY, BUILTIN_TMDB_KEY } from "./builtinKeys"
 import { ID_SEEDS, LEGACY_PREFIX } from "../shared/legacyNames"
 import { createHash, randomBytes } from "node:crypto"
 import { AsyncLocalStorage } from "node:async_hooks"
@@ -544,7 +545,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     cacheDir,
     // Read on every lookup, so a key saved in the dashboard is used without a restart. An
     // environment key wins when it is set: that is how a development checkout supplies one.
-    apiKey: () => tmdbKeyFromEnvironment() || (options.store?.config().tmdbApiKey || "").trim(),
+    apiKey: () => tmdbKeyFromEnvironment() || (options.store?.config().tmdbApiKey || "").trim() || BUILTIN_TMDB_KEY,
     log,
     onAutoMatch: (item) => autoArtwork?.(item.Id),
   })
@@ -583,7 +584,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
    */
   const fanartLogos = createFanartLogos({
     cacheDir,
-    apiKey: () => fanartKeyFromEnvironment() || (options.store?.config().fanartApiKey || "").trim(),
+    apiKey: () => fanartKeyFromEnvironment() || (options.store?.config().fanartApiKey || "").trim() || BUILTIN_FANART_KEY,
     log,
   })
   const knownLogos = new Set<string>()
@@ -2602,7 +2603,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         tmdb: () => {
           const environment = Boolean(tmdbKeyFromEnvironment())
           const saved = Boolean((options.store?.config().tmdbApiKey || "").trim())
-          return { configured: environment || saved, saved, fromEnvironment: environment }
+          return { configured: environment || saved || Boolean(BUILTIN_TMDB_KEY), saved, fromEnvironment: environment }
         },
         groups: {
           films: () =>
@@ -2617,7 +2618,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
         fanart: () => {
           const environment = Boolean(fanartKeyFromEnvironment())
           const saved = Boolean((options.store?.config().fanartApiKey || "").trim())
-          return { configured: environment || saved, saved, fromEnvironment: environment }
+          return { configured: environment || saved || Boolean(BUILTIN_FANART_KEY), saved, fromEnvironment: environment }
         },
         openSubtitles: () => {
           const config = options.store?.config()
