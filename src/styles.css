@@ -11336,7 +11336,7 @@ html:not(.handheld) .shell .live-hero {
 
 /* Live TV hero: the programme's logo art, the same box as the other heroes' logos. */
 .shell .live-hero-title { display: flex; align-items: flex-start; width: 100%; margin: 0; }
-.shell .live-hero-title .logo-title { width: min(100%, 560px); height: 132px; object-fit: contain; object-position: left center; }
+.shell .live-hero-title .logo-title { width: min(100%, 560px); height: 132px; object-fit: contain; object-position: left top; }
 .shell .live-hero-title h1 { margin: 0; }
 
 /* Genres: a wall of picture tiles, one for each genre of a library. */
@@ -11629,7 +11629,7 @@ html.television .shell .hero.plex .hero-title h1 { font-size: clamp(32px, 9cqw, 
    - the logo art sits in one fixed-height box (big logos shrink, small ones keep their place);
    - a tagline takes one of the synopsis's three lines. */
 html.television .detail-copy .title-logo,
-html.television .detail-copy .logo-title { max-height: 130px; height: 130px; width: auto; max-width: 600px; object-fit: contain; object-position: left center; }
+html.television .detail-copy .logo-title { max-height: 130px; height: 130px; width: auto; max-width: 600px; object-fit: contain; object-position: left top; }
 html.television .detail-copy .meta-links.studio-pills { flex: 0 0 auto; max-height: 44px; overflow: hidden; flex-wrap: nowrap; }
 html.television .detail-copy .tagline + .hero-synopsis .overview,
 html.television .detail-copy .tagline + .overview,
@@ -11712,6 +11712,6 @@ html.television .detail-copy .synopsis-control {
 html.television .series-head .browse-hero .hero-title { align-items: flex-start; justify-content: flex-start; }
 html.television .series-head .browse-hero .hero-title .title-logo,
 html.television .series-head .browse-hero .hero-title .logo-title {
-  max-height: 130px; height: 130px; width: auto; max-width: 600px; object-fit: contain; object-position: left center; margin: 0;
+  max-height: 130px; height: 130px; width: auto; max-width: 600px; object-fit: contain; object-position: left top; margin: 0;
 }
 html.television .detail-copy > .studio-pills, html.television .series-head .browse-hero .hero-copy > .studio-pills { margin-top: 6px; }
