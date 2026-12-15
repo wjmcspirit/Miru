@@ -114,7 +114,14 @@ export function EditMenu({ item }: { item: Item }) {
 
   function close() {
     setDialog(null)
-    if (changed.current) window.location.reload()
+    if (changed.current) {
+      window.location.reload()
+      return
+    }
+    // The window is gone, so the remote goes back to the pencil that opened it instead of nowhere.
+    window.setTimeout(() => {
+      if (button.current) placeFocus(button.current)
+    }, 30)
   }
 
   return (

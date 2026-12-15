@@ -32,6 +32,9 @@ export function MatchDialog({
   const input = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
+    // On a television the search box would raise the on-screen keyboard at once, and the first Back
+    // press would only put that away. The remote starts on the dialog's first control instead.
+    if (document.documentElement.classList.contains("television")) return
     input.current?.focus()
     input.current?.select()
   }, [])
