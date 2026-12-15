@@ -1920,7 +1920,6 @@ export function resetFocusState() {
   lane = 0
   menuSeat = -1
   returnSide = null
-  returnGuide = null
   returnMain = null
 }
 
