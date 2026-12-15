@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react"
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { MediaImage, PosterCard } from "../components/Cards"
-import { CheckIcon, HeartIcon, InfoIcon, PlayIcon, RewindIcon, SeasonIcon } from "../components/Icons"
+import { CheckAllIcon, CheckIcon, HeartIcon, InfoIcon, PlayIcon, RewindIcon, SeasonIcon } from "../components/Icons"
 import { EditMenu } from "../components/EditMenu"
 import { TrailerButton } from "../components/TrailerButton"
 import { MediaInfo } from "../components/MediaInfo"
@@ -323,7 +323,7 @@ export function ItemPage() {
       {/* A season is one step inside its show: the way back to the show's own page, with all of its
           seasons, is the first control of the band. */}
       {item.Type === "Season" && item.SeriesId && (
-        <Link className="btn action-circle" to={`/item/${item.SeriesId}`} aria-label={`All seasons of ${item.SeriesName || "the show"}`}>
+        <Link className="btn action-circle all-seasons-action" to={`/item/${item.SeriesId}`} aria-label={`All seasons of ${item.SeriesName || "the show"}`}>
           <SeasonIcon size={20} />
           <span className="action-tooltip" aria-hidden="true">All seasons</span>
         </Link>
@@ -352,8 +352,8 @@ export function ItemPage() {
           aria-pressed={watched}
           aria-label={watchedLabel}
         >
-          <CheckIcon size={20} />
-          <span className="action-tooltip" aria-hidden="true">Mark watched</span>
+          {item.Type === "Season" || item.Type === "Series" ? <CheckAllIcon size={20} /> : <CheckIcon size={20} />}
+          <span className="action-tooltip" aria-hidden="true">{watchedLabel}</span>
         </button>
       )}
       {hasMediaInfo(item) && (

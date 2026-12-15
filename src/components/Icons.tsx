@@ -196,6 +196,16 @@ export function CheckIcon({ size = 14 }: IconProps) {
   )
 }
 
+/** Two ticks, for marking a whole season (or show) watched, as against one episode's single tick. */
+export function CheckAllIcon({ size = 14 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="m2 12.5 4.5 4.5 7-9" />
+      <path d="m10.5 15.5 1.5 1.5 9-10" />
+    </svg>
+  )
+}
+
 export function ChevronIcon({ size = 16, direction = "left" }: IconProps & { direction?: "left" | "right" }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ transform: direction === "right" ? "scaleX(-1)" : undefined }}>
