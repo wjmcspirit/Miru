@@ -816,6 +816,9 @@ function renderLiveSection() {
     '<div class="field"><label for="tunarr-xmltv">XMLTV guide URL</label><input id="tunarr-xmltv" type="url" value="' + esc(state.tunarrXmltvUrl || '') + '" placeholder="http://192.168.1.x:8000/api/xmltv.xml" /></div>' +
     '<div class="actions"><span class="spacer"></span><button class="btn primary" id="tunarr-save" type="button">Save Tunarr settings</button></div>' +
     '<div class="hint" id="tunarr-note"></div><div class="error" id="tunarr-err"></div>' +
+  '</div>' +
+  '<div class="block"><h3>HDHomeRun, IPTV and other sources</h3>' +
+    '<p class="hint">Tunarr is only one way to get live channels. TUVO also reads an HDHomeRun tuner on your network (it finds the tuner for you), any IPTV, Threadfin or other M3U playlist, and an XMLTV guide file. Add them in the TUVO app on your TV or phone: Settings, then Live TV and DVR.</p>' +
   '</div></section>';
 }
 
