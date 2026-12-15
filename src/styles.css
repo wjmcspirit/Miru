@@ -11515,7 +11515,7 @@ html.television .manage-icon-actions { gap: 12px; }
 html.television .manage-icon-btn svg { width: 22px; height: 22px; }
 html.television .manage-icon-btn[data-tip]::after { font-size: 18px; padding: 7px 14px; }
 html.television .match-scrim { padding: 20px; }
-html.television .match-dialog.art-dialog { width: 94vw; max-height: 92vh; padding: 28px; }
-html.television .art-grid { max-height: 68vh; }
+html.television .match-dialog.art-dialog { width: 100%; height: 100%; max-height: none; padding: 28px; align-content: start; }
+html.television .art-grid { max-height: none; }
 html.television .art-grid.poster { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
 html.television .art-grid.backdrop { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
