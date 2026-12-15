@@ -4,7 +4,7 @@ import { MediaImage } from "../components/Cards"
 import { ExternalIcon, ImageIcon, ListIcon, PencilIcon, RefreshIcon, TargetIcon, UnlinkIcon, ViewIcon } from "../components/Icons"
 import { MatchDialog } from "../components/MatchDialog"
 import { usePrefs } from "../session"
-import { ownBack } from "../lib/remote"
+import { isBackKey, noteBackKeydown, ownBack } from "../lib/remote"
 import * as api from "../lib/api"
 import { imageUrl } from "../lib/images"
 import {
@@ -641,9 +641,10 @@ export function ArtworkDialog({
       return true
     })
     function onKey(event: KeyboardEvent) {
-      if (event.key !== "Escape") return
+      if (!isBackKey(event)) return
       event.preventDefault()
       event.stopImmediatePropagation()
+      noteBackKeydown()
       onClose()
     }
     window.addEventListener("keydown", onKey, true)
@@ -779,9 +780,10 @@ export function EditDialog({
       return true
     })
     function onKey(event: KeyboardEvent) {
-      if (event.key !== "Escape") return
+      if (!isBackKey(event)) return
       event.preventDefault()
       event.stopImmediatePropagation()
+      noteBackKeydown()
       onClose()
     }
     window.addEventListener("keydown", onKey, true)

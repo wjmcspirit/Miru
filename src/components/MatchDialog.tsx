@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { MediaImage } from "./Cards"
 import { metadataMatch, metadataSearch, metadataUnmatch } from "../lib/api"
 import type { MetaCandidate, MetaKind } from "../lib/meta"
-import { ownBack } from "../lib/remote"
+import { isBackKey, noteBackKeydown, ownBack } from "../lib/remote"
 
 /**
  * Looking a title up by hand: type what it is called, choose the right row, and the choice is kept
@@ -45,9 +45,10 @@ export function MatchDialog({
       return true
     })
     function onKey(event: KeyboardEvent) {
-      if (event.key !== "Escape") return
+      if (!isBackKey(event)) return
       event.preventDefault()
       event.stopImmediatePropagation()
+      noteBackKeydown()
       onClose()
     }
     window.addEventListener("keydown", onKey, true)

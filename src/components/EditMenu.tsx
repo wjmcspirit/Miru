@@ -5,7 +5,7 @@ import { MatchDialog } from "./MatchDialog"
 import { ArtworkDialog, EditDialog } from "../pages/Manage"
 import * as api from "../lib/api"
 import { matchKind, type ManageItem } from "../lib/manage"
-import { holdBack, isBackKey, placeFocus } from "../lib/remote"
+import { holdBack, isBackKey, noteBackKeydown, ownBack, placeFocus } from "../lib/remote"
 import type { Item } from "../lib/types"
 
 /**
@@ -38,12 +38,17 @@ export function EditMenu({ item }: { item: Item }) {
   useEffect(() => {
     if (!open) return
     const release = holdBack()
+    const releaseOwn = ownBack(() => {
+      closeMenu()
+      return true
+    })
     const rows = () => [...(panel.current?.querySelectorAll<HTMLButtonElement>("button") || [])]
     rows()[0]?.focus()
     const onKey = (event: KeyboardEvent) => {
       if (isBackKey(event)) {
         event.preventDefault()
         event.stopImmediatePropagation()
+        noteBackKeydown()
         closeMenu()
         return
       }
@@ -64,6 +69,7 @@ export function EditMenu({ item }: { item: Item }) {
     window.addEventListener("keydown", onKey, true)
     return () => {
       release()
+      releaseOwn()
       window.removeEventListener("keydown", onKey, true)
     }
   }, [open])
