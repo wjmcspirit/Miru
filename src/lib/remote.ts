@@ -926,6 +926,9 @@ function landing(band: HTMLElement, items: FocusItem[], from: FocusItem, dir: nu
  * still that is off the left edge, which drags the row back to its beginning under the viewer.
  */
 function enterRow(from: FocusItem, items: FocusItem[]) {
+  // Live TV: the way in from the menu is the hero's Watch Live, then Down is the guide.
+  const watch = items.find((item) => item.node.classList.contains("live-guide-watch") && onScreen(item.node))
+  if (watch) return watch
   const bands = bandsOf(items)
   if (bands.length === 0) return null
   const box = (mainColumn() || document.documentElement).getBoundingClientRect()
@@ -949,6 +952,12 @@ function enterRow(from: FocusItem, items: FocusItem[]) {
   if (kind(band) === "grid") {
     const rows = gridRows(ordered(list))
     return nearestColumn(shownRows(rows)[0] || rows[0] || list, from)
+  }
+  // Down into a hero always lands on its primary button (Play / View collection); the circle
+  // buttons beside it are one press to the right, however near they sit under the menu tab.
+  if (band.closest(".hero")) {
+    const first = ordered(list)[0]
+    if (first) return first
   }
   return nearestColumn(list, from)
 }
@@ -1830,7 +1839,11 @@ export function moveFocus(key: string) {
     const dir = key === "ArrowDown" ? 1 : -1
     if (!band) {
       if (key === "ArrowDown" && current.node.classList.contains("live-guide-watch")) {
-        const back = alive(returnGuide) ? returnGuide : main.find((item) => item.node.classList.contains("live-guide-cell"))?.node || null
+        // Always the guide's left edge: the first channel's programme on now, never a centre cell.
+        const cells = main.filter((item) => item.node.classList.contains("live-guide-cell"))
+        const top = Math.min(...cells.map((item) => item.rect.top))
+        const first = cells.filter((item) => item.rect.top < top + 12).sort((a, b) => a.rect.left - b.rect.left)[0]
+        const back = first?.node || null
         if (back) {
           focusNode(back)
           return
