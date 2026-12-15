@@ -11476,3 +11476,7 @@ html.television .library-head .count-line { margin-top: 10px; }
 /* The row gap is wider than the margin a scrolled grid row is parked at (40), so the line above is
    never half-visible at the top edge. */
 html.television .grid { row-gap: 64px; }
+
+/* The shell redeclares --header-h for itself, so the television value on <html> never reached the page
+   padding. The television bar is about 96 tall; the page begins 128 down, with room to breathe. */
+html.television .shell { --header-h: 128px; }
