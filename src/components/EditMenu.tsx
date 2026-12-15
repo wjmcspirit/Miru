@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react"
+import { createPortal } from "react-dom"
 import { ImageIcon, PencilIcon, RefreshIcon, TargetIcon, UnlinkIcon } from "./Icons"
 import { MatchDialog } from "./MatchDialog"
 import { ArtworkDialog, EditDialog } from "../pages/Manage"
 import * as api from "../lib/api"
 import { matchKind, type ManageItem } from "../lib/manage"
+import { holdBack, isBackKey } from "../lib/remote"
 import type { Item } from "../lib/types"
 
 /**
@@ -19,7 +21,8 @@ export function EditMenu({ item }: { item: Item }) {
   const [note, setNote] = useState("")
   const [owner, setOwner] = useState(false)
   const changed = useRef(false)
-  const box = useRef<HTMLSpanElement>(null)
+  const button = useRef<HTMLButtonElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     let live = true
@@ -29,25 +32,46 @@ export function EditMenu({ item }: { item: Item }) {
     }
   }, [])
 
+  // The menu is a small centred dialog, like Media info: it sits above everything, takes the
+  // remote while it is open (Up and Down walk its rows, OK picks, Back closes), and puts the focus
+  // back on the pencil when it goes.
   useEffect(() => {
     if (!open) return
-    const close = (event: MouseEvent) => {
-      if (!box.current?.contains(event.target as Node)) setOpen(false)
+    const release = holdBack()
+    const rows = () => [...(panel.current?.querySelectorAll<HTMLButtonElement>("button") || [])]
+    rows()[0]?.focus()
+    const onKey = (event: KeyboardEvent) => {
+      if (isBackKey(event)) {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        closeMenu()
+        return
+      }
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        const list = rows()
+        const at = list.indexOf(document.activeElement as HTMLButtonElement)
+        const next = event.key === "ArrowDown" ? (at + 1) % list.length : (at - 1 + list.length) % list.length
+        list[next]?.focus()
+        return
+      }
+      if (event.key.startsWith("Arrow")) {
+        event.preventDefault()
+        event.stopPropagation()
+      }
     }
-    const key = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" && event.key !== "Backspace" && event.key !== "GoBack") return
-      event.preventDefault()
-      event.stopPropagation()
-      setOpen(false)
-      box.current?.querySelector<HTMLButtonElement>(".edit-action")?.focus()
-    }
-    window.addEventListener("mousedown", close)
-    window.addEventListener("keydown", key, true)
+    window.addEventListener("keydown", onKey, true)
     return () => {
-      window.removeEventListener("mousedown", close)
-      window.removeEventListener("keydown", key, true)
+      release()
+      window.removeEventListener("keydown", onKey, true)
     }
   }, [open])
+
+  function closeMenu() {
+    setOpen(false)
+    window.setTimeout(() => button.current?.focus(), 0)
+  }
 
   if (!owner || (item.Type !== "Movie" && item.Type !== "Series") || !item.Id) return null
 
@@ -86,9 +110,10 @@ export function EditMenu({ item }: { item: Item }) {
   }
 
   return (
-    <span className="edit-menu" ref={box}>
+    <span className="edit-menu">
       <button
         className="btn action-circle edit-action"
+        ref={button}
         type="button"
         aria-label="Edit match and artwork"
         aria-expanded={open}
@@ -97,15 +122,29 @@ export function EditMenu({ item }: { item: Item }) {
         <PencilIcon size={20} />
         <span className="action-tooltip" aria-hidden="true">Edit</span>
       </button>
-      {open && (
-        <div className="edit-menu-list" role="menu">
-          <button type="button" role="menuitem" onClick={() => void pick("match")}><TargetIcon size={16} /> Change match</button>
-          <button type="button" role="menuitem" onClick={() => void pick("art")}><ImageIcon size={16} /> Artwork</button>
-          <button type="button" role="menuitem" onClick={() => void pick("edit")}><PencilIcon size={16} /> Edit details</button>
-          <button type="button" role="menuitem" onClick={() => void pick("refresh")}><RefreshIcon size={16} /> Refresh info</button>
-          <button type="button" role="menuitem" onClick={() => void pick("clear")}><UnlinkIcon size={16} /> Clear match</button>
-        </div>
-      )}
+      {open &&
+        createPortal(
+          <div className="match-scrim" role="presentation" onClick={closeMenu}>
+            <div
+              className="match-dialog edit-menu-panel"
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Edit ${item.Name || "this title"}`}
+              ref={panel}
+              onClick={(event) => event.stopPropagation()}
+            >
+              <header className="match-head">
+                <h2>{item.Name || "Edit"}</h2>
+              </header>
+              <button className="btn" type="button" onClick={() => void pick("match")}><TargetIcon size={18} /> Change match</button>
+              <button className="btn" type="button" onClick={() => void pick("art")}><ImageIcon size={18} /> Artwork</button>
+              <button className="btn" type="button" onClick={() => void pick("edit")}><PencilIcon size={18} /> Edit details</button>
+              <button className="btn" type="button" onClick={() => void pick("refresh")}><RefreshIcon size={18} /> Refresh info</button>
+              <button className="btn" type="button" onClick={() => void pick("clear")}><UnlinkIcon size={18} /> Clear match</button>
+            </div>
+          </div>,
+          document.body,
+        )}
       {note && <span className="edit-menu-note" role="status">{note}</span>}
       {dialog === "match" && managed && (
         <MatchDialog
