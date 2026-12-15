@@ -11687,9 +11687,11 @@ html.television .series-head .browse-hero .hero-copy .overview {
 .edit-menu-panel { width: min(420px, 100%); }
 .edit-menu-panel .btn { justify-content: flex-start; gap: 12px; }
 .edit-menu-note { position: absolute; top: calc(100% + 8px); left: 0; white-space: nowrap; font-size: 13px; opacity: 0.85; }
-html.television .edit-menu-panel { width: min(560px, 100%); gap: 16px; padding: 28px; }
-html.television .edit-menu-panel .btn { min-height: 64px; font-size: 24px; padding-inline: 24px; }
-html.television .edit-menu-panel h2 { font-size: 28px; }
+/* The television's page is 540 units tall, so the panel is sized in those units: five 46-high rows,
+   a short heading and tight padding come to about 340, and a taller list scrolls rather than being cut. */
+html.television .edit-menu-panel { width: min(420px, 100%); gap: 8px; padding: 16px 18px; max-height: calc(100% - 32px); overflow-y: auto; }
+html.television .edit-menu-panel .btn { min-height: 46px; height: 46px; font-size: 20px; padding-inline: 18px; }
+html.television .edit-menu-panel h2 { font-size: 22px; margin: 0; }
 /* TV movie and collection pages: the summary is two lines, the same as show pages. */
 html.television .detail-copy .hero-synopsis .overview,
 html.television .detail-copy .overview,
