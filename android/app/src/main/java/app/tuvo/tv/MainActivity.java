@@ -166,7 +166,7 @@ public class MainActivity extends BridgeActivity {
         // draw the same logo at the same size, so with the WebView transparent the handover
         // has nothing to jump, flash or blank. settleSplashBackground() restores the opaque
         // shell once the app is up.
-        webView.setBackgroundColor(StartupState.isPending(this) ? Color.TRANSPARENT : Color.BLACK);
+        webView.setBackgroundColor(StartupState.isPending(this) ? Color.TRANSPARENT : Color.parseColor("#0B0F19"));
         WebSettings settings = webView.getSettings();
         settings.setUseWideViewPort(true);
         settings.setLoadWithOverviewMode(false);
@@ -185,7 +185,7 @@ public class MainActivity extends BridgeActivity {
      */
     void settleSplashBackground() {
         WebView webView = getBridge() == null ? null : getBridge().getWebView();
-        if (webView != null) webView.setBackgroundColor(Color.BLACK);
+        if (webView != null) webView.setBackgroundColor(Color.parseColor("#0B0F19"));
     }
 
     /**

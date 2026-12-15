@@ -52,7 +52,17 @@ export function App() {
   }, [])
 
   useEffect(() => {
-    document.getElementById("boot")?.remove()
+    // Fade the boot splash out instead of cutting it, over the same navy the app starts on, so the
+    // two splashes read as one.
+    const boot = document.getElementById("boot")
+    if (boot) {
+      boot.style.transition = "opacity 0.35s ease-out"
+      boot.style.pointerEvents = "none"
+      window.requestAnimationFrame(() => {
+        boot.style.opacity = "0"
+      })
+      window.setTimeout(() => boot.remove(), 450)
+    }
     // Report only once a frame is actually on screen: a launch that paints nothing has to
     // look like a launch that failed, not one that finished.
     let inner = 0
