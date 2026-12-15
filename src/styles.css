@@ -11547,3 +11547,29 @@ html.television .shell .hero.plex .hero-title { height: 96px; }
 html.television .shell .hero.plex .hero-title .logo-title { max-height: 96px; max-width: 540px; }
 html.television .shell .live-hero-title .logo-title { width: min(100%, 540px); height: 120px; }
 html.television .live-guide-cell { font-size: 17px; }
+
+/* A dialog owns the screen: the floating menu is hidden while one is open. */
+body:has(.match-scrim) .shell > .topnav { visibility: hidden; }
+/* The Live hero's heart is a true circle, never stretched by the button row. */
+.shell .live-hero-actions .btn.live-hero-favourite { flex: 0 0 auto; width: 44px; height: 44px; min-height: 0; padding: 0; align-self: center; }
+html.television .shell .live-hero-actions .btn.live-hero-favourite { width: 60px; height: 60px; }
+
+/* TV reading sizes, measured against Plex on the same screen (about 1.3x the first pass). */
+html.television .shell .hero.plex .overview,
+html.television .shell .live-hero-overview,
+html.television .hero-synopsis,
+html.television .hero-synopsis .synopsis-control,
+html.television .hero-synopsis p,
+html.television .overview { font-size: 24px; line-height: 1.45; }
+html.television .shell .hero.plex .hero-split-meta,
+html.television .shell .live-hero-meta,
+html.television .shell .live-hero-episode,
+html.television .hero-facts,
+html.television .hero-facts * { font-size: 21px; }
+html.television .hero-facts .hero-genre,
+html.television .meta-links.studio-pills a,
+html.television .meta-links.studio-pills span,
+html.television .detail-copy .studio-pills a,
+html.television .detail-copy .studio-pills span { font-size: 19px; }
+html.television .tool-caption { font-size: 18px; }
+html.television .library-icons .tool-btn { width: 96px; height: 84px; }
