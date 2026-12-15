@@ -11480,3 +11480,7 @@ html.television .grid { row-gap: 64px; }
 /* The shell redeclares --header-h for itself, so the television value on <html> never reached the page
    padding. The television bar is about 96 tall; the page begins 128 down, with room to breathe. */
 html.television .shell { --header-h: 128px; }
+
+/* Settings and Search clear the television menu by the least of any screen: give them a little more. */
+html.television .settings,
+html.television .search-body { padding-top: 28px; }
