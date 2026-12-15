@@ -11519,3 +11519,31 @@ html.television .match-dialog.art-dialog { width: 100%; height: 100%; max-height
 html.television .art-grid { max-height: none; }
 html.television .art-grid.poster { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
 html.television .art-grid.backdrop { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+
+/* ---- Television sizes: nothing on the couch screen reads smaller than ~16px ------------------
+   Measured in the 960-wide TV layout. Text under 16px, small action buttons and modest logo art
+   are raised to the sizes Plex, Jellyfin and Wholphin draw at the same distance. */
+html.television .eyebrow,
+html.television .hint,
+html.television .count-line,
+html.television .settings-group-name,
+html.television .settings-card-value,
+html.television .badge,
+html.television .card-badge { font-size: 16px; }
+html.television .settings-card-name { font-size: 19px; }
+html.television .rail-avatar { font-size: 20px; }
+html.television .filter-row button { font-size: 18px; height: 46px; padding: 0 24px; }
+html.television .library-icons .tool-btn { width: 76px; height: 72px; }
+html.television .tool-caption { font-size: 14px; }
+html.television .btn { min-height: 54px; font-size: 20px; }
+html.television .hero .actions .btn,
+html.television .detail .actions .btn { min-height: 60px; padding: 14px 28px; font-size: 22px; border-radius: 16px; }
+html.television .btn.action-circle,
+html.television .detail .detail-copy-actions .btn.action-circle { width: 60px; height: 60px; min-height: 60px; padding: 0; }
+html.television .btn.action-circle svg,
+html.television .detail .detail-copy-actions .btn.action-circle svg { width: 26px; height: 26px; }
+html.television .action-tooltip { font-size: 18px; }
+html.television .shell .hero.plex .hero-title { height: 96px; }
+html.television .shell .hero.plex .hero-title .logo-title { max-height: 96px; max-width: 540px; }
+html.television .shell .live-hero-title .logo-title { width: min(100%, 540px); height: 120px; }
+html.television .live-guide-cell { font-size: 17px; }
