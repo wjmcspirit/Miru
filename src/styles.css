@@ -11616,3 +11616,7 @@ html.television .hero.plex .actions .btn.action-circle svg,
 html.television .shell .live-hero-actions .btn.action-circle svg { width: 26px; height: 26px; }
 html.television .hero.plex .actions .btn svg,
 html.television .shell .live-hero-actions .btn svg { width: 24px; height: 24px; }
+
+/* Live hero on the TV: room above the copy so "LIVE • CH n" never sits under the logo. */
+html.television .shell .live-hero { padding-top: 44px; }
+html.television .shell .live-hero-title .logo-title { height: 100px; }
