@@ -11593,3 +11593,26 @@ html.television .shell .hero.plex .overview {
   line-height: 1.45;
   max-height: calc(3 * 1.45em);
 }
+
+/* TV: the banner's buttons (Home, libraries, Favorites, Live) are the same size and shape as the
+   title page's: a 60px-high rounded primary and 60px rounded-square icon buttons. The banner's own
+   `.hero.plex` rules are more specific than the general TV rules above, so they are restated here. */
+html.television .hero.plex .actions .btn,
+html.television .live-hero-actions .btn { min-height: 60px; font-size: 22px; border-radius: 16px; }
+html.television .hero.plex .actions .btn.btn-primary,
+html.television .detail .actions .btn.btn-primary { height: 60px; padding: 0 28px; }
+html.television .hero.plex .actions .btn.action-circle,
+html.television .detail .detail-copy-actions .btn.action-circle,
+html.television .shell .live-hero-actions .btn.action-circle,
+html.television .shell .live-hero-actions .btn.live-hero-favourite {
+  flex: 0 0 60px;
+  width: 60px;
+  height: 60px;
+  min-height: 60px;
+  padding: 0;
+  border-radius: 16px;
+}
+html.television .hero.plex .actions .btn.action-circle svg,
+html.television .shell .live-hero-actions .btn.action-circle svg { width: 26px; height: 26px; }
+html.television .hero.plex .actions .btn svg,
+html.television .shell .live-hero-actions .btn svg { width: 24px; height: 24px; }
