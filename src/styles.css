@@ -11624,3 +11624,14 @@ html.television .shell .live-hero-title .logo-title { height: 100px; }
 /* TV: a banner with no title art draws the name in type; give it room for two lines. */
 html.television .shell .hero.plex .hero-title { height: auto; min-height: 96px; }
 html.television .shell .hero.plex .hero-title h1 { font-size: clamp(32px, 9cqw, 50px); line-height: 1.08; overflow: visible; }
+
+/* TV title pages: one fixed vertical budget so the copy always ends with the poster.
+   - the logo art sits in one fixed-height box (big logos shrink, small ones keep their place);
+   - the studio line lives in the Media info pop-up instead;
+   - a tagline takes one of the synopsis's three lines. */
+html.television .detail-copy .title-logo,
+html.television .detail-copy .logo-title { max-height: 130px; height: 130px; width: auto; max-width: 600px; object-fit: contain; object-position: left center; }
+html.television .detail-copy .meta-links.studio-pills { display: none; }
+html.television .detail-copy .tagline + .hero-synopsis .overview,
+html.television .detail-copy .tagline + .overview,
+html.television .detail-copy .tagline + .synopsis-control { -webkit-line-clamp: 2; line-clamp: 2; max-height: calc(2 * 1.45em); }
