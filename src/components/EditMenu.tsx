@@ -9,8 +9,8 @@ import type { Item } from "../lib/types"
 /**
  * A pencil on a film's or show's page: Change match, Artwork, Edit details, Refresh and Clear match
  * in one small menu, so a correction no longer means going to Settings and finding the title in the
- * big list. It reuses the manager's own dialogs. Not offered on the television, where fixing a match
- * with a remote is slow and the Manage page is the place for it.
+ * big list. It reuses the manager's own dialogs, and every control in the menu is a plain button so
+ * the remote walks it like any other row.
  */
 export function EditMenu({ item }: { item: Item }) {
   const [open, setOpen] = useState(false)
@@ -19,18 +19,28 @@ export function EditMenu({ item }: { item: Item }) {
   const [note, setNote] = useState("")
   const changed = useRef(false)
   const box = useRef<HTMLSpanElement>(null)
-  const tv = typeof document !== "undefined" && document.documentElement.classList.contains("television")
 
   useEffect(() => {
     if (!open) return
     const close = (event: MouseEvent) => {
       if (!box.current?.contains(event.target as Node)) setOpen(false)
     }
+    const key = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" && event.key !== "Backspace" && event.key !== "GoBack") return
+      event.preventDefault()
+      event.stopPropagation()
+      setOpen(false)
+      box.current?.querySelector<HTMLButtonElement>(".edit-action")?.focus()
+    }
     window.addEventListener("mousedown", close)
-    return () => window.removeEventListener("mousedown", close)
+    window.addEventListener("keydown", key, true)
+    return () => {
+      window.removeEventListener("mousedown", close)
+      window.removeEventListener("keydown", key, true)
+    }
   }, [open])
 
-  if (tv || (item.Type !== "Movie" && item.Type !== "Series") || !item.Id) return null
+  if ((item.Type !== "Movie" && item.Type !== "Series") || !item.Id) return null
 
   async function find() {
     if (managed) return managed
