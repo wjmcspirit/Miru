@@ -11547,3 +11547,9 @@ html.television .shell .hero.plex .hero-title { height: 96px; }
 html.television .shell .hero.plex .hero-title .logo-title { max-height: 96px; max-width: 540px; }
 html.television .shell .live-hero-title .logo-title { width: min(100%, 540px); height: 120px; }
 html.television .live-guide-cell { font-size: 17px; }
+
+/* A dialog owns the screen: the floating menu is hidden while one is open. */
+body:has(.match-scrim) .shell > .topnav { visibility: hidden; }
+/* The Live hero's heart is a true circle, never stretched by the button row. */
+.shell .live-hero-actions .btn.live-hero-favourite { flex: 0 0 auto; width: 44px; height: 44px; min-height: 0; padding: 0; align-self: center; }
+html.television .shell .live-hero-actions .btn.live-hero-favourite { width: 60px; height: 60px; }
