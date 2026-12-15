@@ -11576,3 +11576,20 @@ html.television .library-icons .tool-btn { width: 96px; height: 84px; }
 
 /* Room between the Live hero buttons and the guide on the TV. */
 html.television .shell .live-hero { padding-bottom: 76px; }
+
+/* The synopsis is a fixed three lines on the TV, so a long one never pushes the page past the
+   bottom of the poster. The full text is one OK press away (the description overlay). */
+html.television .hero-synopsis .overview,
+html.television .hero-synopsis .synopsis-control,
+html.television .detail-copy .overview,
+html.television .browse-hero .hero-episode-info .overview,
+html.television .shell .hero.plex .overview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  font-size: 22px;
+  line-height: 1.45;
+  max-height: calc(3 * 1.45em);
+}
