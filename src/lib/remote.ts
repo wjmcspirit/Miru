@@ -1467,6 +1467,15 @@ function heroAction(): HTMLElement | null {
  * page that has lost it offers the first thing it is showing rather than the body.
  */
 function mainFromRail(from?: FocusItem, items?: FocusItem[]): HTMLElement | null {
+  // Down from the top menu always lands on the page's primary hero button (Play, View collection,
+  // Watch Live), whatever was focused before: never a remembered spot, never the circle buttons.
+  if (from?.node.closest(".topnav")) {
+    const pool = items || focusSnapshot()
+    const primary = pool.find(
+      (item) => item.node.matches(".live-guide-watch, .hero .btn-primary, .detail-hero .btn-primary") && onScreen(item.node),
+    )
+    if (primary) return primary.node
+  }
   // The node the rail was entered from is the first answer. A hero that turned keeps its
   // outgoing copy mounted for the length of the slide, so a control that is still connected may
   // be travelling off screen: only one on screen counts.
@@ -1815,7 +1824,19 @@ export function moveFocus(key: string) {
   // itself. Up from it takes the direct route back to the hero, so the toolbar stays on the Down
   // path, where it is still one press from the hero. A card in a later band, such as the grid
   // below that row, is not the first poster: Up from it is the ordinary move to the row above.
+  if (key === "ArrowUp" && current.node.closest(".library-icons")) {
+    const heroAction = libraryHeroAction(current.node)
+    if (heroAction) {
+      focusNode(heroAction)
+      return
+    }
+  }
   if (key === "ArrowUp" && libraryFirstPoster(current.node)) {
+    const toolbar = main.find((item) => item.node.closest(".library-icons") && onScreen(item.node))
+    if (toolbar) {
+      focusNode(ordered(main.filter((item) => item.node.closest(".library-icons")))[0].node)
+      return
+    }
     const heroAction = libraryHeroAction(current.node)
     if (heroAction) {
       focusNode(heroAction)
@@ -1897,8 +1918,7 @@ export function moveFocus(key: string) {
     // reaches it, and Down again reaches the first poster. Home and Favorites still skip utility
     // bands for the first card, and a library with no toolbar keeps that shortcut too.
     const libraryPage = current.node.closest<HTMLElement>(".library-page")
-    const libraryToolbar = libraryPage?.querySelector(".library-icons")
-    const libraryHero = current.node.closest(".home, .favorites-page") || (libraryPage && !libraryToolbar ? libraryPage : null)
+    const libraryHero = current.node.closest(".home, .favorites-page") || libraryPage
     // A page can put a deliberate stop between its hero and its cards, such as Worth watching's
     // type pills. The usual shortcut to the first card must not skip it, even when another band
     // sits between the actions and the stop.
