@@ -42,7 +42,12 @@
       #boot img { width: var(--boot-logo-width, min(920px, 68vw)); height: auto; animation: boot-in 0.7s ease-out both; }
       /* The tagline belongs to this splash alone: the app's headers carry the logo with no text. */
       #boot .boot-tagline {
-        margin: -1.4em 0 0;
+        /* Tucked under the wordmark, not the whole logo: the lettering's baseline is about three
+           quarters of the way down the picture and its middle is a little right of the picture's,
+           so the line rises to just under the letters and moves over to centre on them. */
+        position: relative;
+        left: calc(var(--boot-logo-width, min(920px, 68vw)) * 0.122);
+        margin: calc(var(--boot-logo-width, min(920px, 68vw)) * -0.05) 0 0;
         color: #94A3B8;
         font: 500 0.8rem/1 Outfit, system-ui, sans-serif;
         letter-spacing: 0.28em;
