@@ -32,7 +32,7 @@
     "livetvcheck": "esbuild tools/liveTvCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.tuvo/liveTvCheck.mjs && node node_modules/.tuvo/liveTvCheck.mjs",
     "hlscheck": "esbuild tools/hlsCheck.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.tuvo/hlsCheck.mjs && node node_modules/.tuvo/hlsCheck.mjs",
     "server": "npm run server:build && node node_modules/.tuvo/mediaServer.mjs",
-    "server:build": "esbuild server/mediaStart.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.tuvo/mediaServer.mjs",
+    "server:build": "node scripts/buildServer.mjs",
     "server:app": "npm run build",
     "tray": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File tray/tuvo.ps1",
     "server:exe": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File installer/build.ps1",
