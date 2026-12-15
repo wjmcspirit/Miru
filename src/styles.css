@@ -11697,3 +11697,11 @@ html.television .series-head .browse-hero .hero-copy .overview {
 .edit-menu-list button:hover, .edit-menu-list button:focus-visible { background: rgba(255, 255, 255, 0.1); }
 .edit-menu-note { position: absolute; top: calc(100% + 8px); left: 0; white-space: nowrap; font-size: 13px; opacity: 0.85; }
 html.television .edit-menu { display: none; }
+/* TV movie and collection pages: the summary is two lines, the same as show pages. */
+html.television .detail-copy .hero-synopsis .overview,
+html.television .detail-copy .overview,
+html.television .detail-copy .synopsis-control {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  max-height: calc(2 * 1.45em);
+}
