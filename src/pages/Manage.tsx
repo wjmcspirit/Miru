@@ -472,7 +472,7 @@ function ManageRow({ item, busy, onMatch, onArt, onEdit, onRefresh, onClear }: M
         </span>
         <ManageBadges item={item} />
       </span>
-      <ManageActions
+      <ManageIconActions
         item={item}
         busy={busy}
         onMatch={onMatch}
@@ -536,19 +536,19 @@ function ManageIconActions({ item, busy, onMatch, onArt, onEdit, onRefresh, onCl
   const change = item.match ? "Change match" : "Identify"
   return (
     <span className="manage-icon-actions">
-      <button className="manage-icon-btn" type="button" title={change} aria-label={named(change)} onClick={onMatch}>
+      <button className="manage-icon-btn" type="button" title={change} data-tip={change} aria-label={named(change)} onClick={onMatch}>
         <TargetIcon size={15} />
       </button>
-      <button className="manage-icon-btn" type="button" title="Artwork" aria-label={named("Artwork for")} onClick={onArt}>
+      <button className="manage-icon-btn" type="button" title="Artwork" data-tip="Artwork" aria-label={named("Artwork for")} onClick={onArt}>
         <ImageIcon size={15} />
       </button>
-      <button className="manage-icon-btn" type="button" title="Edit metadata" aria-label={named("Edit")} onClick={onEdit}>
+      <button className="manage-icon-btn" type="button" title="Edit metadata" data-tip="Edit metadata" aria-label={named("Edit")} onClick={onEdit}>
         <PencilIcon size={15} />
       </button>
       <button
         className="manage-icon-btn"
         type="button"
-        title="Refresh"
+        title="Refresh" data-tip="Refresh"
         aria-label={named("Refresh")}
         onClick={onRefresh}
         disabled={busy || !item.match}
@@ -558,14 +558,14 @@ function ManageIconActions({ item, busy, onMatch, onArt, onEdit, onRefresh, onCl
       <button
         className="manage-icon-btn"
         type="button"
-        title="Clear match"
+        title="Clear match" data-tip="Clear match"
         aria-label={named("Clear match for")}
         onClick={onClear}
         disabled={busy || !item.match}
       >
         <UnlinkIcon size={15} />
       </button>
-      <Link className="manage-icon-btn" to={`/item/${item.id}`} title="Open" aria-label={named("Open")}>
+      <Link className="manage-icon-btn" to={`/item/${item.id}`} title="Open" data-tip="Open" aria-label={named("Open")}>
         <ExternalIcon size={15} />
       </Link>
     </span>
@@ -583,36 +583,6 @@ function ManageBadges({ item }: { item: ManageItem }) {
       {!item.hasBackdrop && <span className="badge">No backdrop</span>}
       {!item.hasMetadata && <span className="badge">No details</span>}
       {item.edited && <span className="badge">Edited</span>}
-    </span>
-  )
-}
-
-function ManageActions({ item, busy, onMatch, onArt, onEdit, onRefresh, onClear }: ManageItemActions & { item: ManageItem }) {
-  // Every row repeats the same six controls, so each accessible name carries the title it acts on.
-  const named = (action: string) => (item.name ? `${action} ${item.name}` : action)
-  const change = item.match ? "Change match" : "Identify"
-  return (
-    <span className="manage-actions">
-      <button className="btn" type="button" onClick={onMatch} aria-label={named(change)}>
-        {change}
-      </button>
-      <button className="btn" type="button" onClick={onArt} aria-label={named("Artwork for")}>
-        Artwork
-      </button>
-      <button className="btn" type="button" onClick={onEdit} aria-label={named("Edit")}>
-        Edit
-      </button>
-      <button className="btn" type="button" onClick={onRefresh} disabled={busy || !item.match} aria-label={named("Refresh")}>
-        {busy ? "Working…" : "Refresh"}
-      </button>
-      {item.match && (
-        <button className="btn" type="button" onClick={onClear} disabled={busy} aria-label={named("Clear match for")}>
-          Clear match
-        </button>
-      )}
-      <Link className="btn" to={`/item/${item.id}`} aria-label={named("Open")}>
-        Open
-      </Link>
     </span>
   )
 }

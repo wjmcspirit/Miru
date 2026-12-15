@@ -5513,9 +5513,10 @@ button.text-link {
 }
 .manage-progress span { display: block; height: 100%; background: var(--neon); transition: width 0.4s ease; }
 .manage-list { display: grid; gap: 14px; }
-.manage-toolbar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.manage-toolbar { display: flex; align-items: center; gap: 14px; flex-wrap: nowrap; }
 .manage-search {
-  flex: 1 1 260px;
+  flex: 1 1 120px;
+  min-width: 0;
   max-width: 420px;
   padding: 10px 12px;
   border: 1px solid var(--line);
@@ -11484,3 +11485,37 @@ html.television .shell { --header-h: 128px; }
 /* Settings and Search clear the television menu by the least of any screen: give them a little more. */
 html.television .settings,
 html.television .search-body { padding-top: 28px; }
+
+/* Row actions are icons everywhere (list and grid); the name shows on hover or remote focus. */
+.manage-icon-actions { position: relative; }
+.manage-icon-btn { position: relative; }
+.manage-icon-btn[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: rgba(8, 10, 16, 0.96);
+  color: var(--text);
+  font-size: 13px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 5;
+}
+.manage-icon-btn[data-tip]:hover::after,
+.manage-icon-btn[data-tip]:focus-visible::after,
+.manage-icon-btn[data-tip].dpad-focus::after { opacity: 1; }
+.manage-row .manage-icon-actions { justify-self: end; gap: 10px; }
+.manage-row .manage-icon-btn { width: 36px; height: 36px; }
+html.television .manage-icon-btn { width: 44px; height: 44px; }
+html.television .manage-icon-actions { gap: 12px; }
+html.television .manage-icon-btn svg { width: 22px; height: 22px; }
+html.television .manage-icon-btn[data-tip]::after { font-size: 18px; padding: 7px 14px; }
+html.television .match-scrim { padding: 20px; }
+html.television .match-dialog.art-dialog { width: 94vw; max-height: 92vh; padding: 28px; }
+html.television .art-grid { max-height: 68vh; }
+html.television .art-grid.poster { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+html.television .art-grid.backdrop { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
