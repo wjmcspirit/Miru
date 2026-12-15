@@ -66,7 +66,6 @@ export function MediaInfo({ item, onClose }: { item: Item; onClose: () => void }
     channels: channelName(fact(group, "Layout"), fact(group, "Channels")),
     default: fact(group, "Default") === "Yes",
   }))
-  const studioNames = (item.Studios || []).map((studio) => studio.Name || "").filter(Boolean)
   const subtitleLanguages = [...new Set(subtitles.map((group) => fact(group, "Language")).filter(Boolean))]
 
   return createPortal(
@@ -110,12 +109,6 @@ export function MediaInfo({ item, onClose }: { item: Item; onClose: () => void }
               <div>
                 <dt>Bitrate</dt>
                 <dd>{bitrate}</dd>
-              </div>
-            ) : null}
-            {studioNames.length ? (
-              <div>
-                <dt>Studios</dt>
-                <dd>{studioNames.join("  ·  ")}</dd>
               </div>
             ) : null}
           </dl>
