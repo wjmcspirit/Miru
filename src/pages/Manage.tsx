@@ -592,7 +592,7 @@ function ManageBadges({ item }: { item: ManageItem }) {
  * and the library's own image endpoint serves that copy from then on, so the details page, the rows
  * and this list all show the same picture without asking the provider again.
  */
-function ArtworkDialog({
+export function ArtworkDialog({
   item,
   onClose,
   onChanged,
@@ -731,7 +731,7 @@ function ArtworkDialog({
  * is theirs until they clear it; clearing one field or all of them reveals the provider's value
  * again, and saving never touches the file, its name or its place in the library.
  */
-function EditDialog({
+export function EditDialog({
   item,
   onClose,
   onChanged,
