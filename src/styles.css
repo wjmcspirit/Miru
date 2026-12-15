@@ -11681,3 +11681,12 @@ html.television .series-head .browse-hero .hero-copy .overview {
   line-clamp: 2;
   max-height: calc(2 * 1.45em);
 }
+
+/* TV movie and collection pages: the summary is two lines, the same as show pages. */
+html.television .detail-copy .hero-synopsis .overview,
+html.television .detail-copy .overview,
+html.television .detail-copy .synopsis-control {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  max-height: calc(2 * 1.45em);
+}
