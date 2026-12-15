@@ -11715,3 +11715,8 @@ html.television .detail-copy > .studio-pills, html.television .series-head .brow
   .shell .hero.plex .actions .btn-primary { flex: 0 0 44px; width: 44px; padding: 0; }
   .shell .hero.plex .actions .btn-primary .btn-label { display: none; }
 }
+
+/* A season's icon row: the way back to the show stands first, then the episode's own pair, then the
+   season's actions. The season's watched mark is the double tick, so it is never mistaken for the
+   episode's single one. */
+.season-page .detail-copy-actions > .all-seasons-action { order: -1; margin-right: 6px; }
