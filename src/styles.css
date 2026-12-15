@@ -11716,6 +11716,9 @@ html.television .detail-copy > .studio-pills, html.television .series-head .brow
   .shell .hero.plex .actions { flex-wrap: nowrap; gap: 8px; }
   .shell .hero.plex .actions .btn-primary { flex: 0 0 44px; width: 44px; padding: 0; }
   .shell .hero.plex .actions .btn-primary .btn-label { display: none; }
+  /* Some heroes hide every button icon beside a word; with the word gone the play mark is all
+     the button has, so it is always drawn here. */
+  .shell .hero.plex .actions .btn-primary svg { display: block; flex: 0 0 auto; width: 18px; height: 18px; }
 }
 
 /* A season's icon row: the way back to the show stands first, then the episode's own pair, then the
