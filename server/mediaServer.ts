@@ -2162,7 +2162,20 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
    * hardware encoder can run. A server with no H.265 encoder at all falls back to H.264 so the
    * stream still plays; the caller packages that answer as MPEG-TS.
    */
-  async function encoderArgs(requested: "hevc" | "h264"): Promise<{ args: string[]; codec: "hevc" | "h264" }> {
+  async function encoderArgs(requested: "hevc" | "h264", sharper = 0): Promise<{ args: string[]; codec: "hevc" | "h264" }> {
+    const found = await pickEncoder(requested)
+    if (sharper <= 0) return found
+    // Films and shows are not live: a lower quality number (more detail) costs a little CPU but
+    // is what keeps a transcode from looking soft next to the original file. Live channels keep
+    // the lighter setting because they have to encode in real time.
+    const args = [...found.args]
+    for (let i = 0; i < args.length - 1; i++) {
+      if (["-crf", "-cq", "-global_quality"].includes(args[i])) args[i + 1] = String(Math.max(14, Number(args[i + 1]) - sharper))
+    }
+    return { ...found, args }
+  }
+
+  async function pickEncoder(requested: "hevc" | "h264"): Promise<{ args: string[]; codec: "hevc" | "h264" }> {
     const selected = options.store ? featureConfig(options.store.config()).remoteAccess.transcodeProfile : "auto"
     const available = await detectEncoders(ffmpeg, selected)
     if (requested === "hevc") {
@@ -2250,7 +2263,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       args.push("-i", file, "-map", "0:v:0")
       if (audioStreams.length > 0) args.push("-map", `0:a:${audioOrdinal}`)
       if (burn >= 0) args.push("-vf", `subtitles='${filterPath(file)}':si=${burn}`)
-      const video = await encoderArgs(codec)
+      const video = await encoderArgs(codec, 4)
       const outputCodec = video.codec
       args.push(...video.args)
       // MaxStreamingBitrate includes audio. Keep CRF quality while constraining the encoder's
