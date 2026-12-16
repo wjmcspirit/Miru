@@ -859,15 +859,14 @@ check(
 )
 check(
   "and an empty shelf is a useful line rather than an empty hero",
-  /Heart a title and it will wait here/.test(favorites) && /\{heroItem && \(/.test(favorites),
+  /Add some favorites/.test(favorites) && /\{heroItem && \(/.test(favorites),
   "Favorites.tsx",
 )
 check(
-  "and a category holding nothing says so in two words rather than explaining itself",
-  // The copy follows the chosen category, not the shelf: on a shelf with no favorites at all,
-  // Episodes still says "Nothing Saved", and only All asks for the first favorite.
-  /"Nothing Saved"/.test(favorites) &&
-    /category === "all" && items\.length === 0/.test(favorites) &&
+  "and an empty category invites the viewer to add a favorite, in words for that tab",
+  // The copy follows the chosen category, not the shelf, and always says how to add one.
+  /Add some favorite episodes/.test(favorites) &&
+    /emptyFavorites\(category\)/.test(favorites) &&
     !/Nothing saved under/.test(favorites),
   "Favorites.tsx",
 )
