@@ -1592,10 +1592,17 @@ export function PlayerPage() {
   function watchSkip(target: number) {
     window.clearTimeout(skipWatch.current)
     let attempt = 0
+    // A seek lands on the keyframe nearest the target, which can be several seconds short of it, so
+    // a picture that is running is not always past the target yet. It is read twice and counts as
+    // running if the playhead advanced between the two reads.
+    let from = 0
+    const sample = () => {
+      from = positionRef.current
+      skipWatch.current = window.setTimeout(check, 2000)
+    }
     const check = () => {
-      const moved = positionRef.current - target
-      // The viewer paused, or the picture is already running past the target: nothing to mend.
-      if (pausedRef.current || moved > 0.8) return
+      // The viewer paused, or the picture is running: nothing to mend.
+      if (pausedRef.current || positionRef.current - target > 0.8 || positionRef.current - from > 0.8) return
       attempt += 1
       if (attempt === 1) {
         const video = videoRef.current
@@ -1619,9 +1626,9 @@ export function PlayerPage() {
         )
         return
       }
-      skipWatch.current = window.setTimeout(check, 5000)
+      skipWatch.current = window.setTimeout(sample, 3000)
     }
-    skipWatch.current = window.setTimeout(check, 5000)
+    skipWatch.current = window.setTimeout(sample, 3000)
   }
 
   function chooseSubtitle(index: number | null, burn: boolean) {
