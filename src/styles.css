@@ -11739,3 +11739,19 @@ html.television .detail-copy > .studio-pills, html.television .series-head .brow
    season's actions. The season's watched mark is the double tick, so it is never mistaken for the
    episode's single one. */
 .season-page .detail-copy-actions > .all-seasons-action { order: -1; margin-right: 6px; }
+
+/* A phone held sideways shows two whole cards of Continue watching and Live TV. The height term
+   keeps a card and its two lines of text inside a short screen. */
+@media (orientation: landscape) and (max-height: 560px) {
+  html.handheld .home .row:is([data-shelf="continue"], [data-shelf="live"]) .card.wide {
+    width: min(calc((100% - 12px) / 2), calc((100dvh - 180px) * 16 / 9));
+  }
+  html.handheld .home .row:is([data-shelf="continue"], [data-shelf="live"]) .card.wide .card-art {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+  }
+  html.handheld .home .row:is([data-shelf="continue"], [data-shelf="live"]) .card.wide:is(:focus, :focus-visible, .dpad-focus) {
+    transform: none;
+  }
+}
