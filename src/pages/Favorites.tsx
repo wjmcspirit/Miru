@@ -242,7 +242,17 @@ export function FavoritesPage() {
   // The line names the category the viewer is looking at, even when that category holds nothing: a
   // shelf with no favorites at all still reads "Episodes · 0 episodes" once Episodes is chosen, and
   // only All speaks for the shelf as a whole.
-  const countLine = category === "all" ? (items.length === 0 ? "Nothing saved yet" : count) : `${label}  ·  ${count}`
+  // An empty category does not report "0 episodes": it is just named, and the empty page below says
+  // what to do about it.
+  const countLine =
+    category === "all"
+      ? items.length === 0
+        ? "Nothing saved yet"
+        : count
+      : shown.length === 0
+        ? label
+        : `${label}  ·  ${count}`
+  const empty = emptyFavorites(category)
   // The shelf is a library grid like any other, so it takes the viewer's own Shape and Size: the
   // same columns at the same width and the same gap as TV Shows and Movies, at the same setting.
   // Every card in it is the grid's shape - a hearted episode is cropped the way every other card
@@ -281,11 +291,11 @@ export function FavoritesPage() {
         />
       </header>
       {shown.length === 0 ? (
-        // A category holding nothing says so in two words, whatever the shelf behind it holds. Only
-        // All - the shelf itself - speaks for an empty shelf, and it asks for the first favorite
-        // rather than reporting nothing.
+        // An empty category invites the viewer to add one, in words that fit the tab they are on,
+        // and says how: the heart button on a title's page or card.
         <div className="problem">
-          <p>{category === "all" && items.length === 0 ? "Heart a title and it will wait here." : "Nothing Saved"}</p>
+          <p>{empty.title}</p>
+          <p className="hint">{empty.hint}</p>
         </div>
       ) : (
         <div className={`grid ${wide ? "landscape" : "poster"} size-${prefs.posterSize}`}>
@@ -303,4 +313,23 @@ export function FavoritesPage() {
       )}
     </div>
   )
+}
+
+
+/** What an empty Favorites tab says: an invitation, and how to add one. */
+function emptyFavorites(category: FavoriteCategory): { title: string; hint: string } {
+  switch (category) {
+    case "movies":
+      return { title: "Add some favorite movies", hint: "Tap the heart on a movie and it will wait here." }
+    case "shows":
+      return { title: "Add some favorite shows", hint: "Tap the heart on a show and it will wait here." }
+    case "episodes":
+      return { title: "Add some favorite episodes", hint: "Open an episode and tap its heart to keep it here." }
+    case "collections":
+      return { title: "Add some favorite collections", hint: "Open a collection and tap its heart to keep it here." }
+    case "people":
+      return { title: "Add some favorite people", hint: "Open a person's page and tap the heart to keep them here." }
+    default:
+      return { title: "Add some favorites", hint: "Tap the heart on any movie, show or episode and it will wait here." }
+  }
 }
