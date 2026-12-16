@@ -81,9 +81,52 @@ public class NativePlayerPlugin extends Plugin {
                 return;
             }
             publish(null);
+            watchForStall();
             handler.postDelayed(this, 400);
         }
     };
+
+    /* A seek on some televisions leaves the player "ready" and "playing" while nothing moves: the
+       sound is handed straight to the set's own audio hardware (Dolby Digital passthrough), and after
+       the jump that hardware stops keeping time, so the picture waits on a clock that never
+       advances. Nothing reports an error, so this watches the playhead itself. A playhead that has
+       not moved for three seconds while the player says it is playing is prepared again at the same
+       place, which opens the audio output afresh. It is tried at most twice a minute. */
+    private long stallPosition = -1;
+    private long stallSince = 0;
+    private long lastRecover = 0;
+    private int recoveries = 0;
+
+    private void watchForStall() {
+        ExoPlayer exo = player;
+        if (exo == null || mediaUrl.isEmpty()) return;
+        long now = System.currentTimeMillis();
+        boolean running = exo.getPlayWhenReady()
+            && exo.getPlaybackState() == Player.STATE_READY
+            && exo.getPlaybackSuppressionReason() == Player.PLAYBACK_SUPPRESSION_REASON_NONE;
+        long position = Math.max(0L, exo.getCurrentPosition());
+        if (!running || exo.isCurrentMediaItemLive() || Math.abs(position - stallPosition) > 250) {
+            stallPosition = position;
+            stallSince = now;
+            return;
+        }
+        if (now - stallSince < 3000) return;
+        long duration = exo.getDuration();
+        if (duration > 0 && duration - position < 5000) return;
+        if (now - lastRecover > 60000) recoveries = 0;
+        stallSince = now;
+        if (recoveries >= 2) return;
+        recoveries += 1;
+        lastRecover = now;
+        Log.w(TAG, "playhead stalled at " + position + "ms while playing; preparing again (" + recoveries + ")");
+        // Stopping keeps the playlist (the queued episodes) and closes the audio output; the same
+        // item and place are then prepared again.
+        int index = exo.getCurrentMediaItemIndex();
+        exo.stop();
+        exo.seekTo(index, position);
+        exo.prepare();
+        exo.play();
+    }
 
     private final Player.Listener listener = new Player.Listener() {
         @Override
