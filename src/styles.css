@@ -10644,12 +10644,15 @@ html.phone-portrait.handheld .shell .live-hero-actions .action-circle svg { widt
    a side margin on each edge, which is also the room the blue focus outline needs so the first
    card's ring is not shaved off by the strip. */
 html.phone-portrait .home .row:has(.card.wide, .card.resume, .card.live-channel) {
-  --wide-edge: 14px;
+  --wide-edge: 16px;
   --wide-gap: 10px;
   --wide-w: calc((100vw - (var(--wide-edge) * 2) - var(--wide-gap)) / 2);
 }
 html.phone-portrait .home .row:has(.card.wide, .card.resume, .card.live-channel) .scroller {
   gap: var(--wide-gap);
+  /* The strip reaches into the page's gutter by the same amount it is padded, so its first card
+     starts under the heading and the focus outline is drawn in the gutter. */
+  margin-inline: calc(-1 * var(--wide-edge));
   padding-inline: var(--wide-edge);
   scroll-padding-inline: var(--wide-edge);
 }
