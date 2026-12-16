@@ -167,14 +167,15 @@ function LibraryRow({
     )
   }
   return (
-    <section className="person-library-row">
+    <section className={`row person-library-row size-${posterSize}`}>
       <div className="row-head">
         <h2>In your library</h2>
         <span className="person-row-note">
           {library.length} {library.length === 1 ? "title" : "titles"} you can watch
         </span>
       </div>
-      <div className={`grid ${layout} person-library-grid size-${posterSize}`}>
+      {/* One strip at every screen size: a long list runs off to the side rather than down the page. */}
+      <div className="scroller">
         {library.map((entry) => (
           <LibraryCard key={entry.item.Id} entry={entry} posterSize={posterSize} layout={layout} />
         ))}
