@@ -11806,3 +11806,22 @@ html.phone-portrait .detail .detail-copy-actions .btn.btn-primary {
 }
 /* The words stay in the button for a screen reader; they are only not drawn. */
 html.phone-portrait .detail .detail-copy-actions .btn.btn-primary { gap: 0; font-size: 0; justify-content: center; }
+
+/* ---- Phone held sideways: the menu has a bar of its own, and the page starts under it ----------
+   The floating pills are drawn for a wide television picture. On a screen this short they sit on
+   top of the title and its artwork, so the bar is solid and the page scrolls beneath its edge. */
+@media (orientation: landscape) and (max-height: 560px) {
+  html.handheld .shell.shell {
+    --header-h: calc(56px + env(safe-area-inset-top, 0px));
+    box-sizing: border-box;
+    grid-template-rows: minmax(0, 1fr);
+    padding-top: var(--header-h);
+  }
+  html.handheld .shell > .topnav { padding-top: env(safe-area-inset-top, 0px); background: var(--bg); }
+  html.handheld .shell > .topnav::before { display: none; }
+  html.handheld .shell > .topnav .brand-wide { height: 36px; }
+  html.handheld .shell > .topnav .rail-brand { height: 44px; }
+  html.handheld .shell > .topnav .nav-pill,
+  html.handheld .shell > .topnav .utility-pill { height: 46px; box-shadow: none; }
+  html.handheld .shell.shell > .main { padding-top: 8px; scroll-padding-top: 8px; }
+}
