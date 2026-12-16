@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { paletteFromImage, rememberedPalette, rememberPalette } from "../lib/artPalette"
 import { CAROUSEL_DWELL_MS } from "../lib/heroDeck"
 import { heroArt, loadImage, primarySrc } from "../lib/images"
-import { ownArrows } from "../lib/remote"
+import { focusControl, ownArrows } from "../lib/remote"
 import type { Item } from "../lib/types"
 import { HeroCopy } from "./HeroCopy"
 import { usePageVisible, useShellAmbient } from "./Stage"
@@ -13,7 +13,7 @@ const SWIPE_MIN = 48
 const SLIDE_MS = 420
 
 /** Where the remote's ring rests inside the feature: an action, or the description above them. */
-type Seat = { kind: "action"; index: number } | { kind: "synopsis" }
+type Seat = { kind: "action"; index: number } | { kind: "synopsis" } | { kind: "stop" }
 
 /**
  * The featured carousel: one complete slide per title, with the viewer and a beat moving it.
@@ -37,7 +37,10 @@ export function HeroCarousel({
   onTrailer,
   label = "Featured",
   variant = "band",
+  stop = false,
 }: {
+  /** The television's Home: the artwork is one remote stop that stands for the whole feature. */
+  stop?: boolean
   items: Item[]
   /** The title on screen, so the page can paint the stage behind it with the same title. */
   onActive?: (item: Item) => void
@@ -217,6 +220,7 @@ export function HeroCarousel({
   function seatOf(slot: number, control: Element | null): Seat | null {
     const slide = root.current?.querySelectorAll<HTMLElement>(".carousel-slide")[slot]
     if (!(control instanceof HTMLElement) || !slide?.contains(control)) return null
+    if (control.classList.contains("hero-stop")) return { kind: "stop" }
     if (control.closest(".synopsis-control")) return { kind: "synopsis" }
     const index = actionsOf(slot).indexOf(control)
     return index < 0 ? null : { kind: "action", index }
@@ -237,12 +241,14 @@ export function HeroCarousel({
     // A title whose description fits its box has nothing to open, so the incoming slide's primary
     // action takes the ring instead of the focus falling out of the feature.
     const wanted =
-      seat.kind === "synopsis"
+      seat.kind === "stop"
+        ? slide.querySelector<HTMLElement>(".hero-stop")
+        : seat.kind === "synopsis"
         ? slide.querySelector<HTMLElement>(".synopsis-control:not([disabled])")
         : actions[Math.min(seat.index, actions.length - 1)]
     const incoming = wanted || actions[0]
     if (!incoming) return
-    for (const control of slide.querySelectorAll<HTMLElement>(".actions a, .actions button, .synopsis-control")) {
+    for (const control of slide.querySelectorAll<HTMLElement>(".actions a, .actions button, .synopsis-control, .hero-stop")) {
       control.classList.remove("dpad-focus")
     }
     incoming.classList.add("dpad-focus")
@@ -372,14 +378,27 @@ export function HeroCarousel({
                     behind this box, the navigation and the shelves, and a second copy inside the
                     box would be a different crop of the same image with an edge of its own. */}
                 {plex && (
-                  <div className="plex-art-stage" aria-hidden="true">
+                  <div className="plex-art-stage">
                     <div className="plex-art-window">
-                      <div className="plex-art-frame">
+                      <div className="plex-art-frame" aria-hidden="true">
                         <div
                           className={poster ? "plex-art poster-art" : "plex-art"}
                           style={near && src ? { backgroundImage: `url("${src}")` } : undefined}
                         />
                       </div>
+                      {/* The whole feature as one stop for a television remote: Left and Right
+                          turn it, and OK steps in to its buttons. */}
+                      {stop && (
+                        <button
+                          type="button"
+                          className="hero-stop"
+                          aria-label={`${item.Name || "Featured title"}: press OK for its buttons`}
+                          onClick={() => {
+                            const first = actionsOf(slot)[0]
+                            if (first) focusControl(first)
+                          }}
+                        />
+                      )}
                     </div>
                   </div>
                 )}

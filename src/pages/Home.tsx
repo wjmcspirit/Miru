@@ -300,7 +300,7 @@ export function HomePage() {
   return (
     <div className={prefs.density === "compact" ? "home dense" : "home"}>
       {cinema && featured.length > 0 ? (
-        <HeroCarousel items={featured} variant="plex" onActive={setSlide} onTrailer={() => undefined} label="Featured on Home" />
+        <HeroCarousel items={featured} stop={document.documentElement.classList.contains("television")} variant="plex" onActive={setSlide} onTrailer={() => undefined} label="Featured on Home" />
       ) : null}
       {empty && (
         <div className="problem">
