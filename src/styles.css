@@ -10640,12 +10640,16 @@ html.phone-portrait.handheld .shell .live-hero-actions .action-circle svg { widt
    a side margin on each edge, which is also the room the blue focus outline needs so the first
    card's ring is not shaved off by the strip. */
 html.phone-portrait .home .row:has(.card.wide, .card.resume, .card.live-channel) {
-  --wide-edge: 14px;
+  /* The page already insets its content by 16, which is where every heading starts. The strip
+     bleeds out to the screen edge and pads itself back in by the same amount, so the first card
+     lines up with the headings and its focus ring has the page margin to be drawn in. */
+  --wide-edge: 16px;
   --wide-gap: 10px;
   --wide-w: calc((100vw - (var(--wide-edge) * 2) - var(--wide-gap)) / 2);
 }
 html.phone-portrait .home .row:has(.card.wide, .card.resume, .card.live-channel) .scroller {
   gap: var(--wide-gap);
+  margin-inline: calc(var(--wide-edge) * -1);
   padding-inline: var(--wide-edge);
   scroll-padding-inline: var(--wide-edge);
 }
@@ -11841,3 +11845,13 @@ html.phone-portrait .browse-hero > .season-poster {
     0 0 6px 0 rgba(0, 229, 255, 0.32),
     0 0 12px rgba(0, 0, 0, 0.38);
 }
+/* The logo is not a control the eye needs outlined on a phone: no blue box around it, even when
+   the app opens with it holding focus. A television keeps its focus ring for the remote. */
+html.handheld .shell > .topnav .rail-brand,
+html.phone-portrait .shell > .topnav .rail-brand { outline: none; box-shadow: none; }
+html.handheld .shell > .topnav .rail-brand:focus,
+html.handheld .shell > .topnav .rail-brand:focus-visible,
+html.handheld .shell > .topnav .rail-brand.dpad-focus,
+html.phone-portrait .shell > .topnav .rail-brand:focus,
+html.phone-portrait .shell > .topnav .rail-brand:focus-visible,
+html.phone-portrait .shell > .topnav .rail-brand.dpad-focus { outline: none; box-shadow: none; }
