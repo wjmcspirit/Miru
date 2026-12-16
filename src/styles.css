@@ -11755,3 +11755,20 @@ html.television .detail-copy > .studio-pills, html.television .series-head .brow
     transform: none;
   }
 }
+
+/* ---- Phone held upright: a title's controls are one row, and Play is its mark alone ----------- */
+html.phone-portrait .detail .detail-copy-actions { flex-wrap: nowrap; gap: 6px; }
+/* A film part watched has eight controls, so on a narrow phone they give up a little size
+   together rather than starting a second line. */
+html.phone-portrait .detail .detail-copy-actions .btn.action-circle,
+html.phone-portrait .detail .detail-copy-actions .btn.btn-primary {
+  flex: 0 1 44px;
+  width: 44px;
+  min-width: 0;
+  height: auto;
+  min-height: 0;
+  aspect-ratio: 1;
+  padding: 0;
+}
+/* The words stay in the button for a screen reader; they are only not drawn. */
+html.phone-portrait .detail .detail-copy-actions .btn.btn-primary { gap: 0; font-size: 0; justify-content: center; }
