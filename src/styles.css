@@ -11825,3 +11825,50 @@ html.phone-portrait .detail .detail-copy-actions .btn.btn-primary { gap: 0; font
   html.handheld .shell > .topnav .utility-pill { height: 46px; box-shadow: none; }
   html.handheld .shell.shell > .main { padding-top: 8px; scroll-padding-top: 8px; }
 }
+
+/* ---- One look for the feature on Home and on a title's page, at every screen size ------------- */
+/* The kind of title is the same blue pill in both places. An episode's line is left alone: it is
+   the show's name and number, not a category. */
+html .shell .hero.plex.plex.plex.plex .eyebrow,
+html .detail:not(.episode-page) .detail-copy > .eyebrow {
+  display: inline-block;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0;
+  padding: 3px 10px 4px;
+  border-radius: 999px;
+  background: #00e5ff;
+  -webkit-text-fill-color: #061018;
+  color: #061018;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-shadow: none;
+  box-shadow: 0 4px 14px rgba(0, 229, 255, 0.28);
+}
+/* Off a portrait phone a line holding only the phone's word has nothing to show, so no empty pill. */
+html:not(.phone-portrait) .shell .hero.plex.plex.plex.plex .eyebrow:has(> .eyebrow-mobile-type) { display: none; }
+/* A title page's artwork wears the ring and glow Home's feature wears. */
+html .detail:not(.person-page) .detail-layout > .poster-lg,
+html .browse-hero > .series-poster,
+html .browse-hero > .season-poster {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 20px;
+  box-shadow:
+    0 0 38px 0 rgba(var(--hero-glow, 0, 229, 255), 0.46),
+    0 0 14px 0 rgba(var(--hero-glow, 0, 229, 255), 0.3),
+    0 0 22px rgba(0, 0, 0, 0.4);
+}
+/* A phone has less margin round the picture, so its glow reaches less far, as Home's does. */
+html.phone-portrait .detail:not(.person-page) .detail-layout > .poster-lg,
+html.phone-portrait .detail:not(.person-page) .detail-layout > .poster-lg.has-phone-wide,
+html.phone-portrait .browse-hero > .series-poster,
+html.phone-portrait .browse-hero > .season-poster {
+  box-shadow:
+    0 0 14px 0 rgba(var(--hero-glow, 0, 229, 255), 0.48),
+    0 0 6px 0 rgba(var(--hero-glow, 0, 229, 255), 0.32),
+    0 0 12px rgba(0, 0, 0, 0.38);
+}
+/* A title with no wordmark is written from the left edge, like everything under it. */
+html.phone-portrait .shell .hero.plex .hero-title { justify-content: flex-start; text-align: left; }
+/* The bottom bar's selected ring sits inside the bar, clear of its lower edge. */
+html .shell .mobile-bottom-nav .mobile-tab { height: auto; min-height: 0; margin: 4px 1px; align-self: stretch; }
