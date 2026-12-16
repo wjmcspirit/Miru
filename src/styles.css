@@ -11725,3 +11725,29 @@ html.television .detail-copy > .studio-pills, html.television .series-head .brow
    season's actions. The season's watched mark is the double tick, so it is never mistaken for the
    episode's single one. */
 .season-page .detail-copy-actions > .all-seasons-action { order: -1; margin-right: 6px; }
+
+/* ---- Phone: the full logo, and Home's two landscape shelves --------------------------------- */
+@media (max-width: 760px) {
+  .shell > .topnav .brand-wide { display: block; height: 40px; max-width: 160px; }
+  .shell > .topnav .brand-icon { display: none; }
+}
+/* The strip clips, so a focused card needs room inside it for its outline on both sides. */
+html.phone-portrait .home .row {
+  --strip-pad: 10px;
+  margin-inline: -10px;
+}
+/* A phone held sideways shows two whole cards of Continue watching and Live TV. The height term
+   keeps a card and its two lines of text inside a short screen. */
+@media (orientation: landscape) and (max-height: 560px) {
+  html.handheld .home .row:is([data-shelf="continue"], [data-shelf="live"]) .card.wide {
+    width: min(calc((100% - 12px) / 2), calc((100dvh - 180px) * 16 / 9));
+  }
+  html.handheld .home .row:is([data-shelf="continue"], [data-shelf="live"]) .card.wide .card-art {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+  }
+  html.handheld .home .row:is([data-shelf="continue"], [data-shelf="live"]) .card.wide:is(:focus, :focus-visible, .dpad-focus) {
+    transform: none;
+  }
+}

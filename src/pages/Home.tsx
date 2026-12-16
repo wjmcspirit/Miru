@@ -317,7 +317,7 @@ export function HomePage() {
           // owns it, never from an episode still, and the viewer chooses wide key art or a poster.
           const resumeLayout = prefs.continueStyle === "poster" ? "poster" : "wide"
           return (
-            <Row key={section.id} className={`size-${size}`} layout={resumeLayout} title="Continue watching">
+            <Row key={section.id} className={`size-${size}`} layout={resumeLayout} shelf="continue" title="Continue watching">
               {/* One card per series. An in-progress episode plays from where it stopped; an
                   unwatched next episode plays from the start and carries the Up Next pill. The
                   key is the series, so a finished episode advances the same card in place. */}
