@@ -141,7 +141,11 @@
         // that fits a wider page can report a larger window.innerWidth than this viewport.
         var viewportWidth = document.documentElement.clientWidth || width
         var viewportHeight = document.documentElement.clientHeight || height
-        var handheld = nativeApp ? viewportWidth < 900 : viewportWidth < 600
+        // A large phone turned sideways is wider than 900 (a Pixel 8 Pro is 997), so its short side
+        // is what says it is still a phone. A television's screen is 540 on its short side. The
+        // screen is read, not the window, so an on-screen keyboard cannot change the answer.
+        var phoneScreen = !preview && window.screen && Math.min(window.screen.width, window.screen.height) < 500
+        var handheld = nativeApp ? viewportWidth < 900 || phoneScreen : viewportWidth < 600
         // The dedicated phone shell is for a compact viewport whose shape is portrait or square,
         // the same reading the stylesheet's orientation media query uses. A landscape phone, a
         // tablet, a desktop and a television keep the rail and their own feature layout. This width
