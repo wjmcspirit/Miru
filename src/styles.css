@@ -9540,6 +9540,10 @@ body .stage { display: none !important; }
 .shell > .topnav .brand-icon { display: none; height: 44px; width: auto; object-fit: contain; }
 .shell > .topnav .rail-brand:focus-visible,
 .shell > .topnav .rail-brand.dpad-focus { outline: 2px solid var(--ds-blue); outline-offset: 2px; }
+/* A phone is touched, not steered, so the ring round the logo only reads as a box drawn on it. */
+html.handheld .shell > .topnav .rail-brand:focus,
+html.handheld .shell > .topnav .rail-brand:focus-visible,
+html.handheld .shell > .topnav .rail-brand.dpad-focus { outline: none; }
 
 .shell > .topnav .nav-pill,
 .shell > .topnav .utility-pill {
