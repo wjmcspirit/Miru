@@ -11768,6 +11768,8 @@ html.phone-portrait .detail .detail-actions .btn.action-circle {
   height: 40px;
   min-height: 40px;
   padding: 0;
+}
+
 /* A phone held sideways shows two whole cards of Continue watching and Live TV. The height term
    keeps a card and its two lines of text inside a short screen. */
 @media (orientation: landscape) and (max-height: 560px) {
