@@ -2126,7 +2126,8 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
   // nobody has asked for a playlist or segment in a minute is stopped and its files thrown away.
   const idle = setInterval(() => {
     for (const [key, encoding] of encodings) {
-      if (Date.now() - encoding.lastUsed < 60_000) continue
+      // Ten minutes: a paused or buffered-ahead player can go quiet for a while and must find its pieces.
+      if (Date.now() - encoding.lastUsed < 10 * 60_000) continue
       encoding.child?.kill()
       discard(encoding.dir)
       encodings.delete(key)
@@ -4310,6 +4311,12 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
 
   const server = http.createServer((req, res) => {
     lastTouch = Date.now()
+    // A failed video request is the one thing the viewer sees as "Playback failed", so keep a trace.
+    res.on("finish", () => {
+      if (res.statusCode >= 400 && /\/(stream|hls|video|transcode)/i.test(req.url ?? "")) {
+        log(`TUVO SERVER: ${res.statusCode} ${req.method} ${(req.url ?? "").split("?")[0]}`)
+      }
+    })
     handle(req, res).catch((error: unknown) => {
       const message = error instanceof Error ? error.message : "The server could not answer."
       log(`TUVO SERVER: ${message}`)
