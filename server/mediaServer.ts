@@ -2265,7 +2265,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       args.push("-i", file, "-map", "0:v:0")
       if (audioStreams.length > 0) args.push("-map", `0:a:${audioOrdinal}`)
       // The transcode is 8-bit SDR. An HDR picture has to be tone mapped on the way, or its
-      // colours arrive flat and grey. Subtitles are drawn afterwards, on the SDR picture.
+      // colours arrive flat and grey. Mobius keeps the midtones brighter than hable, which came out dark in a test. Subtitles are drawn afterwards, on the SDR picture.
       const filters: string[] = []
       const transfer = hdrTransfer(entry)
       if (transfer && (await canToneMap())) {
@@ -2273,7 +2273,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
           `zscale=tin=${transfer}:min=bt2020nc:pin=bt2020:t=linear:npl=100`,
           "format=gbrpf32le",
           "zscale=p=bt709",
-          "tonemap=hable:desat=0",
+          "tonemap=mobius:param=0.5:desat=0",
           "zscale=t=bt709:m=bt709:r=tv",
           "format=yuv420p",
         )
