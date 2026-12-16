@@ -23,7 +23,9 @@ import androidx.media3.common.TrackSelectionParameters;
 import androidx.media3.common.Tracks;
 import androidx.media3.datasource.DefaultDataSource;
 import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
+import androidx.media3.exoplayer.SeekParameters;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
@@ -179,8 +181,14 @@ public class NativePlayerPlugin extends Plugin {
                 ExoPlayer exo = new ExoPlayer.Builder(activity)
                     .setRenderersFactory(renderers)
                     .setMediaSourceFactory(mediaSources)
+                    .setLoadControl(roomyBuffers())
                     .build();
                 player = exo;
+                // Forward and Back land on the nearest keyframe instead of decoding every frame
+                // from the one before the target. On a long-GOP or high-bitrate file the exact
+                // seek is what freezes the picture for seconds; a keyframe is within a few
+                // seconds of the target, which is all a 10 or 30 second skip promises.
+                exo.setSeekParameters(SeekParameters.CLOSEST_SYNC);
                 exo.setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF);
                 exo.setTrackSelectionParameters(calmTracks(exo.getTrackSelectionParameters()));
                 try {
@@ -550,6 +558,22 @@ public class NativePlayerPlugin extends Plugin {
         player.prepare();
         player.play();
         return true;
+    }
+
+    /**
+     * Buffers sized for a home-network file instead of ExoPlayer's phone-streaming defaults.
+     *
+     * The defaults start playing after 2.5 seconds of data and resume after 5, which a
+     * 30-60 Mbit/s rip on Wi-Fi drains faster than it fills: the picture stutters in and out.
+     * A bigger forward buffer rides out the dips, and the byte cap is raised so a high bitrate
+     * does not hit the default size limit before it reaches the time target.
+     */
+    private DefaultLoadControl roomyBuffers() {
+        return new DefaultLoadControl.Builder()
+            .setBufferDurationsMs(30_000, 90_000, 2_500, 6_000)
+            .setTargetBufferBytes(160 * 1024 * 1024)
+            .setPrioritizeTimeOverSizeThresholds(true)
+            .build();
     }
 
     private MediaCodecSelector safeDecoders() {
