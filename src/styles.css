@@ -11807,6 +11807,44 @@ html.phone-portrait .detail .detail-copy-actions .btn.btn-primary {
 /* The words stay in the button for a screen reader; they are only not drawn. */
 html.phone-portrait .detail .detail-copy-actions .btn.btn-primary { gap: 0; font-size: 0; justify-content: center; }
 
+/* ---- Phone consistency pass ------------------------------------------------------------------ */
+
+/* The bottom bar's active ring is drawn inside the bar with a little room above and below, so the
+   gradient border is not clipped by the screen's bottom edge. */
+html.phone-portrait .mobile-tab { height: 52px; align-self: center; }
+html.phone-portrait .mobile-bottom-nav { align-items: center; }
+
+/* The category word on Home's hero is the same blue pill a title's own page uses. */
+.home > .hero.plex .eyebrow,
+.shell .hero.plex .eyebrow,
+html.phone-portrait.handheld .shell .hero.plex .eyebrow {
+  display: inline-block;
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px 10px 4px;
+  border: 0;
+  border-radius: 999px;
+  background: #00e5ff;
+  color: #061018;
+  -webkit-text-fill-color: #061018;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-shadow: none;
+  box-shadow: 0 4px 14px rgba(0, 229, 255, 0.28);
+}
+.home > .hero.plex .eyebrow:empty,
+.shell .hero.plex .eyebrow:empty { display: none; }
+
+/* A title's picture wears the same thin ring and blue glow as Home's hero on a phone. */
+html.phone-portrait .detail:not(.person-page) .detail-layout > .poster-lg.has-phone-wide,
+html.phone-portrait .browse-hero > .series-poster,
+html.phone-portrait .browse-hero > .season-poster {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 0 14px 0 rgba(0, 229, 255, 0.48),
+    0 0 6px 0 rgba(0, 229, 255, 0.32),
+    0 0 12px rgba(0, 0, 0, 0.38);
+}
 /* ---- Phone held sideways: the floating menu has its own band -----------------------------------
    A phone turned sideways keeps the handheld class but uses the wide top menu, which floats over
    the page. The handheld rules above start the page 24px from the top, so the menu sat on the
