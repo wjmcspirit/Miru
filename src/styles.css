@@ -9648,8 +9648,9 @@ body .stage { display: none !important; }
 /* ---- Narrow windows and phones: icon at the top, destinations along the bottom --------------- */
 @media (max-width: 760px) {
   .shell > .topnav { grid-template-columns: auto 1fr; padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 0; }
-  .shell > .topnav .brand-wide { display: none; }
-  .shell > .topnav .brand-icon { display: block; }
+  /* The full TUVO logo, not just the mark: it is the same supplied artwork, only scaled. */
+  .shell > .topnav .brand-wide { display: block; height: 38px; max-width: 152px; }
+  .shell > .topnav .brand-icon { display: none; }
   .shell > .topnav .rail-brand { height: 44px; }
   .shell > .topnav .nav-pill { display: none; }
   .shell > .topnav .utility-pill { grid-column: 2; height: 46px; }
@@ -10642,14 +10643,27 @@ html.phone-portrait.handheld .shell .live-hero-actions .action-circle { flex: 0 
 html.phone-portrait.handheld .shell .live-hero-actions .action-circle svg { width: 18px; height: 18px; }
 
 /* ---- Shelves: true 16:9 and true 2:3, never a stretched rectangle ------------------------- */
+/* Wide cards (Continue watching, Live TV) are sized so exactly two sit on screen: the screen less
+   a side margin on each edge, which is also the room the blue focus outline needs so the first
+   card's ring is not shaved off by the strip. */
+html.phone-portrait .home .row:has(.card.wide, .card.resume, .card.live-channel) {
+  --wide-edge: 14px;
+  --wide-gap: 10px;
+  --wide-w: calc((100vw - (var(--wide-edge) * 2) - var(--wide-gap)) / 2);
+}
+html.phone-portrait .home .row:has(.card.wide, .card.resume, .card.live-channel) .scroller {
+  gap: var(--wide-gap);
+  padding-inline: var(--wide-edge);
+  scroll-padding-inline: var(--wide-edge);
+}
 html.phone-portrait .home .row .card.wide,
 html.phone-portrait .home .row .card.resume,
-html.phone-portrait .home .row .card.live-channel { width: 220px; }
+html.phone-portrait .home .row .card.live-channel { width: var(--wide-w, 220px); flex: 0 0 var(--wide-w, 220px); }
 html.phone-portrait .home .row .card.wide .card-art,
 html.phone-portrait .home .row .card.resume .card-art,
 html.phone-portrait .home .row .card.live-channel .card-art {
-  width: 220px;
-  height: 124px;
+  width: var(--wide-w, 220px);
+  height: auto;
   aspect-ratio: 16 / 9;
 }
 html.phone-portrait .home .row .card:not(.wide):not(.resume):not(.live-channel) { width: 124px; }
