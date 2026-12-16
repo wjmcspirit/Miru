@@ -121,6 +121,9 @@ export function PlayerPage() {
   /** The last position the picture really reached, and whether the viewer asked for the start. */
   const goodPosition = useRef({ id: "", seconds: 0 })
   const seekedToStart = useRef(false)
+  /** The title's whole length, and how much of the current native stream the player can see. */
+  const runtimeSeconds = useRef(0)
+  const nativeStreamSeconds = useRef(0)
   useEffect(
     () => () => {
       window.clearTimeout(skipWatch.current)
@@ -689,7 +692,11 @@ export function PlayerPage() {
       playback.liveStream = nextPlan.liveStream
       playback.offsetTicks = nextPlan.offsetTicks
       setPlan(nextPlan)
-      if (nextPlan.runTimeTicks) setDuration(ticksToSeconds(nextPlan.runTimeTicks))
+      if (nextPlan.runTimeTicks) {
+        setDuration(ticksToSeconds(nextPlan.runTimeTicks))
+        runtimeSeconds.current = ticksToSeconds(nextPlan.runTimeTicks)
+      }
+      nativeStreamSeconds.current = 0
       const offset = ticksToSeconds(nextPlan.offsetTicks)
       timelineBase = nextPlan.mode === "hls" ? offset : 0
       baseRef.current = timelineBase
@@ -770,6 +777,8 @@ export function PlayerPage() {
               // A resumed episode is placed where it stopped; the queue itself cannot carry a
               // start position, so the move is made on the first report of the new item.
               if (startAt > 1) ignoreNativeFailure(nativePlayer.seek({ seconds: startAt }))
+              runtimeSeconds.current = ticksToSeconds(adopted.RunTimeTicks || 0)
+              nativeStreamSeconds.current = 0
               setDuration(event.duration > 0 ? event.duration : ticksToSeconds(adopted.RunTimeTicks || 0))
               setEnded(false)
               setLoading(false)
@@ -826,7 +835,13 @@ export function PlayerPage() {
           positionRef.current = seconds
           setPosition(seconds)
           clearWhenRolling(seconds)
-          if (event.duration > 0) setDuration(timelineBase + event.duration)
+          if (event.duration > 0) {
+            nativeStreamSeconds.current = event.duration
+            // A growing transcode playlist reports only what is encoded so far. The title's own
+            // length is the real end, so the bar and the skip clamp do not shrink to the edge.
+            const whole = runtimeSeconds.current
+            setDuration(playback.mode === "hls" && whole > 0 ? whole : timelineBase + event.duration)
+          }
           if (liveChannel) {
             setBuffering(!event.rendered && event.buffering && !event.ended)
           } else {
@@ -1504,6 +1519,24 @@ export function PlayerPage() {
     const mode = chainMode.current ?? plan?.mode
     if (nativeEngine()) {
       if (!canSeek()) return false
+      // A native transcode has the same shape as the browser one: the playlist only holds what
+      // the server has encoded since the point it was opened. A target before that point or past
+      // the encoded edge is clamped by the player to somewhere else (or to its own end), so the
+      // picture sits frozen. A fresh request from the target is the reliable answer.
+      if (mode === "hls" && !liveTv && !chainMode.current) {
+        const encodedEnd = base + nativeStreamSeconds.current
+        const beforeStart = next < base - 2
+        const pastEncoded = nativeStreamSeconds.current > 0 && next > encodedEnd - 2
+        if (beforeStart || pastEncoded) {
+          setLoading(true)
+          setBuffering(true)
+          positionRef.current = next
+          setPosition(next)
+          requestTarget()
+          setRequest({ ...request, startTicks: secondsToTicks(next), forceTranscode: true, nonce: request.nonce + 1 })
+          return true
+        }
+      }
       positionRef.current = next
       setPosition(next)
       ignoreNativeFailure(nativePlayer.seek({ seconds: Math.max(0, next - base) }))
