@@ -177,7 +177,9 @@ export function pageIsDrawing() {
 export function landingControl(nodes: HTMLElement[]): HTMLElement | null {
   const controls = nodes.filter((node) => !node.closest(".topnav") && !isTextField(node))
   const shown = controls.filter(onScreen)
-  const primary = shown.find((node) => node.closest(".hero .btn-primary, .detail-hero .btn-primary"))
+  const primary =
+    shown.find((node) => node === heroStop()) ||
+    shown.find((node) => node.closest(".hero .btn-primary, .detail-hero .btn-primary"))
   if (primary) return primary
   // The page is still reading something of its own: the row the viewer came for may be to come,
   // so no row of cards is the landing yet. The navigation holds the remote in the meantime.
@@ -364,6 +366,16 @@ let menuSeat = -1
 
 function menuOptions(pop: HTMLElement) {
   return [...pop.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(visible)
+}
+
+/** Move the remote's ring to a control a component names. */
+export function focusControl(node: HTMLElement) {
+  focusNode(node)
+}
+
+/** The television's one stop for the whole feature on Home, when this page draws one. */
+function heroStop() {
+  return document.querySelector<HTMLElement>('.home .carousel-slide[aria-hidden="false"] .hero-stop')
 }
 
 function focusNode(node: HTMLElement, column = true) {
@@ -1471,6 +1483,8 @@ function mainFromRail(from?: FocusItem, items?: FocusItem[]): HTMLElement | null
   // Watch Live), whatever was focused before: never a remembered spot, never the circle buttons.
   if (from?.node.closest(".topnav")) {
     const pool = items || focusSnapshot()
+    const stop = heroStop()
+    if (stop && pool.some((item) => item.node === stop)) return stop
     const primary = pool.find(
       (item) => item.node.matches(".live-guide-watch, .hero .btn-primary, .detail-hero .btn-primary") && onScreen(item.node),
     )
@@ -1817,6 +1831,22 @@ export function moveFocus(key: string) {
     }
     return
   }
+  // The television's feature is one stop between the menu and the first row. Left and Right are
+  // answered by the carousel itself; Up from anything inside the feature comes back to the stop.
+  const feature = heroStop()
+  if (feature && current.node === feature) {
+    if (key === "ArrowUp") focusMenu(current.node, rail.map((item) => item.node))
+    if (key === "ArrowDown") {
+      const first = bandsOf(main).find((candidate) => candidate.querySelector(".card, .episode"))
+      const next = first ? firstShown(ordered(main.filter((item) => first.contains(item.node)))) : null
+      if (next) focusNode(next.node)
+    }
+    return
+  }
+  if (feature && key === "ArrowUp" && current.node.closest(".home .hero")) {
+    focusNode(feature)
+    return
+  }
   const band = containerOf(current.node)
   const inside = band ? main.filter((item) => band.contains(item.node)) : []
   // The first poster is the first card of the first band of cards under the library's toolbar.
@@ -1931,6 +1961,11 @@ export function moveFocus(key: string) {
         ? after.find((candidate) => candidate.querySelector(".card, .episode"))
         : undefined
     const neighbor = media || bands[index + dir]
+    // Up from the first row lands on the whole feature rather than on one of its buttons.
+    if (dir < 0 && feature && neighbor?.closest(".home .hero")) {
+      focusNode(feature)
+      return
+    }
     const next = neighbor ? landing(neighbor, main.filter((item) => neighbor.contains(item.node)), current, dir) : nearest(current, main, key)
     if (next) focusNode(next.node)
     else if (dir < 0) focusMenu(current.node, rail.map((item) => item.node))

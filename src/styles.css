@@ -11873,3 +11873,19 @@ html.handheld .shell > .topnav .rail-brand.dpad-focus,
 html.phone-portrait .shell > .topnav .rail-brand:focus,
 html.phone-portrait .shell > .topnav .rail-brand:focus-visible,
 html.phone-portrait .shell > .topnav .rail-brand.dpad-focus { outline: none; box-shadow: none; }
+
+/* ---- The television's feature as one stop ----------------------------------------------------- */
+.shell .hero.plex .hero-stop {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+}
+.shell .hero.plex .hero-stop.dpad-focus,
+.shell .hero.plex .hero-stop:focus-visible { outline: none; box-shadow: inset 0 0 0 4px var(--focus); }
+.shell .hero.plex .carousel-slide[aria-hidden="true"] .hero-stop { visibility: hidden; }
