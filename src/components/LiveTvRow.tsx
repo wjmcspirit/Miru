@@ -109,7 +109,7 @@ export function LiveTvRow({
   if (channels.length === 0) return null
 
   return (
-    <Row title={title} className={`size-${size}`} layout={layout} href={`/library/${libraryId}`}>
+    <Row title={title} className={`size-${size}`} layout={layout} shelf="live" href={`/library/${libraryId}`}>
       {airing.map(({ channel, program }) => (
         <ChannelCard
           key={channel.Id}
