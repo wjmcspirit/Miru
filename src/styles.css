@@ -11802,3 +11802,14 @@ html.phone-portrait .detail .detail-copy-actions .btn.btn-primary {
 }
 /* The words stay in the button for a screen reader; they are only not drawn. */
 html.phone-portrait .detail .detail-copy-actions .btn.btn-primary { gap: 0; font-size: 0; justify-content: center; }
+
+/* The logo is not a control the eye needs outlined on a phone: no blue box around it, even when
+   the app opens with it holding focus. A television keeps its focus ring for the remote. */
+html.handheld .shell > .topnav .rail-brand,
+html.phone-portrait .shell > .topnav .rail-brand { outline: none; box-shadow: none; }
+html.handheld .shell > .topnav .rail-brand:focus,
+html.handheld .shell > .topnav .rail-brand:focus-visible,
+html.handheld .shell > .topnav .rail-brand.dpad-focus,
+html.phone-portrait .shell > .topnav .rail-brand:focus,
+html.phone-portrait .shell > .topnav .rail-brand:focus-visible,
+html.phone-portrait .shell > .topnav .rail-brand.dpad-focus { outline: none; box-shadow: none; }
