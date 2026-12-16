@@ -1,6 +1,7 @@
 package app.tuvo.tv;
 
 import android.app.Activity;
+import android.content.Context;
 import android.graphics.Color;
 import android.media.MediaCodecInfo;
 import android.media.MediaCodecList;
@@ -26,6 +27,9 @@ import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.SeekParameters;
+import androidx.media3.exoplayer.audio.AudioCapabilities;
+import androidx.media3.exoplayer.audio.AudioSink;
+import androidx.media3.exoplayer.audio.DefaultAudioSink;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
@@ -218,7 +222,19 @@ public class NativePlayerPlugin extends Plugin {
                 DefaultExtractorsFactory extractors = new DefaultExtractorsFactory()
                     .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES);
                 DefaultMediaSourceFactory mediaSources = new DefaultMediaSourceFactory(data, extractors);
-                DefaultRenderersFactory renderers = new DefaultRenderersFactory(activity);
+                final boolean decodeAudio = decodesSurroundItself(activity);
+                DefaultRenderersFactory renderers = new DefaultRenderersFactory(activity) {
+                    @Override
+                    protected AudioSink buildAudioSink(Context context, boolean enableFloatOutput, boolean enableAudioTrackPlaybackParams) {
+                        DefaultAudioSink.Builder sink = new DefaultAudioSink.Builder(context)
+                            .setEnableFloatOutput(enableFloatOutput)
+                            .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams);
+                        // With the set's own decoder doing the work, the sound is offered to the audio
+                        // output as plain PCM, not as Dolby Digital for the set's hardware to unpack.
+                        if (decodeAudio) sink.setAudioCapabilities(AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES);
+                        return sink.build();
+                    }
+                };
                 renderers.setEnableDecoderFallback(true);
                 renderers.setMediaCodecSelector(safeDecoders());
                 ExoPlayer exo = new ExoPlayer.Builder(activity)
@@ -617,6 +633,31 @@ public class NativePlayerPlugin extends Plugin {
             .setTargetBufferBytes(160 * 1024 * 1024)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build();
+    }
+
+    /**
+     * Whether Dolby Digital should be decoded here rather than passed to the television.
+     *
+     * Passing it through is what a soundbar or receiver wants, but on some televisions the audio
+     * hardware stops keeping time after a seek and the picture freezes behind it. Decoding it on the
+     * device avoids that, and only when the device has a Dolby Digital decoder to do it with: a set
+     * without one keeps passthrough, because the alternative is no sound. Passthrough can be asked for
+     * again with the "passthrough" flag in the player's preferences.
+     */
+    private boolean decodesSurroundItself(Context context) {
+        try {
+            if (context.getSharedPreferences("tuvo_player", Context.MODE_PRIVATE).getBoolean("passthrough", false)) return false;
+            MediaCodecList codecs = new MediaCodecList(MediaCodecList.REGULAR_CODECS);
+            for (MediaCodecInfo codec : codecs.getCodecInfos()) {
+                if (codec.isEncoder()) continue;
+                for (String type : codec.getSupportedTypes()) {
+                    if ("audio/ac3".equalsIgnoreCase(type)) return true;
+                }
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not read the device's audio decoders", error);
+        }
+        return false;
     }
 
     private MediaCodecSelector safeDecoders() {
