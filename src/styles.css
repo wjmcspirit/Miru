@@ -7197,13 +7197,6 @@ body { background: var(--bg); }
   padding-top: 20px;
   border-top: 1px solid rgba(var(--brand-blue-rgb), 0.45);
 }
-.person-library-grid {
-  gap: 26px 16px;
-  padding-top: 8px;
-  padding-bottom: 12px;
-  justify-content: start;
-}
-.person-library-grid .library-card { width: auto; }
 .person-library-row .row-head h2 { color: #fff; }
 .person-library-row .row-head h2::before {
   content: "";
@@ -10701,6 +10694,7 @@ html.phone-portrait .wide-grid {
 html.phone-portrait .season-block .season-scroller,
 html.phone-portrait .people-row .scroller,
 html.phone-portrait .person-known-row .scroller,
+html.phone-portrait .person-library-row .scroller,
 html.phone-portrait .row[data-shelf="similar"] .scroller {
   display: flex;
   flex-wrap: nowrap;
@@ -10717,13 +10711,18 @@ html.phone-portrait .row[data-shelf="similar"] .scroller {
 }
 html.phone-portrait .season-block .season-scroller { padding: 16px 0 8px; }
 html.phone-portrait .people-row .scroller,
-html.phone-portrait .person-known-row .scroller { padding: 12px 0; }
+html.phone-portrait .person-known-row .scroller,
+html.phone-portrait .person-library-row .scroller { padding: 12px 0; }
+/* Room inside the strip for the first card's focus outline. */
+html.phone-portrait .person-library-row .scroller { padding-inline: 6px; scroll-padding-inline: 6px; }
 /* Three cards fill the strip's own content width: `100%` is the visible width of the scroller,
    so the fourth card is what the next swipe brings in. */
 html.phone-portrait .season-block .season-scroller .card,
 html.phone-portrait .season-block .season-scroller .card.wide,
 html.phone-portrait .person-known-row .card,
 html.phone-portrait .person-known-row .card.wide,
+html.phone-portrait .person-library-row .card,
+html.phone-portrait .person-library-row .card.wide,
 html.phone-portrait .row[data-shelf="similar"] .card,
 html.phone-portrait .row[data-shelf="similar"] .card.wide {
   width: calc((100% - 20px) / 3);
@@ -10749,6 +10748,7 @@ html.phone-portrait .person-known-row .row-head {
 /* A known work is a small poster: its name keeps two lines rather than one cut-off line, and the
    badge under it wraps at the app's own label size rather than shrinking below it. */
 html.phone-portrait .person-known-row .card-title,
+html.phone-portrait .person-library-row .card-title,
 html.phone-portrait .row[data-shelf="similar"] .card-title {
   white-space: normal;
   display: -webkit-box;
