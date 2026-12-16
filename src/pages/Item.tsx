@@ -470,7 +470,7 @@ function CollectionPlay({ members }: { members: Item[] | null }) {
       aria-label={`Play ${first.Name || "the collection"}`}
     >
       <PlayIcon />
-      {resume ? "Resume" : "Play"}
+      <span className="play-label">{resume ? "Resume" : "Play"}</span>
     </Link>
   )
 }
@@ -484,9 +484,9 @@ function PlayActions({ item, compact = false }: { item: Item; compact?: boolean 
   const resume = isInProgress(item)
   return (
     <>
-      <Link className="btn btn-primary" to={`/play/${item.Id}?resume=${resume ? "1" : "0"}`}>
+      <Link className="btn btn-primary" to={`/play/${item.Id}?resume=${resume ? "1" : "0"}`} aria-label={resume ? "Resume" : "Play"}>
         <PlayIcon />
-        {resume ? "Resume" : "Play"}
+        <span className="play-label">{resume ? "Resume" : "Play"}</span>
       </Link>
       {resume && (compact ? (
         <Link className="btn action-circle" to={`/play/${item.Id}?resume=0`} aria-label="Play from start">
@@ -548,9 +548,9 @@ function SeriesPlay({ series }: { series: Item }) {
   }
 
   return (
-    <button className="btn btn-primary" type="button" onClick={() => void play()} disabled={pending}>
+    <button className="btn btn-primary" type="button" onClick={() => void play()} disabled={pending} aria-label={nextEpisode ? "Resume" : "Play"}>
       <PlayIcon />
-      {pending ? "Finding episode…" : nextEpisode ? "Resume" : "Play"}
+      <span className="play-label">{pending ? "Finding episode…" : nextEpisode ? "Resume" : "Play"}</span>
     </button>
   )
 }
