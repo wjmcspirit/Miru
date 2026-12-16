@@ -226,12 +226,15 @@ public class NativePlayerPlugin extends Plugin {
                 DefaultRenderersFactory renderers = new DefaultRenderersFactory(activity) {
                     @Override
                     protected AudioSink buildAudioSink(Context context, boolean enableFloatOutput, boolean enableAudioTrackPlaybackParams) {
-                        DefaultAudioSink.Builder sink = new DefaultAudioSink.Builder(context)
-                            .setEnableFloatOutput(enableFloatOutput)
-                            .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams);
                         // With the set's own decoder doing the work, the sound is offered to the audio
                         // output as plain PCM, not as Dolby Digital for the set's hardware to unpack.
-                        if (decodeAudio) sink.setAudioCapabilities(AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES);
+                        // The builder must be made without a context for that: given one, it asks the
+                        // device what it can pass through and ignores the capabilities set here.
+                        DefaultAudioSink.Builder sink = decodeAudio
+                            ? new DefaultAudioSink.Builder().setAudioCapabilities(AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
+                            : new DefaultAudioSink.Builder(context);
+                        sink.setEnableFloatOutput(enableFloatOutput)
+                            .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams);
                         return sink.build();
                     }
                 };
