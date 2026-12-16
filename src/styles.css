@@ -11768,6 +11768,8 @@ html.phone-portrait .detail .detail-actions .btn.action-circle {
   height: 40px;
   min-height: 40px;
   padding: 0;
+}
+
 /* A phone held sideways shows two whole cards of Continue watching and Live TV. The height term
    keeps a card and its two lines of text inside a short screen. */
 @media (orientation: landscape) and (max-height: 560px) {
@@ -11783,20 +11785,3 @@ html.phone-portrait .detail .detail-actions .btn.action-circle {
     transform: none;
   }
 }
-
-/* ---- Phone held upright: a title's controls are one row, and Play is its mark alone ----------- */
-html.phone-portrait .detail .detail-copy-actions { flex-wrap: nowrap; gap: 6px; }
-/* A film part watched has eight controls, so on a narrow phone they give up a little size
-   together rather than starting a second line. */
-html.phone-portrait .detail .detail-copy-actions .btn.action-circle,
-html.phone-portrait .detail .detail-copy-actions .btn.btn-primary {
-  flex: 0 1 44px;
-  width: 44px;
-  min-width: 0;
-  height: auto;
-  min-height: 0;
-  aspect-ratio: 1;
-  padding: 0;
-}
-/* The words stay in the button for a screen reader; they are only not drawn. */
-html.phone-portrait .detail .detail-copy-actions .btn.btn-primary { gap: 0; font-size: 0; justify-content: center; }
