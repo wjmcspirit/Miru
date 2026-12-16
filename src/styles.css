@@ -11845,6 +11845,24 @@ html.phone-portrait .browse-hero > .season-poster {
     0 0 6px 0 rgba(0, 229, 255, 0.32),
     0 0 12px rgba(0, 0, 0, 0.38);
 }
+/* ---- Phone held sideways: the floating menu has its own band -----------------------------------
+   A phone turned sideways keeps the handheld class but uses the wide top menu, which floats over
+   the page. The handheld rules above start the page 24px from the top, so the menu sat on the
+   content. The page now starts below the menu, as it does on a larger screen, and the menu is a
+   little shorter to leave room on a low screen. There is no bottom bar here to leave room for. */
+html.handheld:not(.phone-portrait) .shell { --header-h: 70px; }
+html.handheld:not(.phone-portrait) .shell > .main,
+html.handheld:not(.phone-portrait) .shell.full-bleed > .main,
+html.handheld:not(.phone-portrait) .shell > .main.live-main {
+  padding-top: calc(var(--header-h) + env(safe-area-inset-top, 0px));
+  padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+}
+html.handheld:not(.phone-portrait) .shell > .topnav { padding-top: calc(8px + env(safe-area-inset-top, 0px)); }
+html.handheld:not(.phone-portrait) .shell > .topnav .brand-wide { height: 44px; max-width: 176px; }
+html.handheld:not(.phone-portrait) .shell > .topnav .rail-brand { height: 44px; }
+/* The wide menu floats (fixed), so the page is the shell's only row: it fills the screen and scrolls
+   inside itself, as the handheld layout intends. */
+html.handheld:not(.phone-portrait) .shell { grid-template-rows: minmax(0, 1fr); }
 /* The logo is not a control the eye needs outlined on a phone: no blue box around it, even when
    the app opens with it holding focus. A television keeps its focus ring for the remote. */
 html.handheld .shell > .topnav .rail-brand,
