@@ -6,5 +6,5 @@
     android:background="#FF000000"
     app:resize_mode="fit"
     app:show_buffering="never"
-    app:surface_type="texture_view"
+    app:surface_type="surface_view"
     app:use_controller="false" />

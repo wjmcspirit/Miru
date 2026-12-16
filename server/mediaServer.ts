@@ -12,7 +12,7 @@ import os from "node:os"
 import path from "node:path"
 import dgram from "node:dgram"
 import { Readable } from "node:stream"
-import { spawn, type ChildProcess } from "node:child_process"
+import { execFile, spawn, type ChildProcess } from "node:child_process"
 import {
   SHOW_LIBRARY_ID,
   TICKS,
@@ -2138,6 +2138,21 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     return value.replace(/\\/g, "/").replace(/:/g, "\\:").replace(/'/g, "\\'")
   }
 
+  /** An HDR picture's transfer curve, or null for SDR. */
+  function hdrTransfer(entry: LibraryEntry) {
+    const range = entry.streams.find((stream) => stream.Type === "Video")?.VideoRange
+    return range === "HDR10" ? "smpte2084" : range === "HLG" ? "arib-std-b67" : null
+  }
+
+  let zscale: Promise<boolean> | null = null
+  /** Tone mapping needs the zscale filter, which not every ffmpeg build carries. */
+  function canToneMap() {
+    zscale ??= new Promise((resolve) => {
+      execFile(ffmpeg, ["-hide_banner", "-filters"], { maxBuffer: 1 << 22 }, (error, stdout) => resolve(!error && /\szscale\s/.test(stdout)))
+    })
+    return zscale
+  }
+
   function startEncoding(entry: LibraryEntry, url: URL) {
     const startTicks = Math.max(0, Number(url.searchParams.get("StartTimeTicks")) || 0)
     const audioParam = url.searchParams.get("AudioStreamIndex")
@@ -2148,7 +2163,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
     // encoder rather than reuse a playlist in the other container.
     const requested = (url.searchParams.get("VideoCodec") || "").toLowerCase()
     const codec: "hevc" | "h264" = requested === "hevc" || requested === "h265" ? "hevc" : "h264"
-    const key = md5(`${entry.item.Id}|${startTicks}|${audioParam || ""}|${subtitleParam || ""}|${maxBitrate}|${codec}`)
+    const key = md5(`${entry.item.Id}|${startTicks}|${audioParam || ""}|${subtitleParam || ""}|${maxBitrate}|${codec}${hdrTransfer(entry) ? "|sdr" : ""}`)
     const dir = path.join(cacheDir, "hls", key)
     const playlist = path.join(dir, "out.m3u8")
     return { key, dir, playlist, startTicks, audioParam, subtitleParam, maxBitrate, codec }
@@ -2249,7 +2264,22 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       if (startTicks > TICKS / 2) args.push("-ss", (startTicks / TICKS).toFixed(3))
       args.push("-i", file, "-map", "0:v:0")
       if (audioStreams.length > 0) args.push("-map", `0:a:${audioOrdinal}`)
-      if (burn >= 0) args.push("-vf", `subtitles='${filterPath(file)}':si=${burn}`)
+      // The transcode is 8-bit SDR. An HDR picture has to be tone mapped on the way, or its
+      // colours arrive flat and grey. Subtitles are drawn afterwards, on the SDR picture.
+      const filters: string[] = []
+      const transfer = hdrTransfer(entry)
+      if (transfer && (await canToneMap())) {
+        filters.push(
+          `zscale=tin=${transfer}:min=bt2020nc:pin=bt2020:t=linear:npl=100`,
+          "format=gbrpf32le",
+          "zscale=p=bt709",
+          "tonemap=hable:desat=0",
+          "zscale=t=bt709:m=bt709:r=tv",
+          "format=yuv420p",
+        )
+      }
+      if (burn >= 0) filters.push(`subtitles='${filterPath(file)}':si=${burn}`)
+      if (filters.length > 0) args.push("-vf", filters.join(","))
       const video = await encoderArgs(codec)
       const outputCodec = video.codec
       args.push(...video.args)
