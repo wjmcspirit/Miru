@@ -12203,6 +12203,7 @@ html.television .shell > .topnav .nav.active .nav-label {
   color: #fff;
 }
 html.television .shell > .topnav .nav.active {
+  background: #ff6b00;
   border: 2px solid #ff6b00;
   box-shadow: none;
 }
