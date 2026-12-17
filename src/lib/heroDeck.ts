@@ -31,7 +31,8 @@ export const HERO_DECK_LIMIT = 10
 export const HERO_CANDIDATE_LIMIT = 40
 
 /** How many titles Home features across the top of the screen. */
-export const FEATURED_LIMIT = 5
+export const FEATURED_LIMIT =
+  typeof document !== "undefined" && document.documentElement.classList.contains("television") ? 6 : 5
 
 /**
  * The titles Home's carousel features: the most recently added films and series, newest first.
