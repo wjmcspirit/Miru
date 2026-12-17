@@ -207,7 +207,9 @@ export function HeroCarousel({
       // the row's last button turns the deck; the copy's description still turns it both ways.
       const actions = actionsOf(Math.min(shown.current, last))
       const seat = actions.indexOf(active)
-      if (seat >= 0 && (key === "ArrowLeft" || seat < actions.length - 1)) return false
+      // On a television the feature's one button never keeps the arrows: Left and Right turn the deck.
+      const tv = document.documentElement.classList.contains("television")
+      if (!tv && seat >= 0 && (key === "ArrowLeft" || seat < actions.length - 1)) return false
       if (slides.length < 2) return false
       go(key === "ArrowLeft" ? -1 : 1)
       return true
