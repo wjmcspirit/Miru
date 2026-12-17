@@ -24,6 +24,7 @@ import {
   oneEpisodePerSeries,
   rowSize,
 } from "../lib/homeLayout"
+import { airedDetail, airedShows, rediscoverShows } from "../lib/airedRows"
 import type { Item } from "../lib/types"
 import { usePrefs, useSession } from "../session"
 
@@ -62,6 +63,9 @@ function newWorthSeed() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
 }
 
+/** The draw behind the Rediscover shelf: a new one each visit, the same one on a Back to Home. */
+let rediscoverSeed = Math.floor(Math.random() * 1e9)
+
 /** Where Home's column was when the viewer last left it, for a Back that returns to it. */
 let homeScroll = 0
 
@@ -81,6 +85,9 @@ export function HomePage() {
   const [featured, setFeatured] = useState<Item[]>([])
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading")
   const [error, setError] = useState("")
+  /** Under each Recently aired card: the latest unwatched episode, and how many there are. */
+  const [airedNotes, setAiredNotes] = useState<Record<string, string>>({})
+  const [rediscover, setRediscover] = useState<Item[]>([])
   const worthSeed = useRef("")
   if (!worthSeed.current) worthSeed.current = newWorthSeed()
 
@@ -133,6 +140,14 @@ export function HomePage() {
         seriesIds.length > 0
           ? api.itemsByIds(userId, seriesIds).catch(() => null)
           : Promise.resolve({ Items: [] as Item[] })
+      // The show row is what aired lately and is still unwatched; the newest additions are kept
+      // apart, because the television's feature is drawn from them.
+      const airedTask = Promise.all(
+        homeViews.filter(isShowLibrary).map(async (view) => {
+          const list = await settle(api.unwatchedEpisodesByAirDate(userId, view.Id), { Items: [] as Item[] })
+          return [view.Id, airedShows(list.Items || []).slice(0, HOME_ROW_LIMIT)] as const
+        }),
+      )
       const [playedList, latestRows, resumeSeries, specialEpisodes] = await Promise.all([
         settle(api.playedEpisodeActivity(userId), { Items: [] }),
         Promise.all(
@@ -179,11 +194,15 @@ export function HomePage() {
       }
       const moviesView = homeViews.find(isMovieLibrary)
       const showsView = homeViews.find(isShowLibrary)
+      const aired = new Map(await airedTask)
+      const shownRows = (list: LatestRow[]) =>
+        list.map((row) => (isShowLibrary(row.view) ? { ...row, items: (aired.get(row.view.Id) || []).map((show) => show.item) } : row))
+      setAiredNotes(Object.fromEntries([...aired.values()].flat().map((show) => [show.item.Id, airedDetail(show)])))
       // Get the usable Home on screen as soon as its shelves are ready. Featured titles,
       // series artwork lookup, and the optional recommendation shelf are follow-up work;
       // waiting for them made a local server feel like a remote service on every cold launch.
       setContinueEntries(shelf)
-      setRows(latestRows)
+      setRows(shownRows(latestRows))
       setStatus("ready")
 
       // These reads do not depend on each other, so do them together while the first shelves
@@ -216,9 +235,9 @@ export function HomePage() {
       }
       setFeatured(featuredNow)
       const seriesById = new Map((recentShows.Items || []).filter((item) => item.Id).map((item) => [item.Id, item]))
-      const displayRows = latestRows.map((row) => {
+      const displayRows = shownRows(latestRows).map((row) => {
         if (!isShowLibrary(row.view)) return row
-        const items = oneEpisodePerSeries(row.items).map((item) => {
+        const items = row.items.map((item) => {
           const series = item.SeriesId ? seriesById.get(item.SeriesId) : undefined
           const tag = series?.ImageTags?.Primary || series?.PrimaryImageTag
           return tag ? { ...item, SeriesPrimaryImageTag: tag } : item
@@ -251,12 +270,31 @@ export function HomePage() {
       const worthItems = (worthList.Items || []).slice(0, BROWSE_ROW_LIMIT)
       setWorthRow(worthItems.length > 0 ? { items: worthItems } : null)
       setRows(displayRows)
+      const everyShow = showsView
+        ? await settle(api.libraryItems(userId, showsView.Id, { types: "Series", sort: "SortName", order: "Ascending", start: 0, limit: 1000 }), { Items: [] as Item[] })
+        : { Items: [] as Item[] }
+      setRediscover(rediscoverShows(everyShow.Items || [], rediscoverSeed, BROWSE_ROW_LIMIT))
     }
     run().catch((caught: unknown) => {
       setError(caught instanceof Error ? caught.message : "Could not load your libraries.")
       setStatus("error")
     })
   }
+
+  // Arriving anew draws the Rediscover shelf again; a Back keeps it as it was left.
+  const drawn = useRef(false)
+  if (!drawn.current) {
+    drawn.current = true
+    if (navigationType !== "POP") rediscoverSeed = Math.floor(Math.random() * 1e9)
+  }
+
+  // Marking something watched takes it off the unwatched shelf at once.
+  useEffect(() => {
+    const onPlayed = () => load(true)
+    window.addEventListener("tuvo-played", onPlayed)
+    return () => window.removeEventListener("tuvo-played", onPlayed)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId])
 
   useEffect(() => {
     load()
@@ -423,6 +461,16 @@ export function HomePage() {
             </Row>
           )
         }
+        if (section.id === "rediscover") {
+          if (rediscover.length === 0) return null
+          return (
+            <Row key={section.id} className={`size-${size}`} layout={layout} title="Rediscover">
+              {rediscover.map((item) => (
+                <PosterCard key={item.Id} item={item} layout={layout} size={size} href={itemCardHref(item)} />
+              ))}
+            </Row>
+          )
+        }
         if (liveView && section.id === libraryRowId(liveView.Id)) {
           return (
             <LiveTvRow
@@ -448,6 +496,8 @@ export function HomePage() {
                 layout={layout}
                 size={size}
                 seriesArt={seriesArt}
+                heading={seriesArt ? item.SeriesName || item.Name || "" : undefined}
+                detail={seriesArt ? airedNotes[item.Id] : undefined}
                 href={itemCardHref(item)}
               />
             ))}

@@ -54,7 +54,7 @@ export function isLiveTvLibrary(view: Item) {
 
 export function latestTitle(view: Item) {
   if (isMovieLibrary(view)) return "Recently Added Movies"
-  if (isShowLibrary(view)) return "Recently added episodes"
+  if (isShowLibrary(view)) return "Recently aired episodes"
   return view.Name || "Latest"
 }
 
@@ -252,7 +252,7 @@ export function mergeHomeRows(saved: HomeRowSetting[], libraryIds: string[], liv
   // The worth watching shelf is Home's curated discovery row - it left the top navigation to live
   // here - so a fresh Home puts it right under Continue watching. It is a row like the others, so it
   // can be moved or hidden with them, and it draws nothing at all when the library cannot fill it.
-  const known = new Set(["continue", "worth", ...libraryIds.map(libraryRowId)])
+  const known = new Set(["continue", "worth", ...libraryIds.map(libraryRowId), "rediscover"])
   const ordered: HomeRowSetting[] = []
   const seen = new Set<string>()
   for (const row of saved) {
@@ -271,6 +271,7 @@ export function mergeHomeRows(saved: HomeRowSetting[], libraryIds: string[], liv
 export function sectionTitle(id: string, views: Item[]) {
   if (id === "continue") return "Continue watching"
   if (id === "worth") return "Worth watching"
+  if (id === "rediscover") return "Rediscover"
   const view = views.find((entry) => libraryRowId(entry.Id) === id)
   return view ? latestTitle(view) : "Row"
 }
