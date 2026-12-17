@@ -1948,8 +1948,9 @@ export function moveFocus(key: string) {
     const bands = bandsOf(main)
     const index = band ? bands.indexOf(band) : -1
     // A library's View/Sort/Filter toolbar is a real stop on the way down: Down from the hero
-    // reaches it, and Down again reaches the first poster. Home and Favorites still skip utility
-    // bands for the first card, and a library with no toolbar keeps that shortcut too.
+    // reaches it, and Down again reaches the first poster. On a television that goes for the
+    // libraries' tools and the Favorites tabs alike. Home, and a library with no toolbar, go
+    // straight to the first card.
     const libraryPage = current.node.closest<HTMLElement>(".library-page")
     const libraryHero = current.node.closest(".home, .favorites-page") || libraryPage
     // A page can put a deliberate stop between its hero and its cards, such as Worth watching's
@@ -1958,7 +1959,10 @@ export function moveFocus(key: string) {
     const after = bands.slice(index + 1)
     const firstCard = after.findIndex((candidate) => candidate.querySelector(".card, .episode"))
     const stop = after.findIndex((candidate) => candidate.getAttribute("data-nav-stop") === "true")
-    const stopped = stop >= 0 && (firstCard < 0 || stop < firstCard)
+    const toolbarFirst =
+      document.documentElement.classList.contains("television") &&
+      Boolean(after[0]?.matches(".library-icons, .favorites-filter"))
+    const stopped = toolbarFirst || (stop >= 0 && (firstCard < 0 || stop < firstCard))
     const media =
       dir > 0 && current.node.closest(".hero .actions, .detail-hero .actions") && libraryHero && !stopped
         ? after.find((candidate) => candidate.querySelector(".card, .episode"))
