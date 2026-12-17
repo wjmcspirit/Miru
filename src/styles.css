@@ -12218,18 +12218,18 @@ html.television .shell > .topnav .nav.active.dpad-focus {
   box-shadow: none;
 }
 
-/* TV library buttons: in use (View/Sort changed from default) = solid orange with white icon and
-   word, like the selected menu item; the remote's focus = solid blue outline. */
+/* TV library buttons: in use (View/Sort changed from default) = the same cyan-blue as the hero
+   Details button, with dark words; the remote's focus = white outline (a blue one would vanish). */
 html.television .library-icons .tool-btn.active {
-  background: #ff6b00;
-  border-color: #ff6b00;
-  color: #fff;
+  background: var(--brand-blue);
+  border-color: var(--brand-blue);
+  color: #07101c;
 }
 html.television .library-icons .tool-btn.active svg,
-html.television .library-icons .tool-btn.active .tool-caption { color: #fff; }
+html.television .library-icons .tool-btn.active .tool-caption { color: #07101c; }
 html.television .library-icons .tool-btn:focus,
 html.television .library-icons .tool-btn:focus-visible,
 html.television .library-icons .tool-btn.dpad-focus {
-  outline: 3px solid #00b7ff;
-  outline-offset: 2px;
+  outline: 3px solid #fff;
+  outline-offset: 3px;
 }
