@@ -12096,3 +12096,42 @@ html.television .shell .hero.plex { height: calc(var(--app-height, 100vh) * 0.58
 html.television .shell .hero.plex .carousel-slide { padding-bottom: 40px; }
 html.television .shell .hero.plex .hero-copy-tv { gap: 10px; }
 html.television .shell .hero.plex .hero-copy-tv .hero-title { margin-bottom: 4px; }
+
+/* ---- TV hero: the picture goes back in its rounded frame on the right (television only) -------
+   The colour wash over the whole screen and the tighter copy stay. The frame is the desktop's own:
+   a 16:9 card in full colour with the glow taken from the picture, sized to fit between the menu
+   and the first row so the whole row still shows. */
+html.television .shell .hero.plex .plex-art-stage {
+  top: var(--header-h);
+  right: 48px;
+  bottom: auto;
+  width: auto;
+  height: calc(var(--app-height, 100vh) * 0.58 - var(--header-h) - 56px);
+  aspect-ratio: 16 / 9;
+  padding: 0;
+}
+html.television .shell .hero.plex .plex-art-window {
+  width: 100%;
+  height: 100%;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 20px;
+  background: #0c0c0e;
+  box-shadow:
+    0 0 38px 0 rgba(var(--hero-glow, 0, 229, 255), 0.5),
+    0 0 14px 0 rgba(var(--hero-glow, 0, 229, 255), 0.34),
+    0 0 22px rgba(0, 0, 0, 0.4);
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+html.television .shell .hero.plex .plex-art {
+  border-radius: inherit;
+  background-position: center;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+html.television .shell .hero.plex .plex-art.poster-art {
+  background-size: contain;
+  background-position: center;
+  background-color: #0c0c0e;
+}
+html.television .shell .hero.plex .hero-copy-tv { max-width: 50%; }
