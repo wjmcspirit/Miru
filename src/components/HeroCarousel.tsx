@@ -403,6 +403,14 @@ export function HeroCarousel({
                           style={near && src ? { backgroundImage: `url("${src}")` } : undefined}
                         />
                       </div>
+                      {/* The television draws the position inside the picture; see `.art-dots`. */}
+                      {slides.length > 1 && (
+                        <div className="art-dots">
+                          {slides.map((other, dot) => (
+                            <span key={other.Id} className={dot === Math.min(index, last) ? "on" : undefined} />
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}
