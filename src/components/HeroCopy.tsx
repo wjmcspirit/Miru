@@ -233,7 +233,7 @@ export function HeroCopy({
             film as for an episode and do not move when the hero turns. */}
         <p className="tv-episode-name">{episode ? item.Name : ""}</p>
         {episode ? <TvEpisodeFacts item={item} /> : <SplitMeta item={item} fallback={under} />}
-        {item.Overview ? <Synopsis text={item.Overview} title={item.Name || "Description"} /> : null}
+        {item.Overview ? <Synopsis text={item.Overview} title={item.Name || "Description"} /> : <div className="tv-synopsis-slot" aria-hidden="true" />}
         {actions}
         {pager}
       </div>

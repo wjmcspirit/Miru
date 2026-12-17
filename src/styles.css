@@ -12013,3 +12013,14 @@ html.television .shell .hero.plex .hero-copy-tv .hero-title .title-text {
   text-align: left;
   justify-content: flex-start;
 }
+
+/* TV hero: a title with no synopsis keeps the two lines it would have used, and a title in type
+   sits on the bottom of the logo's box so there is no gap above the facts line. */
+html.television .shell .hero.plex .hero-copy-tv .tv-synopsis-slot { min-height: 78px; }
+html.television .shell .hero.plex .hero-copy-tv .hero-title h1 {
+  align-self: flex-end;
+  min-height: 0;
+  height: auto;
+  margin-top: auto;
+  line-height: 1.05;
+}
