@@ -12203,14 +12203,14 @@ html.television .shell > .topnav .nav.active .nav-label {
   color: #fff;
 }
 html.television .shell > .topnav .nav.active {
-  background: #0a6ed1;
-  border: 2px solid #0a6ed1;
+  background: #151b29;
+  border: 2px solid var(--brand-blue);
   box-shadow: none;
 }
 html.television .shell > .topnav .nav.active svg,
 html.television .shell > .topnav .nav.active .nav-label {
-  color: #fff;
-  -webkit-text-fill-color: #fff;
+  color: var(--brand-blue);
+  -webkit-text-fill-color: var(--brand-blue);
 }
 /* Hover/focus: one solid blue outline. */
 html.television .shell > .topnav .nav:focus,
@@ -12220,19 +12220,18 @@ html.television .shell > .topnav .nav.active:focus,
 html.television .shell > .topnav .nav.active.dpad-focus {
   outline: 2px solid #fff;
   outline-offset: 3px;
-  border-color: #0a6ed1;
   box-shadow: none;
 }
 
 /* TV library buttons: in use (View/Sort changed from default) = the same cyan-blue as the hero
    Details button, with dark words; the remote's focus = white outline (a blue one would vanish). */
 html.television .library-icons .tool-btn.active {
-  background: #0a6ed1;
-  border-color: #0a6ed1;
-  color: #fff;
+  background: #151b29;
+  border: 2px solid var(--brand-blue);
+  color: var(--brand-blue);
 }
 html.television .library-icons .tool-btn.active svg,
-html.television .library-icons .tool-btn.active .tool-caption { color: #fff; }
+html.television .library-icons .tool-btn.active .tool-caption { color: var(--brand-blue); }
 html.television .library-icons .tool-btn:focus,
 html.television .library-icons .tool-btn:focus-visible,
 html.television .library-icons .tool-btn.dpad-focus {
