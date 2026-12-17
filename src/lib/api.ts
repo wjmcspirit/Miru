@@ -196,7 +196,7 @@ const ITEM_FIELDS = [
   "IndexNumber",
 ].join(",")
 
-const CARD_FIELDS = "PrimaryImageAspectRatio,ProductionYear,Overview,ParentId,UserData,ImageTags,RunTimeTicks,RemoteTrailers,CriticRating,CommunityRating,UserRating,ServerAverageRating,ServerRatingCount"
+const CARD_FIELDS = "PrimaryImageAspectRatio,PremiereDate,ProductionYear,Overview,ParentId,UserData,ImageTags,RunTimeTicks,RemoteTrailers,CriticRating,CommunityRating,UserRating,ServerAverageRating,ServerRatingCount"
 const CARD_IMAGES = "Primary,Backdrop,Thumb,Logo"
 
 /**

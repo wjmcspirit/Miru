@@ -11934,3 +11934,44 @@ html.television .shell::before {
   -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 55%, rgba(0, 0, 0, 0.6) 80%, rgba(0, 0, 0, 0.35) 100%);
   mask-image: linear-gradient(to bottom, #000 0%, #000 55%, rgba(0, 0, 0, 0.6) 80%, rgba(0, 0, 0, 0.35) 100%);
 }
+
+/* ---- TV hero text, Plex's order (television only) ------------------------------------------
+   Logo, episode name, one facts line, a two-line synopsis about half the screen wide, one button.
+   The art no longer needs its own grid column, so the copy takes the width and is held to half. */
+html.television .shell .hero.plex .carousel-slide { grid-template-columns: minmax(0, 1fr); }
+html.television .shell .hero.plex .hero-copy-tv { max-width: 52%; gap: 12px; }
+html.television .shell .hero.plex .hero-copy-tv .tv-episode-name {
+  margin: 0;
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: #fff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+}
+html.television .shell .hero.plex .hero-copy-tv .hero-split-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 22px;
+  margin: 0;
+  font-size: 23px;
+  font-weight: 500;
+  color: #eef1f8;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.75);
+}
+html.television .shell .hero.plex .hero-copy-tv .tv-rating {
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 6px;
+  padding: 0 8px;
+  font-size: 19px;
+  line-height: 1.5;
+}
+html.television .shell .hero.plex .hero-copy-tv .hero-synopsis .overview,
+html.television .shell .hero.plex .hero-copy-tv .overview {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  max-height: calc(2 * 1.45em);
+  font-size: 27px;
+  color: #f3f5fb;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7);
+}
