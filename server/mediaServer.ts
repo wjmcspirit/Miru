@@ -1039,6 +1039,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
       // before the drawing code has its constants in place, and a download would reach into them.
       if (warmingReady) {
         void libraryMeta.warmLogos()
+        void libraryMeta.load().then(() => libraryMeta.matchNew()).catch(() => null)
         warmLogoCopies()
         looksForSkips()
       }
@@ -4341,6 +4342,7 @@ export async function createMediaServer(options: MediaServerOptions = {}): Promi
   // opened in the first seconds is then answered from a copy rather than after an encoder.
   warmingReady = true
   void libraryMeta.warmLogos()
+  void libraryMeta.load().then(() => libraryMeta.matchNew()).catch(() => null)
   warmLogoCopies()
   // Held back a few minutes after start so the first pages load without the scan beside them.
   setTimeout(looksForSkips, 4 * 60_000).unref()

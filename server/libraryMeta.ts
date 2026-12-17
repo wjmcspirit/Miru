@@ -1391,6 +1391,37 @@ export function createLibraryMeta(options: Options) {
     return publicJob()
   }
 
+  /** Titles already tried this run, by name and year, so a rescan does not ask about them again. */
+  const triedMatch = new Set<string>()
+  let matchingNew = false
+
+  /**
+   * Gives every movie and show the library holds that has no match a try, one after another. A scan
+   * runs this, so a newly added title is identified without anyone opening its page first. It uses
+   * the matcher's usual confidence rules and leaves an unsure title for a person to match.
+   */
+  async function matchNew() {
+    if (matchingNew || !options.metadata.configured()) return
+    matchingNew = true
+    try {
+      for (const entry of [...options.entries().values()]) {
+        if (!candidate(entry)) continue
+        const key = `${entry.item.Id}|${entry.item.Name}|${entry.item.ProductionYear || ""}`
+        if (triedMatch.has(key)) continue
+        triedMatch.add(key)
+        const item = metaItemOf(entry)
+        try {
+          if (await options.metadata.knownMatch(item)) continue
+          await options.metadata.match(item)
+        } catch {
+          // A failed lookup is retried by the next server start, not by a tight loop.
+        }
+      }
+    } finally {
+      matchingNew = false
+    }
+  }
+
   async function refreshOne(entry: LibraryEntry) {
     const item = metaItemOf(entry)
     let match = await options.metadata.match(item)
@@ -1418,6 +1449,7 @@ export function createLibraryMeta(options: Options) {
     job: publicJob,
     control,
     refreshOne,
+    matchNew,
     warmFacts,
     forgetFacts,
     warmLogos,

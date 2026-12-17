@@ -965,7 +965,10 @@ export function createMetadata(options: Options) {
 
     const { title, year } = queryOf(item)
     if (!title) return null
-    const candidates = await searchKind(kind, title, year)
+    let candidates = await searchKind(kind, title, year)
+    // The provider's year filter is strict: a film filed a year off from the library's name finds
+    // nothing at all. Ask again without it, and let the scoring weigh the years.
+    if (candidates.length === 0 && year) candidates = await searchKind(kind, title)
     const scored = candidates
       .map((candidate) => ({ candidate, score: matchScore(candidate, { title, year }) }))
       .sort((a, b) => b.score - a.score)
@@ -975,7 +978,7 @@ export function createMetadata(options: Options) {
     const closeYear = Boolean(best?.candidate.year && year && Math.abs(best.candidate.year - year) <= 1)
     // A year the library gave is evidence and is never set aside; only a show with none may rest on
     // the provider's search holding one result of exactly this name.
-    const withoutYear = kind === "tv" && !year ? soleExactTitle(candidates, title) : null
+    const withoutYear = !year ? soleExactTitle(candidates, title) : null
     // A normalized title that matches exactly, with a release year within one year, is the same
     // title to the provider: a colon or a hyphen is not a different work, and a one-year gap is how
     // a festival premiere and a wide release are filed. The confident score still covers the exact
