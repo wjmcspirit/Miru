@@ -12024,3 +12024,17 @@ html.television .shell .hero.plex .hero-copy-tv .hero-title h1 {
   margin-top: auto;
   line-height: 1.05;
 }
+
+/* TV hero: the logo is big, as in Plex. Its box is exactly as tall as the logo is allowed to be and
+   the logo sits on the bottom of it, so a short logo leaves no gap above the line under it. */
+html.television .shell .hero.plex .hero-copy-tv { max-width: 56%; }
+html.television .shell .hero.plex .hero-copy-tv .hero-title { height: 150px; min-height: 150px; max-height: 150px; }
+html.television .shell .hero.plex .hero-copy-tv .hero-title .title-logo,
+html.television .shell .hero.plex .hero-copy-tv .hero-title .logo-title,
+html.television .shell .hero.plex .hero-copy-tv .hero-title img {
+  height: auto;
+  max-height: 150px;
+  width: auto;
+  max-width: 100%;
+  object-position: left bottom;
+}
