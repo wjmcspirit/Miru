@@ -142,7 +142,24 @@ export function HeroCopy({
   const watchedLabel = isWatched ? "Mark as Unwatched" : "Mark as Watched"
   // On a television the feature carries no buttons, as in Plex and Wholphin; titles open from the shelves.
   const tvHero = document.documentElement.classList.contains("television")
-  const actions = tvHero ? null : (
+  // On a television the feature carries one button, as in Plex: Details for a film or a show, Play for
+  // an episode. The rest of the row of controls is left to the title's own page.
+  const tvButton = (
+    <div className="actions" data-nav-flow={flow}>
+      {episode ? (
+        <Link className="btn btn-primary" to={href} aria-label={label}>
+          <PlayIcon size={18} />
+          <span className="btn-label">{label}</span>
+        </Link>
+      ) : (
+        <Link className="btn btn-primary" to={detailsTo} aria-label="Details">
+          <InfoIcon size={18} />
+          <span className="btn-label">Details</span>
+        </Link>
+      )}
+    </div>
+  )
+  const actions = tvHero ? tvButton : (
     <div className="actions" data-nav-flow={flow}>
       {/* The one filled button: the title's primary action, with the play mark and bold ink. */}
       <Link className="btn btn-primary" to={href} aria-label={label}>

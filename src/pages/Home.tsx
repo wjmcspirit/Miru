@@ -189,7 +189,26 @@ export function HomePage() {
           ? settle(api.seriesByRecentEpisodes(userId, showsView.Id, undefined, HOME_ROW_LIMIT), { Items: [] as Item[] })
           : Promise.resolve({ Items: [] as Item[] }),
       ])
-      const featuredNow = featuredTitles(recent.Items || [])
+      let featuredNow = featuredTitles(recent.Items || [])
+      // On a television the feature turns through the six newest additions, films and episodes taking
+      // turns: three films, then three episodes of the newest shows, each with its artwork.
+      if (document.documentElement.classList.contains("television")) {
+        const films = featuredTitles(recent.Items || [], 30).filter((item) => item.Type === "Movie").slice(0, 3)
+        const filmIds = new Set(films.map((item) => item.Id))
+        const episodes = latestRows
+          .filter((row) => isShowLibrary(row.view))
+          .flatMap((row) => oneEpisodePerSeries(row.items))
+          .filter((item) => item.Type === "Episode" && item.Id)
+          .slice(0, 3)
+        const turns: Item[] = []
+        for (let i = 0; i < 3; i += 1) {
+          if (films[i]) turns.push(films[i])
+          if (episodes[i]) turns.push(episodes[i])
+        }
+        const more = featuredNow.filter((item) => !filmIds.has(item.Id) && !turns.some((turn) => turn.Id === item.Id))
+        const deck = [...turns, ...more].slice(0, 6)
+        if (deck.length > 0) featuredNow = deck
+      }
       setFeatured(featuredNow)
       const seriesById = new Map((recentShows.Items || []).filter((item) => item.Id).map((item) => [item.Id, item]))
       const displayRows = latestRows.map((row) => {
@@ -290,6 +309,18 @@ export function HomePage() {
   // Theme music follows only the featured title, not every hovered card, so
   // browsing rows no longer fires a themeSongs request per dwell.
   useThemeSong(cinema ? spot?.Id : undefined)
+
+  // On a television, Up to the menu brings Home back to its top so the feature is showing.
+  useEffect(() => {
+    if (!document.documentElement.classList.contains("television")) return
+    const onFocus = (event: FocusEvent) => {
+      if (event.target instanceof Element && event.target.closest(".topnav")) {
+        document.querySelector<HTMLElement>(".main")?.scrollTo({ top: 0, behavior: "smooth" })
+      }
+    }
+    document.addEventListener("focusin", onFocus)
+    return () => document.removeEventListener("focusin", onFocus)
+  }, [])
 
   if (status === "loading") return <Loading label="Opening your library" />
   if (status === "error") return <Problem message={error} onRetry={load} />
