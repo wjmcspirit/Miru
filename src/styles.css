@@ -11873,3 +11873,6 @@ html.handheld .shell > .topnav .rail-brand.dpad-focus,
 html.phone-portrait .shell > .topnav .rail-brand:focus,
 html.phone-portrait .shell > .topnav .rail-brand:focus-visible,
 html.phone-portrait .shell > .topnav .rail-brand.dpad-focus { outline: none; box-shadow: none; }
+
+/* The television's feature is display only: no buttons, as in Plex and Wholphin. */
+html.television .carousel-slide .actions { display: none; }

@@ -216,6 +216,8 @@ export function HeroCarousel({
     if (!document.documentElement.classList.contains("television")) return
     const node = root.current
     if (!node) return
+    // Display only on a television: the remote never lands in the feature.
+    node.inert = true
     for (const slide of node.querySelectorAll<HTMLElement>(".carousel-slide")) {
       slide.querySelectorAll<HTMLElement>(".synopsis-control").forEach((control) => {
         control.inert = true
