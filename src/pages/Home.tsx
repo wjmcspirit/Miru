@@ -25,6 +25,7 @@ import {
   rowSize,
 } from "../lib/homeLayout"
 import { airedDetail, airedShows, highlyRated, rediscoverTitles } from "../lib/airedRows"
+import { externalScore } from "../components/Rating"
 import type { Item } from "../lib/types"
 import { usePrefs, useSession } from "../session"
 
@@ -276,7 +277,7 @@ export function HomePage() {
           ? // Every well-rated title, so the row can be the highest rated of what is left to watch.
             await settle(api.worthWatching(userId, { all: true, exclude: [...new Set(shown)] }), { Items: [] as Item[] })
           : { Items: [] as Item[] }
-      const worthItems = highlyRated(worthList.Items || [], BROWSE_ROW_LIMIT)
+      const worthItems = highlyRated(worthList.Items || [], BROWSE_ROW_LIMIT, (item) => externalScore(item, prefs.ratings) ?? item.CommunityRating ?? 0)
       setWorthRow(worthItems.length > 0 ? { items: worthItems } : null)
       setRows(displayRows)
       let drawnTitles = rediscoverDrawn.get(userId)
