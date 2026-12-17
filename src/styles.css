@@ -12295,3 +12295,54 @@ html.television .shell .hero.plex .actions .btn-primary:active svg { color: #fff
 /* TV Home: a few pixels out of the feature's bottom spacing (the framed picture keeps its size), so the
    outline of a selected poster in the first row clears the bottom of the screen at rest. */
 html.television .shell .home .hero.plex { height: calc(var(--app-height, 100vh) * 0.58 - 10px); }
+
+/* TV libraries and Favorites: title and count on one line, short outlined pills like the feature's
+   button, and little room above and below them, so the first row of posters is whole on screen. */
+html.television .shell .library-page .library-hero > .hero.plex,
+html.television .shell .favorites-page .library-hero > .hero.plex { height: calc(var(--app-height, 100vh) * 0.58 - 14px); }
+html.television .shell .library-page .library-head,
+html.television .shell .favorites-page .favorites-head { margin-bottom: 26px; align-items: center; }
+html.television .shell .library-page .library-head .eyebrow,
+html.television .shell .favorites-page .favorites-head .eyebrow { display: none; }
+html.television .shell .library-page .library-head > div:first-child,
+html.television .shell .favorites-page .favorites-head > div:first-child { display: flex; align-items: baseline; gap: 16px; }
+html.television .shell .library-page .library-head h1,
+html.television .shell .favorites-page .favorites-head h1 { margin: 0; line-height: 1.2; }
+html.television .shell .library-page .library-head .count-line,
+html.television .shell .favorites-page .favorites-head .count-line { margin: 0; font-size: 18px; }
+html.television .shell .library-page .library-icons { gap: 12px; }
+html.television .shell .library-page .library-icons .tool-btn,
+html.television .shell .favorites-page .favorites-filter button {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: auto;
+  height: 44px;
+  min-height: 0;
+  padding: 0 20px;
+  border: 1.5px solid #00e5ff;
+  border-radius: 16px;
+  background: rgba(8, 12, 22, 0.45);
+  color: #fff;
+}
+html.television .shell .library-page .library-icons .tool-btn svg { color: #fff; }
+html.television .shell .library-page .library-icons .tool-caption { margin: 0; font-size: 18px; color: #fff; }
+/* In use (View or Sort changed, or the chosen Favorites tab): the same pill, filled faintly cyan. */
+html.television .shell .library-page .library-icons .tool-btn.active,
+html.television .shell .favorites-page .favorites-filter button[aria-pressed="true"] {
+  border: 2px solid #00e5ff;
+  background: rgba(0, 229, 255, 0.18);
+  color: #fff;
+}
+html.television .shell .library-page .library-icons .tool-btn:focus,
+html.television .shell .library-page .library-icons .tool-btn.dpad-focus,
+html.television .shell .favorites-page .favorites-filter button:focus,
+html.television .shell .favorites-page .favorites-filter button.dpad-focus {
+  border-color: #ff6b00;
+  outline: 2px solid #ff6b00;
+  outline-offset: 1px;
+  box-shadow: 0 0 14px rgba(255, 107, 0, 0.3);
+}
+html.television .shell .favorites-page .favorites-filter { background: none; border: 0; padding: 0; gap: 12px; }
