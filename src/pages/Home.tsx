@@ -315,7 +315,14 @@ export function HomePage() {
     if (!document.documentElement.classList.contains("television")) return
     const onFocus = (event: FocusEvent) => {
       if (event.target instanceof Element && event.target.closest(".topnav")) {
-        document.querySelector<HTMLElement>(".main")?.scrollTo({ top: 0, behavior: "smooth" })
+        // Only if the remote is still on the menu a moment later: a Back that passes through the
+        // menu on its way to the card the viewer left must not throw Home back to its top.
+        window.setTimeout(() => {
+          const active = document.activeElement
+          if (active instanceof Element && active.closest(".topnav")) {
+            document.querySelector<HTMLElement>(".main")?.scrollTo({ top: 0, behavior: "smooth" })
+          }
+        }, 250)
       }
     }
     document.addEventListener("focusin", onFocus)
