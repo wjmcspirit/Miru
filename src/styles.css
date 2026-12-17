@@ -11897,6 +11897,10 @@ html.television .shell .hero.plex .carousel-slide {
   padding: calc(24px + var(--header-h)) 48px 24px 48px;
 }
 html.television .shell .hero.plex .plex-art-stage {
+  /* An absolute child of a grid sits in its grid area, inside the slide's padding, unless its
+     placement is auto: then it is placed against the slide's whole box, which is what is wanted. */
+  grid-column: auto;
+  grid-row: auto;
   position: absolute;
   top: 0;
   right: 0;
