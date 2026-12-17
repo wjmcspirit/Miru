@@ -202,6 +202,8 @@ export function HeroCarousel({
       const actions = actionsOf(Math.min(shown.current, last))
       const seat = actions.indexOf(active)
       if (!tv && seat >= 0 && (key === "ArrowLeft" || seat < actions.length - 1)) return false
+      // Held OK opened the small button row: Left and Right walk it instead of turning the deck.
+      if (tv && extras.current && seat >= 0) return false
       if (slides.length < 2) return false
       go(key === "ArrowLeft" ? -1 : 1)
       return true
@@ -221,10 +223,88 @@ export function HeroCarousel({
         control.inert = true
       })
       slide.querySelectorAll<HTMLElement>(".actions a, .actions button").forEach((control, at) => {
-        control.inert = at > 0
+        control.inert = at > 0 && !extras.current
       })
     }
   })
+
+  // Holding OK on the featured title opens the small button row (heart, watched, trailer); a tap plays.
+  // Up, Down, Back or leaving the feature closes it again.
+  const extras = useRef(false)
+  useEffect(() => {
+    const node = root.current
+    if (!node || !document.documentElement.classList.contains("television")) return
+    let down = 0
+    let held = false
+    const close = () => {
+      if (!extras.current) return
+      extras.current = false
+      node.querySelectorAll<HTMLElement>(".actions a, .actions button").forEach((control) => {
+        const slide = control.closest(".actions")
+        const first = slide?.querySelector<HTMLElement>("a, button")
+        control.inert = control !== first
+      })
+      const active = document.activeElement
+      if (active instanceof HTMLElement && active.inert) {
+        const slot = Math.min(shown.current, last)
+        actionsOf(slot)[0]?.focus({ preventScroll: true })
+      }
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      const active = document.activeElement
+      if (!(active instanceof HTMLElement) || !node.contains(active)) return
+      if (extras.current && ["ArrowUp", "ArrowDown", "Escape", "Backspace", "GoBack"].includes(event.key)) {
+        close()
+        return
+      }
+      if (event.key !== "Enter" || extras.current) return
+      const primary = actionsOf(Math.min(shown.current, last))[0]
+      if (active !== primary) return
+      // Hold the press back: a tap plays on release, a hold opens the row.
+      event.preventDefault()
+      event.stopPropagation()
+      if (!event.repeat) {
+        down = Date.now()
+        held = false
+        return
+      }
+      if (!held && Date.now() - down > 600) {
+        held = true
+        extras.current = true
+        const slot = Math.min(shown.current, last)
+        const buttons = actionsOf(slot)
+        buttons.forEach((control) => {
+          control.inert = false
+        })
+        buttons[1]?.focus({ preventScroll: true })
+      }
+    }
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.key !== "Enter") return
+      const active = document.activeElement
+      if (!(active instanceof HTMLElement) || !node.contains(active) || extras.current) return
+      const primary = actionsOf(Math.min(shown.current, last))[0]
+      if (active === primary && down && !held) {
+        event.preventDefault()
+        down = 0
+        primary.click()
+      }
+      held = false
+    }
+    const onFocusOut = (event: FocusEvent) => {
+      if (event.relatedTarget instanceof Node && node.contains(event.relatedTarget)) return
+      close()
+    }
+    document.addEventListener("keydown", onKeyDown, true)
+    document.addEventListener("keyup", onKeyUp, true)
+    node.addEventListener("focusout", onFocusOut)
+    return () => {
+      document.removeEventListener("keydown", onKeyDown, true)
+      document.removeEventListener("keyup", onKeyUp, true)
+      node.removeEventListener("focusout", onFocusOut)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [last])
 
   /** The action controls of the slide at `slot`, in the order its copy draws them. */
   function actionsOf(slot: number) {
