@@ -12089,3 +12089,10 @@ html.television .shell .hero.plex .hero-copy-tv .hero-synopsis .overview,
 html.television .shell .hero.plex .hero-copy-tv .overview { font-size: 25px; max-height: calc(2 * 1.4em); line-height: 1.4; }
 html.television .shell .hero.plex .hero-copy-tv .tv-synopsis-slot { min-height: 70px; }
 html.television .shell .hero.plex .actions .btn-primary { min-height: 44px; height: 44px; padding: 0 22px; font-size: 20px; }
+
+/* Less cramped: a little more hero, real air under the button, and a looser copy. The whole poster
+   row still fits; only its captions are below the fold. */
+html.television .shell .hero.plex { height: calc(var(--app-height, 100vh) * 0.58); }
+html.television .shell .hero.plex .carousel-slide { padding-bottom: 40px; }
+html.television .shell .hero.plex .hero-copy-tv { gap: 10px; }
+html.television .shell .hero.plex .hero-copy-tv .hero-title { margin-bottom: 4px; }
