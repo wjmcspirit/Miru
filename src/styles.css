@@ -12154,14 +12154,11 @@ html.television .shell .hero.plex .plex-art-stage {
   aspect-ratio: auto;
 }
 html.television .shell .hero.plex .plex-art:not(.poster-art) { background-position: center 25%; }
-html.television .home .row {
-  --poster-w: 184px;
-  --card-w-wide: calc(var(--poster-w) * 1.78);
-}
 
-/* A touch smaller posters so the second caption line clears the bottom edge, and a little more air
-   between the menu and the frame. */
-html.television .home .row { --poster-w: 176px; }
+/* Home's posters are the size chosen in Settings, the same as a library's: nothing here states a
+   width of its own. */
+
+/* A little more air between the menu and the frame. */
 html.television .shell .hero.plex .plex-art-stage {
   top: calc(var(--header-h) + 16px);
   height: calc(var(--app-height, 100vh) * 0.58 - var(--header-h) - 36px);
