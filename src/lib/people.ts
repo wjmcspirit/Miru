@@ -210,6 +210,6 @@ export function filmographyRows(items: Item[]): { title: string; items: Item[] }
   const shows = unique.filter((item) => item.Type === "Series")
   const rows: { title: string; items: Item[] }[] = []
   if (movies.length > 0) rows.push({ title: "Movies in Library", items: movies })
-  if (shows.length > 0) rows.push({ title: "TV Shows In Library", items: shows })
+  if (shows.length > 0) rows.push({ title: "TV Shows in Library", items: shows })
   return rows
 }

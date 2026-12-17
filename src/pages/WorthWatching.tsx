@@ -132,7 +132,7 @@ export function WorthWatchingPage() {
       <header className="page-head library-head worth-head">
         <div>
           <p className="eyebrow">Picked for you</p>
-          <h1>Worth watching</h1>
+          <h1>Highly Rated</h1>
           <p className="count-line">{countLine}</p>
         </div>
         <SegmentedPills

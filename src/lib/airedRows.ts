@@ -72,3 +72,14 @@ export function rediscoverTitles(series: Item[], films: Item[], seed: number, li
     )
   return [...pick(false), ...pick(true)].slice(0, limit)
 }
+
+/**
+ * The Highly Rated shelf: what is left to watch, best score first. A film part way through belongs
+ * to Continue watching, and a show counts while it has any episode left.
+ */
+export function highlyRated(items: Item[], limit: number) {
+  return items
+    .filter((item) => !item.UserData?.Played && !(item.Type === "Movie" && item.UserData?.PlaybackPositionTicks))
+    .sort((a, b) => (b.CommunityRating ?? 0) - (a.CommunityRating ?? 0) || (a.Name || "").localeCompare(b.Name || ""))
+    .slice(0, limit)
+}

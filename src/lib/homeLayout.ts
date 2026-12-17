@@ -54,7 +54,7 @@ export function isLiveTvLibrary(view: Item) {
 
 export function latestTitle(view: Item) {
   if (isMovieLibrary(view)) return "Recently Added Movies"
-  if (isShowLibrary(view)) return "Recently aired episodes"
+  if (isShowLibrary(view)) return "Recently Aired Episodes"
   return view.Name || "Latest"
 }
 
@@ -269,8 +269,8 @@ export function mergeHomeRows(saved: HomeRowSetting[], libraryIds: string[], liv
 }
 
 export function sectionTitle(id: string, views: Item[]) {
-  if (id === "continue") return "Continue watching"
-  if (id === "worth") return "Worth watching"
+  if (id === "continue") return "Continue Watching"
+  if (id === "worth") return "Highly Rated"
   if (id === "rediscover") return "Rediscover"
   const view = views.find((entry) => libraryRowId(entry.Id) === id)
   return view ? latestTitle(view) : "Row"

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useNavigationType } from "react-router-dom"
 import { PosterCard, ResumeCard } from "../components/Cards"
 import { HeroCarousel } from "../components/HeroCarousel"
@@ -24,7 +24,7 @@ import {
   oneEpisodePerSeries,
   rowSize,
 } from "../lib/homeLayout"
-import { airedDetail, airedShows, rediscoverTitles } from "../lib/airedRows"
+import { airedDetail, airedShows, highlyRated, rediscoverTitles } from "../lib/airedRows"
 import type { Item } from "../lib/types"
 import { usePrefs, useSession } from "../session"
 
@@ -65,11 +65,6 @@ const HOME_EPISODE_SCAN_LIMIT = 200
 /** The Recently added episodes shelf only includes episodes added during this rolling window. */
 const HOME_EPISODE_WINDOW_DAYS = 30
 
-/** A new shelf is drawn each time Home is opened, without changing while it is on screen. */
-function newWorthSeed() {
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
-}
-
 /** The draw behind the Rediscover shelf: one per launch of the app, so it holds still from page to page. */
 const rediscoverSeed = Math.floor(Math.random() * 1e9)
 /** The titles drawn this launch, per viewer: read once, so the shelf is the same on every visit. */
@@ -97,8 +92,6 @@ export function HomePage() {
   /** Under each Recently aired card: the latest unwatched episode, and how many there are. */
   const [airedNotes, setAiredNotes] = useState<Record<string, string>>({})
   const [rediscover, setRediscover] = useState<Item[]>([])
-  const worthSeed = useRef("")
-  if (!worthSeed.current) worthSeed.current = newWorthSeed()
 
   function load(quiet = false) {
     if (!quiet) setStatus("loading")
@@ -280,16 +273,10 @@ export function HomePage() {
       // makes the selection turn over, while the screen in front of the viewer stays still.
       const worthList =
         moviesView || showsView
-          ? await settle(
-              api.worthWatching(userId, {
-                limit: BROWSE_ROW_LIMIT,
-                exclude: [...new Set(shown)],
-                seed: worthSeed.current,
-              }),
-              { Items: [] as Item[] },
-            )
+          ? // Every well-rated title, so the row can be the highest rated of what is left to watch.
+            await settle(api.worthWatching(userId, { all: true, exclude: [...new Set(shown)] }), { Items: [] as Item[] })
           : { Items: [] as Item[] }
-      const worthItems = (worthList.Items || []).slice(0, BROWSE_ROW_LIMIT)
+      const worthItems = highlyRated(worthList.Items || [], BROWSE_ROW_LIMIT)
       setWorthRow(worthItems.length > 0 ? { items: worthItems } : null)
       setRows(displayRows)
       let drawnTitles = rediscoverDrawn.get(userId)
@@ -443,7 +430,7 @@ export function HomePage() {
           // owns it, never from an episode still, and the viewer chooses wide key art or a poster.
           const resumeLayout = prefs.continueStyle === "poster" ? "poster" : "wide"
           return (
-            <Row key={section.id} className={`size-${size}`} layout={resumeLayout} shelf="continue" title="Continue watching">
+            <Row key={section.id} className={`size-${size}`} layout={resumeLayout} shelf="continue" title="Continue Watching">
               {/* One card per series. An in-progress episode plays from where it stopped; an
                   unwatched next episode plays from the start and carries the Up Next pill. The
                   key is the series, so a finished episode advances the same card in place. */}
@@ -472,7 +459,7 @@ export function HomePage() {
           // the server already answered with nothing when the library had no such shelf to offer.
           if (!worthRow || worthRow.items.length < 5) return null
           return (
-            <Row key={section.id} className={`size-${size}`} layout={layout} shelf="worth" title="Worth watching" href="/worth-watching">
+            <Row key={section.id} className={`size-${size}`} layout={layout} shelf="worth" title="Highly Rated" href="/worth-watching">
               {worthRow.items.map((item) => (
                 <PosterCard
                   key={item.Id}
