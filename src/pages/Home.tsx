@@ -307,7 +307,6 @@ export function HomePage() {
           <p>{userName ? `${userName}, this account has nothing to play yet.` : "This account has nothing to play yet."} Add media in the TUVO dashboard, then come back.</p>
         </div>
       )}
-      <div className="home-rows">
       {sections.map((section) => {
         if (!section.visible) return null
         // The row's own size, or the one shared poster size when the viewer has never sized this
@@ -392,7 +391,6 @@ export function HomePage() {
           </Row>
         )
       })}
-      </div>
     </div>
   )
 }

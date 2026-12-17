@@ -197,36 +197,14 @@ export function HeroCarousel({
       // The actions are a row first: Left and Right walk its buttons, so Details, Favorite and
       // Watched are reachable and Left from the first action leaves for the rail. Only Right at
       // the row's last button turns the deck; the copy's description still turns it both ways.
-      // On a television the feature is one stop (see the effect below): Left and Right always turn it.
-      const tv = document.documentElement.classList.contains("television")
       const actions = actionsOf(Math.min(shown.current, last))
       const seat = actions.indexOf(active)
-      if (!tv && seat >= 0 && (key === "ArrowLeft" || seat < actions.length - 1)) return false
+      if (seat >= 0 && (key === "ArrowLeft" || seat < actions.length - 1)) return false
       if (slides.length < 2) return false
       go(key === "ArrowLeft" ? -1 : 1)
       return true
     })
   }, [go, last, slides.length])
-
-  // On a television the feature is a single stop for the remote, as in Plex or Jellyfin: Down from
-  // the menu lands on the primary action, Left and Right turn the deck, OK plays, and Down leaves for
-  // the first shelf. The description toggle and the secondary buttons are taken out of the remote's
-  // reach (inert), so the ring never stops on them. Touch and pointer keep every control.
-  useLayoutEffect(() => {
-    if (!document.documentElement.classList.contains("television")) return
-    const node = root.current
-    if (!node) return
-    // Display only on a television: the remote never lands in the feature.
-    node.inert = true
-    for (const slide of node.querySelectorAll<HTMLElement>(".carousel-slide")) {
-      slide.querySelectorAll<HTMLElement>(".synopsis-control").forEach((control) => {
-        control.inert = true
-      })
-      slide.querySelectorAll<HTMLElement>(".actions a, .actions button").forEach((control, at) => {
-        control.inert = at > 0
-      })
-    }
-  })
 
   /** The action controls of the slide at `slot`, in the order its copy draws them. */
   function actionsOf(slot: number) {

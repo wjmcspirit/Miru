@@ -420,8 +420,7 @@ export function placeReveal(node: HTMLElement, column = true) {
     if (box) scrollInside(box, node)
     return
   }
-  // Home on a television and a desktop keeps its feature fixed and scrolls the shelves in their own box.
-  const main = node.closest(".home-rows") || node.closest(".main")
+  const main = node.closest(".main")
   if (!(main instanceof HTMLElement) || !column) return
   // The floating top navigation stands over the top of the column, so the part of the column a
   // control can be seen in begins under it.
