@@ -12135,3 +12135,25 @@ html.television .shell .hero.plex .plex-art.poster-art {
   background-color: #0c0c0e;
 }
 html.television .shell .hero.plex .hero-copy-tv { max-width: 50%; }
+
+/* ---- TV hero, half and half (television only) ------------------------------------------------
+   The logo and copy take the left half and the framed picture takes almost the right half, a little
+   wider than tall so it fits between the menu and the first row. Home's posters are smaller, so the
+   first row shows whole with the names under it. The menu stays where it is. */
+html.television .shell .hero.plex .hero-copy-tv { max-width: 47%; }
+html.television .shell .hero.plex .hero-copy-tv .hero-title { height: 130px; min-height: 130px; max-height: 130px; }
+html.television .shell .hero.plex .hero-copy-tv .hero-title .title-logo,
+html.television .shell .hero.plex .hero-copy-tv .hero-title .logo-title,
+html.television .shell .hero.plex .hero-copy-tv .hero-title img { height: 130px; max-height: 130px; }
+html.television .shell .hero.plex .plex-art-stage {
+  top: calc(var(--header-h) + 8px);
+  right: 48px;
+  width: calc(var(--app-width, 100vw) * 0.47);
+  height: calc(var(--app-height, 100vh) * 0.58 - var(--header-h) - 28px);
+  aspect-ratio: auto;
+}
+html.television .shell .hero.plex .plex-art:not(.poster-art) { background-position: center 25%; }
+html.television .home .row {
+  --poster-w: 184px;
+  --card-w-wide: calc(var(--poster-w) * 1.78);
+}
