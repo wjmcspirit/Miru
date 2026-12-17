@@ -1257,7 +1257,7 @@ export function unwatchedEpisodesByAirDate(userId: string, parentId: string, lim
     SortBy: "PremiereDate",
     SortOrder: "Descending",
     Limit: String(limit),
-    Fields: `${CARD_FIELDS},PremiereDate,SeriesId,SeriesName,SeriesPrimaryImageTag,ParentIndexNumber,IndexNumber`,
+    Fields: `${CARD_FIELDS},PremiereDate,SeriesId,SeriesName,SeriesPrimaryImageTag,ParentIndexNumber,IndexNumber,OfficialRating,BackdropImageTags,ParentBackdropItemId,ParentBackdropImageTags,ParentThumbItemId,ParentThumbImageTag`,
     EnableImageTypes: CARD_IMAGES,
     ImageTypeLimit: "1",
   })
