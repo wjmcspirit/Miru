@@ -138,23 +138,20 @@ export function HeroCopy({
       <TitleLogo key={item.Id} item={item} />
     </div>
   )
-  const tv = document.documentElement.classList.contains("television")
   const favoriteLabel = favorited ? "Remove from Favorites" : "Add to Favorites"
   const watchedLabel = isWatched ? "Mark as Unwatched" : "Mark as Watched"
   const actions = (
     <div className="actions" data-nav-flow={flow}>
       {/* The one filled button: the title's primary action, with the play mark and bold ink. */}
-      {/* On a television OK on the feature opens the title's page, as Jellyfin and Wholphin do: Play,
-          Favorite, Watched and the trailer all live there, and a stray press never starts a film. */}
-      <Link className="btn btn-primary" to={tv ? detailsTo : href} aria-label={tv ? "Details" : label}>
-        {tv ? <InfoIcon size={18} /> : <PlayIcon size={18} />}
-        <span className="btn-label">{tv ? "Details" : label}</span>
+      <Link className="btn btn-primary" to={href} aria-label={label}>
+        <PlayIcon size={18} />
+        <span className="btn-label">{label}</span>
       </Link>
       {/* Everything else is a 44 circle. The words are the tooltip and the accessible name, so the
           row stays one clean line of marks on a television. Details is offered unless the primary
           action already opens it: a series' own button opens the series, so a second one saying
           the same thing is one stop too many for the remote. */}
-      {!tv && href !== detailsTo && (
+      {href !== detailsTo && (
         <Link className="btn action-circle" to={detailsTo} aria-label="Details">
           <InfoIcon size={20} />
           <span className="action-tooltip" aria-hidden="true">Details</span>
@@ -163,7 +160,7 @@ export function HeroCopy({
       {/* The phone's one-row design keeps an Info circle even when the primary action already
           opens the same page. It is hidden everywhere else, where a duplicate stop would only
           make the remote cross the same action twice. */}
-      {!tv && href === detailsTo && (
+      {href === detailsTo && (
         <Link className="btn action-circle hero-info-mobile" to={detailsTo} aria-label="Details">
           <InfoIcon size={20} />
           <span className="action-tooltip" aria-hidden="true">Details</span>

@@ -3,7 +3,6 @@ import { createPortal } from "react-dom"
 import { Link, useLocation, useNavigationType, useParams, useSearchParams } from "react-router-dom"
 import { LiveTvGuide } from "../components/LiveTvGuide"
 import { HeroCarousel } from "../components/HeroCarousel"
-import { useFocusedItem } from "../lib/focusItems"
 import { PosterCard } from "../components/Cards"
 import { FilterIcon, GenreIcon, SortIcon, ViewIcon } from "../components/Icons"
 import { Loading, Problem } from "../components/Status"
@@ -688,8 +687,6 @@ export function LibraryPage() {
     }
   }, [collections, genreId, id, studioId, userId])
 
-  // On a television a movie or show page's feature follows the card the remote is on.
-  const focusedTitle = useFocusedItem()
   const heroPool = useMemo(() => {
     if (!movies) return []
     if (movieDeck?.length) return movieDeck
@@ -866,10 +863,10 @@ export function LibraryPage() {
       {heroTitle && (
         <div className="library-hero">
           {movies && heroPool.length > 0 && (
-            <HeroCarousel items={focusedTitle ? [focusedTitle] : heroPool} variant="plex" onActive={setMovieSlide} onTrailer={() => undefined} label="Featured films" />
+            <HeroCarousel items={heroPool} variant="plex" onActive={setMovieSlide} onTrailer={() => undefined} label="Featured films" />
           )}
           {shows && showDeck.length > 0 && (
-            <HeroCarousel items={focusedTitle ? [focusedTitle] : showDeck} variant="plex" onActive={setShowSlide} onTrailer={() => undefined} label="Featured shows" />
+            <HeroCarousel items={showDeck} variant="plex" onActive={setShowSlide} onTrailer={() => undefined} label="Featured shows" />
           )}
           {collections && collectionPool.length > 0 && (
             <HeroCarousel items={collectionPool} variant="plex" onActive={setCollectionSlide} onTrailer={() => undefined} label="Featured collections" />
