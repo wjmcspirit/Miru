@@ -11873,3 +11873,11 @@ html.handheld .shell > .topnav .rail-brand.dpad-focus,
 html.phone-portrait .shell > .topnav .rail-brand:focus,
 html.phone-portrait .shell > .topnav .rail-brand:focus-visible,
 html.phone-portrait .shell > .topnav .rail-brand.dpad-focus { outline: none; box-shadow: none; }
+
+/* TV: the feature's one button carries its word (Details, or Play), not just a mark. */
+html.television .shell .hero.plex .actions .btn-primary {
+  flex: 0 0 auto;
+  width: auto;
+  padding: 0 28px;
+}
+html.television .shell .hero.plex .actions .btn-primary .btn-label { display: inline; }
