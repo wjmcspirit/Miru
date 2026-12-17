@@ -226,11 +226,13 @@ export function HomePage() {
           : Promise.resolve({ Items: [] as Item[] }),
       ])
       // The feature holds two things only, taking turns: unwatched films added in the last month, and
-      // unwatched episodes that aired in it (one per show, newest first). With neither, there is no
-      // feature and the rows start at the top.
+      // unwatched episodes that aired in it (one per show, newest first). When those do not fill it,
+      // the film window widens, newest added first, so the feature is always there. Episodes older
+      // than the month never enter.
       const addedSince = Date.now() - AIRED_WINDOW_DAYS * 24 * 60 * 60 * 1000
       const fresh = (recent.Items || []).filter(unwatched)
-      const films = featuredTitles(fresh, HOME_HERO_SCAN_LIMIT).filter((item) => item.Type === "Movie" && Date.parse(item.DateCreated || "") >= addedSince)
+      const everyFilm = featuredTitles(fresh, HOME_HERO_SCAN_LIMIT).filter((item) => item.Type === "Movie")
+      const films = everyFilm.filter((item) => Date.parse(item.DateCreated || "") >= addedSince)
       const episodes = [...aired.values()]
         .flat()
         .map((show) => show.item)
@@ -240,7 +242,9 @@ export function HomePage() {
         if (films[i]) turns.push(films[i])
         if (episodes[i] && turns.length < FEATURED_LIMIT) turns.push(episodes[i])
       }
-      let featuredNow = turns
+      // The list is newest added first, so taking from its front widens the window only as far as needed.
+      const older = everyFilm.filter((item) => !films.includes(item))
+      const featuredNow = [...turns, ...older].slice(0, FEATURED_LIMIT)
       setFeatured(featuredNow)
       const seriesById = new Map((recentShows.Items || []).filter((item) => item.Id).map((item) => [item.Id, item]))
       const displayRows = shownRows(latestRows).map((row) => {
