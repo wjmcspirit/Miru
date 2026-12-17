@@ -12032,7 +12032,7 @@ html.television .shell .hero.plex .hero-copy-tv .hero-title { height: 150px; min
 html.television .shell .hero.plex .hero-copy-tv .hero-title .title-logo,
 html.television .shell .hero.plex .hero-copy-tv .hero-title .logo-title,
 html.television .shell .hero.plex .hero-copy-tv .hero-title img {
-  height: auto;
+  height: 150px;
   max-height: 150px;
   width: auto;
   max-width: 100%;
