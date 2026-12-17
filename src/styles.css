@@ -12153,14 +12153,9 @@ html.television .shell .hero.plex .plex-art-stage {
   aspect-ratio: auto;
 }
 html.television .shell .hero.plex .plex-art:not(.poster-art) { background-position: center 25%; }
-html.television .home .row {
-  --poster-w: 184px;
-  --card-w-wide: calc(var(--poster-w) * 1.78);
-}
 
 /* A touch smaller posters so the second caption line clears the bottom edge, and a little more air
    between the menu and the frame. */
-html.television .home .row { --poster-w: 176px; }
 html.television .shell .hero.plex .plex-art-stage {
   top: calc(var(--header-h) + 16px);
   height: calc(var(--app-height, 100vh) * 0.58 - var(--header-h) - 36px);
@@ -12174,4 +12169,29 @@ html.television .home .card-sub {
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 100%;
+}
+
+/* ---- TV: the feature fills the first screen, and rows scroll one at a time (television only) ----
+   Home and the library pages open on the feature alone, with a hint that the page scrolls. The first
+   Down press parks the first row just under the menu and each press after that parks the next one
+   the same way (the remote's own row parking does this). Posters are back at their normal size.
+   Live TV has its own banner and is not touched. */
+html.television .shell .hero.plex { height: calc(var(--app-height, 100vh) - 56px); }
+html.television .shell .hero.plex .carousel-slide { padding-bottom: 72px; }
+html.television .shell .hero.plex .hero-copy-tv { align-self: center; }
+html.television .shell .hero.plex .plex-art-stage {
+  height: calc(var(--app-height, 100vh) * 0.56);
+}
+html.television .shell .hero.plex::after {
+  content: "\25BC   Scroll down for more";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 20px;
+  text-align: center;
+  font-size: 20px;
+  letter-spacing: 0.12em;
+  color: rgba(238, 241, 248, 0.85);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7);
+  pointer-events: none;
 }
