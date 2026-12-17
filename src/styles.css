@@ -12181,3 +12181,60 @@ html.television .row-head .see-all {
   font-size: 24px;
   gap: 10px;
 }
+
+/* TV menu: plain white words and icons; the selected item is marked by a solid orange line with a
+   solid blue line under it (logo colours), no gradients. */
+html.television .shell > .topnav .nav,
+html.television .shell > .topnav .nav.active {
+  color: #fff;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+html.television .shell > .topnav .nav.active svg {
+  stroke: currentColor;
+  color: #fff;
+}
+html.television .shell > .topnav .nav.active .nav-label {
+  background: none;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+  -webkit-text-fill-color: #fff;
+  color: #fff;
+}
+html.television .shell > .topnav .nav.active {
+  background: #151b29;
+  border: 2px solid var(--brand-blue);
+  box-shadow: none;
+}
+html.television .shell > .topnav .nav.active svg,
+html.television .shell > .topnav .nav.active .nav-label {
+  color: #fff;
+  -webkit-text-fill-color: #fff;
+}
+/* Hover/focus: one solid blue outline. */
+html.television .shell > .topnav .nav:focus,
+html.television .shell > .topnav .nav:focus-visible,
+html.television .shell > .topnav .nav.dpad-focus,
+html.television .shell > .topnav .nav.active:focus,
+html.television .shell > .topnav .nav.active.dpad-focus {
+  outline: 3px solid #ff6b00;
+  outline-offset: 3px;
+  box-shadow: none;
+}
+
+/* TV library buttons: in use (View/Sort changed from default) = the same cyan-blue as the hero
+   Details button, with dark words; the remote's focus = white outline (a blue one would vanish). */
+html.television .library-icons .tool-btn.active {
+  background: #151b29;
+  border: 2px solid var(--brand-blue);
+  color: #fff;
+}
+html.television .library-icons .tool-btn.active svg,
+html.television .library-icons .tool-btn.active .tool-caption { color: #fff; }
+html.television .library-icons .tool-btn:focus,
+html.television .library-icons .tool-btn:focus-visible,
+html.television .library-icons .tool-btn.dpad-focus {
+  outline: 3px solid #ff6b00;
+  outline-offset: 3px;
+}
