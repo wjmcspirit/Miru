@@ -12265,3 +12265,32 @@ html.television .shell .hero.plex .plex-art-window {
     0 0 10px 0 rgba(var(--hero-glow, 0, 229, 255), 0.28),
     0 0 22px rgba(0, 0, 0, 0.4);
 }
+/* TV hero button: a clean outlined pill in the logo colours. Cyan outline at rest; the remote's
+   focus (and hover/press) turns it solar orange with a soft orange glow and a faint orange tint.
+   Words and icon stay white throughout. */
+html.television .shell .hero.plex .actions .btn-primary {
+  background: rgba(8, 12, 22, 0.45);
+  color: #fff;
+  border: 1.5px solid #00e5ff;
+  box-shadow: none;
+  outline: none;
+  transform: none;
+}
+html.television .shell .hero.plex .actions .btn-primary svg { color: #fff; }
+html.television .shell .hero.plex .actions .btn-primary:hover,
+html.television .shell .hero.plex .actions .btn-primary:focus,
+html.television .shell .hero.plex .actions .btn-primary:focus-visible,
+html.television .shell .hero.plex .actions .btn-primary.dpad-focus,
+html.television .shell .hero.plex .actions .btn-primary:active {
+  background: rgba(255, 107, 0, 0.12);
+  color: #fff;
+  border: 2px solid #ff6b00;
+  outline: none;
+  transform: none;
+  box-shadow: 0 0 14px rgba(255, 107, 0, 0.22), 0 0 14px rgba(255, 107, 0, 0.16);
+}
+html.television .shell .hero.plex .actions .btn-primary:hover svg,
+html.television .shell .hero.plex .actions .btn-primary:focus svg,
+html.television .shell .hero.plex .actions .btn-primary:focus-visible svg,
+html.television .shell .hero.plex .actions .btn-primary.dpad-focus svg,
+html.television .shell .hero.plex .actions .btn-primary:active svg { color: #fff; }
