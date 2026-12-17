@@ -108,11 +108,7 @@ export function Shell() {
     if (!bar) return
     const top = () => Math.max(window.scrollY, document.documentElement.scrollTop, ...Array.from(document.querySelectorAll<HTMLElement>(".main")).map((el) => el.scrollTop))
     const update = () => {
-      // A page with a feature (Home and the libraries) keeps the bar on screen: its rows are parked
-      // just below it, one at a time. Other pages still let it slide away.
-      // Home is the exception on a television: its menu goes away once the page is in its rows.
-      const kept = Boolean(document.querySelector(".hero.plex")) && !document.querySelector(".home .hero.plex")
-      const away = document.documentElement.classList.contains("television") && !kept && top() > 40 && !bar.contains(document.activeElement)
+      const away = document.documentElement.classList.contains("television") && top() > 40 && !bar.contains(document.activeElement)
       bar.classList.toggle("topnav-away", away)
       // Once the page has moved past its top, the bar's backing turns solid so nothing reads through it.
       bar.classList.toggle("topnav-solid", top() > 40)
