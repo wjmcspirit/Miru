@@ -12384,3 +12384,52 @@ html.television .shell .hero.plex .plex-art-window .art-dots {
 }
 html.television .shell .hero.plex .art-dots span { width: 6px; height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.4); }
 html.television .shell .hero.plex .art-dots span.on { width: 16px; background: #00e5ff; }
+
+/* TV Live TV: the framed picture is the same size and sits in the same place as on Home and the
+   libraries, its glow stops short of the Guide bar, its right edge lines up with NOW, and the two
+   buttons are the same outlined pills. */
+html.television .shell .live-hero {
+  --live-card-w: calc(var(--app-width, 100vw) * 0.47);
+  grid-template-columns: minmax(0, 1fr) var(--live-card-w);
+  min-height: 0;
+  height: auto;
+  padding-top: 16px;
+  padding-bottom: 16px;
+}
+html.television .shell .live-hero-art {
+  justify-self: end;
+  align-self: start;
+  width: var(--live-card-w);
+  aspect-ratio: 2.045;
+  box-shadow:
+    0 0 16px -3px rgba(var(--hero-glow, 0, 229, 255), 0.45),
+    0 0 8px -1px rgba(var(--hero-glow, 0, 229, 255), 0.3);
+}
+html.television .shell .live-hero-actions .btn.live-guide-watch,
+html.television .shell .live-hero-actions .btn.live-hero-favourite {
+  height: 44px;
+  min-height: 44px;
+  border: 1.5px solid #00e5ff;
+  border-radius: 16px;
+  background: rgba(8, 12, 22, 0.45);
+  color: #fff;
+  box-shadow: none;
+  outline: none;
+  transform: none;
+  font-size: 20px;
+}
+html.television .shell .live-hero-actions .btn.live-hero-favourite { flex: 0 0 44px; width: 44px; }
+html.television .shell .live-hero-actions .btn.live-hero-favourite svg { width: 22px; height: 22px; }
+html.television .shell .live-hero-actions .btn.live-hero-favourite.on svg { color: #ff6b00; }
+html.television .shell .live-hero-actions .btn.live-guide-watch:hover,
+html.television .shell .live-hero-actions .btn.live-guide-watch:focus,
+html.television .shell .live-hero-actions .btn.live-guide-watch.dpad-focus,
+html.television .shell .live-hero-actions .btn.live-hero-favourite:hover,
+html.television .shell .live-hero-actions .btn.live-hero-favourite:focus,
+html.television .shell .live-hero-actions .btn.live-hero-favourite.dpad-focus {
+  border: 2px solid #ff6b00;
+  background: rgba(255, 107, 0, 0.12);
+  outline: none;
+  transform: none;
+  box-shadow: 0 0 14px rgba(255, 107, 0, 0.22), 0 0 14px rgba(255, 107, 0, 0.16);
+}
