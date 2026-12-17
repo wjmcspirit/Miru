@@ -12071,3 +12071,21 @@ html.television .shell .hero.plex .actions .btn-primary.dpad-focus {
 /* TV hero: the copy is a grid item that was centred in the slide, so its bottom edge moved with its
    height. Anchoring it to the bottom of the slide keeps the button and dots in one place. */
 html.television .shell .hero.plex .hero-copy-tv { align-self: end; height: auto; }
+
+/* ---- TV hero, shorter: the whole first row shows under it, as in Plex (television only) ------
+   The hero is about half the screen. The picture still runs behind the first row's heading, since
+   it is a fade, and the copy is tighter: a smaller logo box, a smaller button, no dots. */
+html.television .shell .hero.plex { height: calc(var(--app-height, 100vh) * 0.52); }
+html.television .shell .hero.plex .carousel-slide { padding-bottom: 12px; }
+html.television .shell .hero.plex .plex-pager { display: none; }
+html.television .shell .hero.plex .hero-copy-tv { gap: 8px; }
+html.television .shell .hero.plex .hero-copy-tv .hero-title { height: 100px; min-height: 100px; max-height: 100px; }
+html.television .shell .hero.plex .hero-copy-tv .hero-title .title-logo,
+html.television .shell .hero.plex .hero-copy-tv .hero-title .logo-title,
+html.television .shell .hero.plex .hero-copy-tv .hero-title img { height: 100px; max-height: 100px; }
+html.television .shell .hero.plex .hero-copy-tv .tv-episode-name { font-size: 32px; min-height: 36px; }
+html.television .shell .hero.plex .hero-copy-tv .hero-split-meta { font-size: 22px; min-height: 30px; }
+html.television .shell .hero.plex .hero-copy-tv .hero-synopsis .overview,
+html.television .shell .hero.plex .hero-copy-tv .overview { font-size: 25px; max-height: calc(2 * 1.4em); line-height: 1.4; }
+html.television .shell .hero.plex .hero-copy-tv .tv-synopsis-slot { min-height: 70px; }
+html.television .shell .hero.plex .actions .btn-primary { min-height: 44px; height: 44px; padding: 0 22px; font-size: 20px; }
