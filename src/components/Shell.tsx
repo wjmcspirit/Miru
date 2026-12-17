@@ -113,6 +113,8 @@ export function Shell() {
       const kept = Boolean(document.querySelector(".hero.plex"))
       const away = document.documentElement.classList.contains("television") && !kept && top() > 40 && !bar.contains(document.activeElement)
       bar.classList.toggle("topnav-away", away)
+      // Once the page has moved past its top, the bar's backing turns solid so nothing reads through it.
+      bar.classList.toggle("topnav-solid", top() > 40)
     }
     update()
     window.addEventListener("scroll", update, true)
