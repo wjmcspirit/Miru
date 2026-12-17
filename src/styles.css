@@ -12067,3 +12067,7 @@ html.television .shell .hero.plex .actions .btn-primary.dpad-focus {
   transform: scale(1.06);
   box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35), 0 10px 28px rgba(var(--brand-blue-rgb), 0.5);
 }
+
+/* TV hero: the copy is a grid item that was centred in the slide, so its bottom edge moved with its
+   height. Anchoring it to the bottom of the slide keeps the button and dots in one place. */
+html.television .shell .hero.plex .hero-copy-tv { align-self: end; height: auto; }
