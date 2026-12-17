@@ -11990,3 +11990,17 @@ html.television .shell .hero.plex .plex-art.poster-art {
   background-size: auto 100%;
   background-position: right top;
 }
+
+/* TV hero: the logo stands at the left edge of the copy, as it always did. The fixed-height box
+   would otherwise centre a logo that is narrower than it. */
+html.television .shell .hero.plex .hero-copy-tv .hero-title {
+  justify-content: flex-start;
+  text-align: left;
+}
+html.television .shell .hero.plex .hero-copy-tv .hero-title .title-logo,
+html.television .shell .hero.plex .hero-copy-tv .hero-title .logo-title,
+html.television .shell .hero.plex .hero-copy-tv .hero-title img {
+  margin: 0 auto 0 0;
+  object-fit: contain;
+  object-position: left bottom;
+}
