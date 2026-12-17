@@ -12291,3 +12291,20 @@ html.television .shell .hero.plex .actions .btn-primary:focus svg,
 html.television .shell .hero.plex .actions .btn-primary:focus-visible svg,
 html.television .shell .hero.plex .actions .btn-primary.dpad-focus svg,
 html.television .shell .hero.plex .actions .btn-primary:active svg { color: #fff; }
+
+/* TV Home: the space around the feature is drawn in, so the names under the first row's posters are
+   on screen at rest. The framed picture keeps its size and the posters follow the Settings size. */
+html.television .shell .home .hero.plex { height: calc(var(--app-height, 100vh) * 0.58 - 38px); }
+html.television .shell .home .hero.plex .carousel-slide { padding-bottom: 20px; }
+html.television .shell .home .hero.plex .plex-art-stage { top: calc(var(--header-h) - 1px); }
+html.television .home .row-head { margin-bottom: 0; }
+html.television .home .row .scroller { padding-top: 5px; }
+html.television .home .row .card-title {
+  margin-top: 0;
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html.television .home .row .card { gap: 4px; }
+html.television .home .row .card-copy { margin-top: 2px; }
