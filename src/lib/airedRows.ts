@@ -50,9 +50,25 @@ function shuffled<T>(list: T[], seed: number) {
   return out
 }
 
-/** Random shows for Rediscover: those with something unwatched first, then watched ones to fill. */
-export function rediscoverShows(series: Item[], seed: number, limit: number) {
-  const unwatched = series.filter((item) => !item.UserData?.Played)
-  const watched = series.filter((item) => item.UserData?.Played)
-  return [...shuffled(unwatched, seed), ...shuffled(watched, seed + 1)].slice(0, limit)
+/** Takes from each list in turn, so a few hundred films do not crowd out a few dozen shows. */
+function alternate<T>(first: T[], second: T[]) {
+  const out: T[] = []
+  for (let i = 0; i < Math.max(first.length, second.length); i += 1) {
+    if (i < first.length) out.push(first[i])
+    if (i < second.length) out.push(second[i])
+  }
+  return out
+}
+
+/**
+ * Random shows and films for Rediscover, taking turns: unwatched ones first (a show with anything
+ * left to watch counts), then watched ones to fill the row.
+ */
+export function rediscoverTitles(series: Item[], films: Item[], seed: number, limit: number) {
+  const pick = (played: boolean) =>
+    alternate(
+      shuffled(series.filter((item) => Boolean(item.UserData?.Played) === played), seed),
+      shuffled(films.filter((item) => Boolean(item.UserData?.Played) === played), seed + 1),
+    )
+  return [...pick(false), ...pick(true)].slice(0, limit)
 }

@@ -24,7 +24,7 @@ import {
   oneEpisodePerSeries,
   rowSize,
 } from "../lib/homeLayout"
-import { airedDetail, airedShows, rediscoverShows } from "../lib/airedRows"
+import { airedDetail, airedShows, rediscoverTitles } from "../lib/airedRows"
 import type { Item } from "../lib/types"
 import { usePrefs, useSession } from "../session"
 
@@ -65,6 +65,8 @@ function newWorthSeed() {
 
 /** The draw behind the Rediscover shelf: one per launch of the app, so it holds still from page to page. */
 const rediscoverSeed = Math.floor(Math.random() * 1e9)
+/** The titles drawn this launch, per viewer: read once, so the shelf is the same on every visit. */
+const rediscoverDrawn = new Map<string, Item[]>()
 
 /** Where Home's column was when the viewer last left it, for a Back that returns to it. */
 let homeScroll = 0
@@ -270,10 +272,17 @@ export function HomePage() {
       const worthItems = (worthList.Items || []).slice(0, BROWSE_ROW_LIMIT)
       setWorthRow(worthItems.length > 0 ? { items: worthItems } : null)
       setRows(displayRows)
-      const everyShow = showsView
-        ? await settle(api.libraryItems(userId, showsView.Id, { types: "Series", sort: "SortName", order: "Ascending", start: 0, limit: 1000 }), { Items: [] as Item[] })
-        : { Items: [] as Item[] }
-      setRediscover(rediscoverShows(everyShow.Items || [], rediscoverSeed, BROWSE_ROW_LIMIT))
+      let drawnTitles = rediscoverDrawn.get(userId)
+      if (!drawnTitles) {
+        const every = (view: Item | undefined, types: string) =>
+          view
+            ? settle(api.libraryItems(userId, view.Id, { types, sort: "SortName", order: "Ascending", start: 0, limit: 5000 }), { Items: [] as Item[] })
+            : Promise.resolve({ Items: [] as Item[] })
+        const [shows, films] = await Promise.all([every(showsView, "Series"), every(moviesView, "Movie")])
+        drawnTitles = rediscoverTitles(shows.Items || [], films.Items || [], rediscoverSeed, BROWSE_ROW_LIMIT)
+        if (drawnTitles.length > 0) rediscoverDrawn.set(userId, drawnTitles)
+      }
+      setRediscover(drawnTitles)
     }
     run().catch((caught: unknown) => {
       setError(caught instanceof Error ? caught.message : "Could not load your libraries.")
