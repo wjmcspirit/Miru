@@ -25,6 +25,8 @@ interface NativePlayerPlugin {
     headers: Record<string, string>
     subtitleUrl?: string
     mimeType?: string
+    /** Send Dolby sound on to a soundbar or receiver rather than decoding it here. */
+    passthrough?: boolean
     /** Echoed back on every report, so a report from a replaced player can be recognised. */
     session?: string
   }): Promise<void>

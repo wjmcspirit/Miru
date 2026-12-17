@@ -307,6 +307,11 @@ export interface Preferences {
   transcodeCodec: TranscodeCodec
   /** Let Auto use H.265 for a remote stream, where the bitrate saving matters most. */
   remoteHevc: boolean
+  /**
+   * Hand Dolby sound to a soundbar or receiver untouched instead of decoding it on this device.
+   * Off by default: on some televisions passing it through freezes the picture after a seek.
+   */
+  surroundPassthrough: boolean
   skip: Record<SegmentType, SkipMode>
   subtitleSize: "small" | "medium" | "large"
   subtitleRaise: number

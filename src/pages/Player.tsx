@@ -877,6 +877,7 @@ export function PlayerPage() {
           mimeType: nextPlan.mimeType,
           headers: { Authorization: authorization, "X-Emby-Authorization": authorization },
           session,
+          passthrough: prefsRef.current.surroundPassthrough,
         })
         if (trailerPlayback) ignoreNativeFailure(nativePlayer.selectText({ ordinal: -1 }))
         // The state listener above clears loading once frames are actually rolling; clearing it

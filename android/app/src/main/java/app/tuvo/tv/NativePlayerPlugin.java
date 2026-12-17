@@ -196,6 +196,7 @@ public class NativePlayerPlugin extends Plugin {
         String subtitle = call.getString("subtitleUrl", "");
         String mimeType = call.getString("mimeType", "");
         session = call.getString("session", "");
+        final boolean passthrough = Boolean.TRUE.equals(call.getBoolean("passthrough", false));
         JSObject headers = call.getObject("headers", new JSObject());
         Activity activity = getActivity();
         if (activity == null) {
@@ -222,7 +223,7 @@ public class NativePlayerPlugin extends Plugin {
                 DefaultExtractorsFactory extractors = new DefaultExtractorsFactory()
                     .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES);
                 DefaultMediaSourceFactory mediaSources = new DefaultMediaSourceFactory(data, extractors);
-                final boolean decodeAudio = decodesSurroundItself(activity);
+                final boolean decodeAudio = !passthrough && decodesSurroundItself();
                 DefaultRenderersFactory renderers = new DefaultRenderersFactory(activity) {
                     @Override
                     protected AudioSink buildAudioSink(Context context, boolean enableFloatOutput, boolean enableAudioTrackPlaybackParams) {
@@ -644,12 +645,11 @@ public class NativePlayerPlugin extends Plugin {
      * Passing it through is what a soundbar or receiver wants, but on some televisions the audio
      * hardware stops keeping time after a seek and the picture freezes behind it. Decoding it on the
      * device avoids that, and only when the device has a Dolby Digital decoder to do it with: a set
-     * without one keeps passthrough, because the alternative is no sound. Passthrough can be asked for
-     * again with the "passthrough" flag in the player's preferences.
+     * without one keeps passthrough, because the alternative is no sound. The viewer can ask for
+     * passthrough again in Settings.
      */
-    private boolean decodesSurroundItself(Context context) {
+    private boolean decodesSurroundItself() {
         try {
-            if (context.getSharedPreferences("tuvo_player", Context.MODE_PRIVATE).getBoolean("passthrough", false)) return false;
             MediaCodecList codecs = new MediaCodecList(MediaCodecList.REGULAR_CODECS);
             for (MediaCodecInfo codec : codecs.getCodecInfos()) {
                 if (codec.isEncoder()) continue;

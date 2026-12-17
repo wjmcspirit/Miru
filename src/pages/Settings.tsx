@@ -702,6 +702,18 @@ function PlaybackSection() {
         <header className="settings-section-head">
           <h2 id="quality-heading">Quality & transcoding</h2>
         </header>
+        {Capacitor.isNativePlatform() && (
+          <SettingsRow
+            title="Surround sound to a soundbar or receiver"
+            hint="Sends Dolby sound on untouched. Leave this off unless you have a soundbar or receiver: on some televisions it freezes the picture after skipping."
+          >
+            <Switch
+              label="Surround sound to a soundbar or receiver"
+              checked={prefs.surroundPassthrough}
+              onChange={(surroundPassthrough) => setPrefs({ surroundPassthrough })}
+            />
+          </SettingsRow>
+        )}
         <SettingsRow
           title="Transcode quality"
           hint="The ceiling used when the server has to convert a file to play it here. Auto sends a compatible file directly, at its own quality; a lower value caps the conversion."
