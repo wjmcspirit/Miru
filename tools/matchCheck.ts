@@ -152,6 +152,9 @@ async function makeLibrary() {
   await film("Wrong Id Film (2015)", "Wrong Id Film (2015) {tmdb-999999}")
   // A film nothing identifies, which must still be matched on its own name.
   await film("Plain Film (2018)")
+  // Release-name leftovers: dots, quality and codec words, a group tag.
+  await film("Junk.Film.2019.1080p.BluRay.x264-GRP")
+  await film("Bare.Junk.Film.720p.WEB-DL.H264")
   // A show whose folder names its TVDb id and whose tvshow.nfo names its IMDb id.
   const showDir = path.join(libraryDir, "Tagged Show {tvdb-81189}")
   await fs.mkdir(path.join(showDir, "Season 01"), { recursive: true })
@@ -172,13 +175,19 @@ async function main() {
   same(
     "the scan reads every fixture without an error",
     [library.errors, library.skipped.length, items.filter((item) => item.Type === "Movie").length, items.filter((item) => item.Type === "Series").length],
-    [0, 0, 6, 1],
+    [0, 0, 8, 1],
   )
 
   const tagged = filmNamed("Tagged Film")
   check("a folder tag names a film of its own", Boolean(tagged), "no film called Tagged Film")
   same("the tag is kept as the provider's TMDb id", tagged?.ProviderIds, { tmdb: "335984" })
   same("and the tag is not part of the title or the year", [tagged?.Name, tagged?.ProductionYear], ["Tagged Film", 2017])
+
+  same(
+    "a release name loses its quality and codec words",
+    [filmNamed("Junk Film")?.ProductionYear, Boolean(filmNamed("Bare Junk Film"))],
+    [2019, true],
+  )
 
   const fromNfo = filmNamed("Nfo Film")
   same("an NFO's TMDb and IMDb ids are read", fromNfo?.ProviderIds, { tmdb: "475557", imdb: "tt7286456" })
@@ -370,6 +379,26 @@ async function main() {
 
   const shorter = await metadata.match(wanted("shorter", "Mission Impossible", 2018))
   check("a shorter title with the exact year is not enough either", shorter === null, JSON.stringify(shorter))
+
+  /* ------------------------------------------------------- a film with no year in its name */
+
+  answer("/search/movie?query=Quiet Harbor", { results: [{ id: 7001, title: "Quiet Harbor", release_date: "2021-05-01" }] })
+  const noYear = await metadata.match({ Id: "noyear", Name: "Quiet Harbor", Type: "Movie" })
+  same("a film with no year and one exact title is matched", noYear && noYear.tmdbId, "7001")
+
+  answer("/search/movie?query=Twin Name", {
+    results: [
+      { id: 7101, title: "Twin Name", release_date: "1990-01-01" },
+      { id: 7102, title: "Twin Name", release_date: "2015-01-01" },
+    ],
+  })
+  const twins = await metadata.match({ Id: "twins", Name: "Twin Name", Type: "Movie" })
+  check("two films of one name and no year wait for a person", twins === null, JSON.stringify(twins))
+
+  answer("/search/movie?query=Late Premiere&year=2020", { results: [] })
+  answer("/search/movie?query=Late Premiere", { results: [{ id: 7201, title: "Late Premiere", release_date: "2021-02-02" }] })
+  const yearOff = await metadata.match(wanted("yearoff", "Late Premiere", 2020))
+  same("a year the provider's filter rejects is tried again without it", yearOff && yearOff.tmdbId, "7201")
 
   /* ------------------------------------------------- the match downloads the art it is missing */
 

@@ -273,9 +273,18 @@ function parseEpisode(fileName: string) {
   }
 }
 
+/** Release-name leftovers that are never part of a film's title: quality, source, codec, group tags. */
+const RELEASE_JUNK =
+  /(?:^|\s)(?:480p|576p|720p|1080p|1440p|2160p|4k|uhd|blu-?ray|bdrip|brrip|bdremux|webrip|web-?dl|web|hdtv|hdrip|dvdrip|dvdscr|remux|x264|x265|h\.?264|h\.?265|hevc|xvid|divx|hdr10?|dolby|dts|aac|ac3|eac3|atmos|proper|repack|extended|unrated|imax|multi|dual)(?=\s|$)/i
+
 /** A film's title and year, from a file or folder name. */
 function parseTitle(value: string) {
-  const name = clean(stripExtension(value).replace(/\{(?:tmdb|tvdb|imdb)-[^}]+\}/gi, " "))
+  let name = clean(stripExtension(value).replace(/\{(?:tmdb|tvdb|imdb)-[^}]+\}/gi, " "))
+  // Tags in brackets, such as [YTS.MX] or [1080p], are not the title; a year in brackets is kept.
+  name = clean(name.replace(/\[(?!\s*(?:19|20)\d{2}\s*\])[^\]]*\]/g, " "))
+  // Everything from the first quality or codec word on is release text, not the title.
+  const junk = RELEASE_JUNK.exec(name)
+  if (junk && junk.index > 0) name = clean(name.slice(0, junk.index))
   const years = [...name.matchAll(/\b(19|20)\d{2}\b/g)]
   const last = years[years.length - 1]
   if (last && last.index !== undefined && last.index > 0) {
