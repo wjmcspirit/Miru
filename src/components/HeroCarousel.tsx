@@ -182,11 +182,24 @@ export function HeroCarousel({
       control.inert = true
     })
   })
+  // On a television the feature stops turning as soon as the viewer scrolls down into the rows, and
+  // the backdrop colours stay on the slide that was showing until they scroll back to the top (or
+  // leave the page, which unmounts this).
+  const [scrolledAway, setScrolledAway] = useState(false)
   useEffect(() => {
-    if (slides.length < 2 || !visible || trailerOpen) return
+    if (!document.documentElement.classList.contains("television")) return
+    const scroller = root.current?.closest<HTMLElement>(".main")
+    if (!scroller) return
+    const update = () => setScrolledAway(scroller.scrollTop > 40)
+    update()
+    scroller.addEventListener("scroll", update, { passive: true })
+    return () => scroller.removeEventListener("scroll", update)
+  }, [])
+  useEffect(() => {
+    if (slides.length < 2 || !visible || trailerOpen || scrolledAway) return
     const timer = window.setTimeout(() => go(1), CAROUSEL_DWELL_MS)
     return () => window.clearTimeout(timer)
-  }, [go, index, slides.length, trailerOpen, visible, current?.Id])
+  }, [go, index, slides.length, trailerOpen, visible, current?.Id, scrolledAway])
 
   // The feature owns the sideways press: Left and Right are the previous and the next title,
   // wherever in it the remote rests - the copy's actions and its description included - so the
