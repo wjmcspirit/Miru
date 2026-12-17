@@ -12165,3 +12165,13 @@ html.television .shell .hero.plex .plex-art-stage {
   top: calc(var(--header-h) + 16px);
   height: calc(var(--app-height, 100vh) * 0.58 - var(--header-h) - 36px);
 }
+
+/* TV Home captions: the second line stays on one row and ends in an ellipsis, so a long show name
+   never makes a third line that the bottom edge cuts off. */
+html.television .home .card-sub {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
