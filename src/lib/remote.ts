@@ -422,6 +422,17 @@ export function placeReveal(node: HTMLElement, column = true) {
   }
   const main = node.closest(".main")
   if (!(main instanceof HTMLElement) || !column) return
+  // On a television Home, the first row sits whole under the feature, and the feature follows the
+  // title the remote is on. Moving into or along that row therefore never scrolls the feature out of
+  // sight: the page goes back to its top and stays there.
+  if (document.documentElement.classList.contains("television")) {
+    const home = node.closest(".home")
+    const firstRow = home?.querySelector(".row")
+    if (home && firstRow && firstRow.contains(node)) {
+      if (main.scrollTop > 0) main.scrollTo({ top: 0, behavior: "smooth" })
+      return
+    }
+  }
   // The floating top navigation stands over the top of the column, so the part of the column a
   // control can be seen in begins under it.
   const view = () => {
