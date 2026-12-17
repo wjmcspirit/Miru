@@ -12204,11 +12204,15 @@ html.television .shell > .topnav .nav.active .nav-label {
 }
 html.television .shell > .topnav .nav.active {
   border: 2px solid #ff6b00;
-  box-shadow: 0 0 0 3px #00b7ff;
+  box-shadow: none;
 }
+/* Hover/focus: one solid blue outline. */
+html.television .shell > .topnav .nav:focus,
+html.television .shell > .topnav .nav:focus-visible,
+html.television .shell > .topnav .nav.dpad-focus,
 html.television .shell > .topnav .nav.active:focus,
 html.television .shell > .topnav .nav.active.dpad-focus {
-  outline: 2px solid #fff;
-  outline-offset: 6px;
-  box-shadow: 0 0 0 3px #00b7ff;
+  outline: none;
+  border: 2px solid #00b7ff;
+  box-shadow: none;
 }
