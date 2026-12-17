@@ -174,6 +174,14 @@ export function HeroCarousel({
   // back on a slide nobody chose. A deck of one has nothing to turn to, so it stands still and the
   // controls around it are not drawn.
   const visible = usePageVisible()
+  // On a television the description is text only, not a stop for the remote (as in Plex and Wholphin),
+  // so Down from the menu goes straight to the first shelf. The feature's own turning is untouched.
+  useLayoutEffect(() => {
+    if (!document.documentElement.classList.contains("television")) return
+    root.current?.querySelectorAll<HTMLElement>(".synopsis-control").forEach((control) => {
+      control.inert = true
+    })
+  })
   useEffect(() => {
     if (slides.length < 2 || !visible || trailerOpen) return
     const timer = window.setTimeout(() => go(1), CAROUSEL_DWELL_MS)
