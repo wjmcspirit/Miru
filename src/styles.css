@@ -12239,3 +12239,10 @@ html.television .library-icons .tool-btn.dpad-focus {
   outline: 3px solid #ff6b00;
   outline-offset: 3px;
 }
+
+/* TV: a dark scrim across the top 15% of the screen, behind the logo, the menu and the icons, so
+   rows scrolling under the top bar do not show through it. */
+html.television .shell > .topnav::before {
+  height: calc(var(--app-height, 100vh) * 0.15);
+  background: linear-gradient(180deg, #0b0f19 0%, rgba(11, 15, 25, 0.92) 45%, rgba(11, 15, 25, 0.6) 72%, rgba(11, 15, 25, 0) 100%);
+}
