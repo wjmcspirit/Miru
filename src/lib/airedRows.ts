@@ -74,12 +74,23 @@ export function rediscoverTitles(series: Item[], films: Item[], seed: number, li
 }
 
 /**
- * The Highly Rated shelf: what is left to watch, best score first. A film part way through belongs
- * to Continue watching, and a show counts while it has any episode left.
+ * A random order that depends only on the seed and each title's id: a title leaving the list does
+ * not reorder the rest, so a shelf holds still as things are watched and pages are visited.
  */
-export function highlyRated(items: Item[], limit: number, score: (item: Item) => number) {
-  return items
-    .filter((item) => !item.UserData?.Played && !(item.Type === "Movie" && item.UserData?.PlaybackPositionTicks))
-    .sort((a, b) => score(b) - score(a) || (a.Name || "").localeCompare(b.Name || ""))
-    .slice(0, limit)
+export function drawOrder(items: Item[], seed: number) {
+  const place = (id: string) => {
+    let hash = (2166136261 ^ seed) >>> 0
+    for (let i = 0; i < id.length; i += 1) hash = Math.imul(hash ^ id.charCodeAt(i), 16777619) >>> 0
+    return hash
+  }
+  return [...items].sort((a, b) => place(a.Id) - place(b.Id))
+}
+
+/**
+ * The Highly Rated shelf: a random draw from the well-rated titles left to watch. A film part way
+ * through belongs to Continue watching, and a show counts while it has any episode left.
+ */
+export function highlyRated(items: Item[], limit: number, seed: number) {
+  const left = items.filter((item) => !item.UserData?.Played && !(item.Type === "Movie" && item.UserData?.PlaybackPositionTicks))
+  return drawOrder(left, seed).slice(0, limit)
 }

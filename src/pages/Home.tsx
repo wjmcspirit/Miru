@@ -24,8 +24,7 @@ import {
   oneEpisodePerSeries,
   rowSize,
 } from "../lib/homeLayout"
-import { airedDetail, airedShows, highlyRated, rediscoverTitles } from "../lib/airedRows"
-import { externalScore } from "../components/Rating"
+import { airedDetail, airedShows, drawOrder, highlyRated, rediscoverTitles } from "../lib/airedRows"
 import type { Item } from "../lib/types"
 import { usePrefs, useSession } from "../session"
 
@@ -174,9 +173,10 @@ export function HomePage() {
                         sort: "SortName",
                         order: "Ascending",
                         start: 0,
-                        limit: HOME_ROW_LIMIT,
+                        limit: 2000,
                       })
-                      .then((result) => result.Items || []),
+                      // Drawn at random, the same draw all the way through one launch of the app.
+                      .then((result) => drawOrder(result.Items || [], rediscoverSeed).slice(0, HOME_ROW_LIMIT)),
                     [],
                   )
                 : isMovieLibrary(view)
@@ -277,7 +277,7 @@ export function HomePage() {
           ? // Every well-rated title, so the row can be the highest rated of what is left to watch.
             await settle(api.worthWatching(userId, { all: true, exclude: [...new Set(shown)] }), { Items: [] as Item[] })
           : { Items: [] as Item[] }
-      const worthItems = highlyRated(worthList.Items || [], BROWSE_ROW_LIMIT, (item) => externalScore(item, prefs.ratings) ?? item.CommunityRating ?? 0)
+      const worthItems = highlyRated(worthList.Items || [], BROWSE_ROW_LIMIT, rediscoverSeed)
       setWorthRow(worthItems.length > 0 ? { items: worthItems } : null)
       setRows(displayRows)
       let drawnTitles = rediscoverDrawn.get(userId)
