@@ -12209,8 +12209,8 @@ html.television .shell > .topnav .nav.active {
 }
 html.television .shell > .topnav .nav.active svg,
 html.television .shell > .topnav .nav.active .nav-label {
-  color: var(--brand-blue);
-  -webkit-text-fill-color: var(--brand-blue);
+  color: #fff;
+  -webkit-text-fill-color: #fff;
 }
 /* Hover/focus: one solid blue outline. */
 html.television .shell > .topnav .nav:focus,
@@ -12218,7 +12218,7 @@ html.television .shell > .topnav .nav:focus-visible,
 html.television .shell > .topnav .nav.dpad-focus,
 html.television .shell > .topnav .nav.active:focus,
 html.television .shell > .topnav .nav.active.dpad-focus {
-  outline: 2px solid #fff;
+  outline: 3px solid #ff6b00;
   outline-offset: 3px;
   box-shadow: none;
 }
@@ -12228,13 +12228,13 @@ html.television .shell > .topnav .nav.active.dpad-focus {
 html.television .library-icons .tool-btn.active {
   background: #151b29;
   border: 2px solid var(--brand-blue);
-  color: var(--brand-blue);
+  color: #fff;
 }
 html.television .library-icons .tool-btn.active svg,
-html.television .library-icons .tool-btn.active .tool-caption { color: var(--brand-blue); }
+html.television .library-icons .tool-btn.active .tool-caption { color: #fff; }
 html.television .library-icons .tool-btn:focus,
 html.television .library-icons .tool-btn:focus-visible,
 html.television .library-icons .tool-btn.dpad-focus {
-  outline: 3px solid #fff;
+  outline: 3px solid #ff6b00;
   outline-offset: 3px;
 }
