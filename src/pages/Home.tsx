@@ -63,8 +63,8 @@ function newWorthSeed() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
 }
 
-/** The draw behind the Rediscover shelf: a new one each visit, the same one on a Back to Home. */
-let rediscoverSeed = Math.floor(Math.random() * 1e9)
+/** The draw behind the Rediscover shelf: one per launch of the app, so it holds still from page to page. */
+const rediscoverSeed = Math.floor(Math.random() * 1e9)
 
 /** Where Home's column was when the viewer last left it, for a Back that returns to it. */
 let homeScroll = 0
@@ -279,13 +279,6 @@ export function HomePage() {
       setError(caught instanceof Error ? caught.message : "Could not load your libraries.")
       setStatus("error")
     })
-  }
-
-  // Arriving anew draws the Rediscover shelf again; a Back keeps it as it was left.
-  const drawn = useRef(false)
-  if (!drawn.current) {
-    drawn.current = true
-    if (navigationType !== "POP") rediscoverSeed = Math.floor(Math.random() * 1e9)
   }
 
   // Marking something watched takes it off the unwatched shelf at once.
