@@ -1240,8 +1240,28 @@ export async function setFavorite(userId: string, itemId: string, favorite: bool
  * every episode beneath it, and unmarking it clears them all. That is what lets one control on a
  * show or season page settle the whole container.
  */
-export function setPlayed(userId: string, itemId: string, played: boolean) {
-  return jf(`/Users/${userId}/PlayedItems/${itemId}`, { method: played ? "POST" : "DELETE" })
+export async function setPlayed(userId: string, itemId: string, played: boolean) {
+  const answer = await jf(`/Users/${userId}/PlayedItems/${itemId}`, { method: played ? "POST" : "DELETE" })
+  // A shelf of unwatched titles on the screen reads itself again.
+  window.dispatchEvent(new Event("tuvo-played"))
+  return answer
+}
+
+/** A show library's unwatched episodes, newest air date first. */
+export function unwatchedEpisodesByAirDate(userId: string, parentId: string, limit = 500) {
+  const params = new URLSearchParams({
+    ParentId: parentId,
+    Recursive: "true",
+    IncludeItemTypes: "Episode",
+    Filters: "IsUnplayed",
+    SortBy: "PremiereDate",
+    SortOrder: "Descending",
+    Limit: String(limit),
+    Fields: `${CARD_FIELDS},PremiereDate,SeriesId,SeriesName,SeriesPrimaryImageTag,ParentIndexNumber,IndexNumber`,
+    EnableImageTypes: CARD_IMAGES,
+    ImageTypeLimit: "1",
+  })
+  return jf<ItemList>(`/Users/${userId}/Items?${params}`)
 }
 
 /** One personal rating the app has just written. */
