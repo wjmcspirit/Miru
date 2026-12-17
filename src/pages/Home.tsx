@@ -354,25 +354,6 @@ export function HomePage() {
   // browsing rows no longer fires a themeSongs request per dwell.
   useThemeSong(cinema ? spot?.Id : undefined)
 
-  // On a television, Up to the menu brings Home back to its top so the feature is showing.
-  useEffect(() => {
-    if (!document.documentElement.classList.contains("television")) return
-    const onFocus = (event: FocusEvent) => {
-      if (event.target instanceof Element && event.target.closest(".topnav")) {
-        // Only if the remote is still on the menu a moment later: a Back that passes through the
-        // menu on its way to the card the viewer left must not throw Home back to its top.
-        window.setTimeout(() => {
-          const active = document.activeElement
-          if (active instanceof Element && active.closest(".topnav")) {
-            document.querySelector<HTMLElement>(".main")?.scrollTo({ top: 0, behavior: "smooth" })
-          }
-        }, 250)
-      }
-    }
-    document.addEventListener("focusin", onFocus)
-    return () => document.removeEventListener("focusin", onFocus)
-  }, [])
-
   if (status === "loading") return <Loading label="Opening your library" />
   if (status === "error") return <Problem message={error} onRetry={load} />
 
