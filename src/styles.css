@@ -12057,3 +12057,13 @@ html.television .shell .hero.plex .actions .btn-primary svg { color: #04141c; }
    it is the top of the copy that moves between a film and an episode. */
 html.television .shell .hero.plex .hero-copy-tv { justify-content: flex-end; }
 html.television .shell .hero.plex .hero-copy-tv .tv-episode-name:empty { display: none; min-height: 0; }
+
+/* TV hero button: a cyan button needs a white ring and a little lift to read as selected. */
+html.television .shell .hero.plex .actions .btn-primary:focus,
+html.television .shell .hero.plex .actions .btn-primary:focus-visible,
+html.television .shell .hero.plex .actions .btn-primary.dpad-focus {
+  outline: 4px solid #fff;
+  outline-offset: 3px;
+  transform: scale(1.06);
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35), 0 10px 28px rgba(var(--brand-blue-rgb), 0.5);
+}
