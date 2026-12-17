@@ -493,22 +493,20 @@ export function placeReveal(node: HTMLElement, column = true) {
   if (row) {
     // Full-bleed screens put the rail over the scroll column. Keep the row below the
     // rail's bottom edge so its heading and posters never slide underneath the tabs.
-    park(main, row, menuStays() ? 30 : 8)
+    // With the menu away by the time a row is parked, the row sits a clean margin under the top edge.
+    if (menuHides()) parkClear(main, row, 30)
+    else park(main, row, 8)
     return
   }
-  // A library's toolbar (View, Sort, Filter) is the first stop under the feature: park it just
-  // under the menu with the posters below it, as every row is.
+  // A library's toolbar (View, Sort, Filter) is the first stop under the feature: park it at the
+  // top with the posters below it, as every row is.
   const toolbar = node.closest<HTMLElement>(".library-icons")
-  if (toolbar && menuStays()) {
-    park(main, toolbar, 30)
+  if (toolbar && menuHides()) {
+    parkClear(main, toolbar, 30)
     return
   }
   const band = containerOf(node)
   if (band && kind(band) === "grid") {
-    if (menuStays()) {
-      park(main, node, 30)
-      return
-    }
     // On a television the menu has slid away by the time a grid is scrolled, so the row parks a
     // clean margin below the top edge; the row gap is wider than that margin (see styles), which
     // keeps the previous row's titles and years wholly off screen.
@@ -555,8 +553,11 @@ function placeWithin(main: HTMLElement, node: HTMLElement, pad = 16) {
  * screen pixels. It is measured from the pills themselves rather than the header's scrim, which is
  * taller and only shades the artwork.
  */
-/** A television page whose feature is drawn keeps the menu on screen, so rows park under it. */
-function menuStays() {
+/**
+ * A television page with a feature (Home and the libraries) puts the menu away once the page is in
+ * its rows, so they park at the top; Back calls it up over the page.
+ */
+function menuHides() {
   return document.documentElement.classList.contains("television") && Boolean(document.querySelector(".hero.plex"))
 }
 
@@ -1475,6 +1476,10 @@ function heroAction(): HTMLElement | null {
   return actions ? ordered(focusSnapshot(actions))[0]?.node || null : null
 }
 
+function scrolledDown() {
+  return Array.from(document.querySelectorAll<HTMLElement>(".main")).some((el) => el.scrollTop > 40)
+}
+
 /**
  * The main control the rail should go back to.
  *
@@ -1486,6 +1491,8 @@ function mainFromRail(from?: FocusItem, items?: FocusItem[]): HTMLElement | null
   // Down from the top menu always lands on the page's primary hero button (Play, View collection,
   // Watch Live), whatever was focused before: never a remembered spot, never the circle buttons.
   if (from?.node.closest(".topnav")) {
+    // The menu can be called up over the rows with Back; Down goes back to the same card.
+    if (menuHides() && scrolledDown() && alive(returnMain)) return returnMain
     const pool = items || focusSnapshot()
     const primary = pool.find(
       (item) => item.node.matches(".live-guide-watch, .hero .btn-primary, .detail-hero .btn-primary") && onScreen(item.node),
@@ -1538,6 +1545,16 @@ export function backToNav(): boolean {
   const browsing = /^\/($|library\/|favorites|worth-watching)/.test(window.location.pathname)
   if (!browsing) return false
   if (active instanceof HTMLElement && active.closest(".tool-pop, .trailer-pop, .description-pop, .match-scrim")) return false
+  // Deep in a feature page on a television: bring the menu back over the page without moving the page. The
+  // bar is still off screen at this moment, so its tab is taken directly.
+  if (menuHides() && scrolledDown()) {
+    const current = nav.querySelector<HTMLElement>(".nav.active") || nav.querySelector<HTMLElement>(".nav-pill .nav")
+    if (current) {
+      nav.classList.remove("topnav-away")
+      focusNode(current)
+      return true
+    }
+  }
   const tabs = focusSnapshot(nav).map((item) => item.node).filter((node) => !node.classList.contains("rail-brand"))
   const tab = tabs.find((node) => node.classList.contains("nav") && node.classList.contains("active")) || tabs[0]
   if (!tab) return false
