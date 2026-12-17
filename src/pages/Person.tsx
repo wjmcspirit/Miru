@@ -161,7 +161,7 @@ function LibraryRow({
   if (library.length === 0) {
     return (
       <section className="person-library-empty">
-        <h2>In your library</h2>
+        <h2>In Your Library</h2>
         <p className="hint">None of {name || "this person"}'s films or shows are in your TUVO library.</p>
       </section>
     )
@@ -169,7 +169,7 @@ function LibraryRow({
   return (
     <section className={`row person-library-row size-${posterSize}`}>
       <div className="row-head">
-        <h2>In your library</h2>
+        <h2>In Your Library</h2>
         <span className="person-row-note">
           {library.length} {library.length === 1 ? "title" : "titles"} you can watch
         </span>
@@ -233,7 +233,7 @@ function KnownForRow({
   return (
     <section className={`row person-known-row size-${posterSize}`}>
       <div className="row-head">
-        <h2>Known for</h2>
+        <h2>Known For</h2>
         <span className="person-row-note">From TMDb · not everything here is in your library</span>
       </div>
       <div className="scroller">

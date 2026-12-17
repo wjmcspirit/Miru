@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useNavigationType } from "react-router-dom"
 import { PosterCard, ResumeCard } from "../components/Cards"
 import { HeroCarousel } from "../components/HeroCarousel"
@@ -13,7 +13,7 @@ import { isCollectionsLibrary } from "../lib/collections"
 import { resumeCardDetail, resumeCardTitle, upNextCardDetail, worthDetail } from "../lib/format"
 
 import { itemCardHref } from "../lib/seasons"
-import { FEATURED_LIMIT, featuredTitles } from "../lib/heroDeck"
+import { featuredTitles } from "../lib/heroDeck"
 import {
   isLiveTvLibrary,
   isMovieLibrary,
@@ -24,6 +24,7 @@ import {
   oneEpisodePerSeries,
   rowSize,
 } from "../lib/homeLayout"
+import { airedDetail, airedShows, drawOrder, highlyRated, rediscoverTitles } from "../lib/airedRows"
 import type { Item } from "../lib/types"
 import { usePrefs, useSession } from "../session"
 
@@ -52,15 +53,22 @@ async function settle<T>(work: Promise<T>, fallback: T) {
 
 /** How many of each library's newest titles the Home rows draw. */
 const HOME_ROW_LIMIT = 16
+/** How many of the newest films and shows are read to fill the feature with unwatched ones. */
+const HOME_HERO_SCAN_LIMIT = 200
+
+const unwatched = (item: Item) => !item.UserData?.Played
+
+/** How many of the newest films are read to fill the film row with unwatched ones. */
+const HOME_MOVIE_SCAN_LIMIT = 200
 /** How many recent episodes to scan to find enough distinct shows for the Home shelf. */
 const HOME_EPISODE_SCAN_LIMIT = 200
 /** The Recently added episodes shelf only includes episodes added during this rolling window. */
 const HOME_EPISODE_WINDOW_DAYS = 30
 
-/** A new shelf is drawn each time Home is opened, without changing while it is on screen. */
-function newWorthSeed() {
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
-}
+/** The draw behind the Rediscover shelf: one per launch of the app, so it holds still from page to page. */
+const rediscoverSeed = Math.floor(Math.random() * 1e9)
+/** The titles drawn this launch, per viewer: read once, so the shelf is the same on every visit. */
+const rediscoverDrawn = new Map<string, Item[]>()
 
 /** Where Home's column was when the viewer last left it, for a Back that returns to it. */
 let homeScroll = 0
@@ -81,8 +89,9 @@ export function HomePage() {
   const [featured, setFeatured] = useState<Item[]>([])
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading")
   const [error, setError] = useState("")
-  const worthSeed = useRef("")
-  if (!worthSeed.current) worthSeed.current = newWorthSeed()
+  /** Under each Recently aired card: the latest unwatched episode, and how many there are. */
+  const [airedNotes, setAiredNotes] = useState<Record<string, string>>({})
+  const [rediscover, setRediscover] = useState<Item[]>([])
 
   function load(quiet = false) {
     if (!quiet) setStatus("loading")
@@ -133,6 +142,14 @@ export function HomePage() {
         seriesIds.length > 0
           ? api.itemsByIds(userId, seriesIds).catch(() => null)
           : Promise.resolve({ Items: [] as Item[] })
+      // The show row is what aired lately and is still unwatched; the newest additions are kept
+      // apart, because the television's feature is drawn from them.
+      const airedTask = Promise.all(
+        homeViews.filter(isShowLibrary).map(async (view) => {
+          const list = await settle(api.unwatchedEpisodesByAirDate(userId, view.Id), { Items: [] as Item[] })
+          return [view.Id, airedShows(list.Items || []).slice(0, HOME_ROW_LIMIT)] as const
+        }),
+      )
       const [playedList, latestRows, resumeSeries, specialEpisodes] = await Promise.all([
         settle(api.playedEpisodeActivity(userId), { Items: [] }),
         Promise.all(
@@ -144,7 +161,8 @@ export function HomePage() {
                       minDateCreated: recentEpisodeCutoff,
                       includeAllImages: true,
                     })
-                    .then((result) => oneEpisodePerSeries(result.Items || []).slice(0, HOME_ROW_LIMIT)),
+                    // Unwatched only: these episodes take turns in the television's feature.
+                    .then((result) => oneEpisodePerSeries((result.Items || []).filter(unwatched)).slice(0, HOME_ROW_LIMIT)),
                   [],
               )
               : isCollectionsLibrary(view)
@@ -155,12 +173,22 @@ export function HomePage() {
                         sort: "SortName",
                         order: "Ascending",
                         start: 0,
-                        limit: HOME_ROW_LIMIT,
+                        limit: 2000,
                       })
-                      .then((result) => result.Items || []),
+                      // Drawn at random, the same draw all the way through one launch of the app.
+                      .then((result) => drawOrder(result.Items || [], rediscoverSeed).slice(0, HOME_ROW_LIMIT)),
                     [],
                   )
-                : await settle(api.latest(userId, view.Id, HOME_ROW_LIMIT), [])
+                : isMovieLibrary(view)
+                  ? // The film row is what is new and not yet watched, newest first: read well past the
+                    // row's length, so it still fills once the watched ones are taken out.
+                    await settle(
+                      api
+                        .latest(userId, view.Id, HOME_MOVIE_SCAN_LIMIT)
+                        .then((list) => list.filter((item) => !item.UserData?.Played).slice(0, HOME_ROW_LIMIT)),
+                      [],
+                    )
+                  : await settle(api.latest(userId, view.Id, HOME_ROW_LIMIT), [])
             return { view, items }
           }),
         ),
@@ -179,26 +207,33 @@ export function HomePage() {
       }
       const moviesView = homeViews.find(isMovieLibrary)
       const showsView = homeViews.find(isShowLibrary)
+      const aired = new Map(await airedTask)
+      const shownRows = (list: LatestRow[]) =>
+        list.map((row) => (isShowLibrary(row.view) ? { ...row, items: (aired.get(row.view.Id) || []).map((show) => show.item) } : row))
+      setAiredNotes(Object.fromEntries([...aired.values()].flat().map((show) => [show.item.Id, airedDetail(show)])))
       // Get the usable Home on screen as soon as its shelves are ready. Featured titles,
       // series artwork lookup, and the optional recommendation shelf are follow-up work;
       // waiting for them made a local server feel like a remote service on every cold launch.
       setContinueEntries(shelf)
-      setRows(latestRows)
+      setRows(shownRows(latestRows))
       setStatus("ready")
 
       // These reads do not depend on each other, so do them together while the first shelves
       // are already usable. The series read adds show artwork to episode cards.
       const [recent, recentShows] = await Promise.all([
-        settle(api.recentTitles(userId, FEATURED_LIMIT * 3), { Items: [] as Item[] }),
+        settle(api.recentTitles(userId, HOME_HERO_SCAN_LIMIT), { Items: [] as Item[] }),
         showsView
           ? settle(api.seriesByRecentEpisodes(userId, showsView.Id, undefined, HOME_ROW_LIMIT), { Items: [] as Item[] })
           : Promise.resolve({ Items: [] as Item[] }),
       ])
-      let featuredNow = featuredTitles(recent.Items || [])
+      // The feature shows nothing already watched: no watched film, and no show with every episode
+      // watched.
+      const fresh = (recent.Items || []).filter(unwatched)
+      let featuredNow = featuredTitles(fresh)
       // On a television the feature turns through the six newest additions, films and episodes taking
       // turns: three films, then three episodes of the newest shows, each with its artwork.
       if (document.documentElement.classList.contains("television")) {
-        const films = featuredTitles(recent.Items || [], 30).filter((item) => item.Type === "Movie").slice(0, 3)
+        const films = featuredTitles(fresh, 30).filter((item) => item.Type === "Movie").slice(0, 3)
         const filmIds = new Set(films.map((item) => item.Id))
         const episodes = latestRows
           .filter((row) => isShowLibrary(row.view))
@@ -216,9 +251,9 @@ export function HomePage() {
       }
       setFeatured(featuredNow)
       const seriesById = new Map((recentShows.Items || []).filter((item) => item.Id).map((item) => [item.Id, item]))
-      const displayRows = latestRows.map((row) => {
+      const displayRows = shownRows(latestRows).map((row) => {
         if (!isShowLibrary(row.view)) return row
-        const items = oneEpisodePerSeries(row.items).map((item) => {
+        const items = row.items.map((item) => {
           const series = item.SeriesId ? seriesById.get(item.SeriesId) : undefined
           const tag = series?.ImageTags?.Primary || series?.PrimaryImageTag
           return tag ? { ...item, SeriesPrimaryImageTag: tag } : item
@@ -239,24 +274,40 @@ export function HomePage() {
       // makes the selection turn over, while the screen in front of the viewer stays still.
       const worthList =
         moviesView || showsView
-          ? await settle(
-              api.worthWatching(userId, {
-                limit: BROWSE_ROW_LIMIT,
-                exclude: [...new Set(shown)],
-                seed: worthSeed.current,
-              }),
-              { Items: [] as Item[] },
-            )
+          ? // Every well-rated title, so the row can be the highest rated of what is left to watch.
+            await settle(api.worthWatching(userId, { all: true, exclude: [...new Set(shown)] }), { Items: [] as Item[] })
           : { Items: [] as Item[] }
-      const worthItems = (worthList.Items || []).slice(0, BROWSE_ROW_LIMIT)
+      const worthItems = highlyRated(worthList.Items || [], BROWSE_ROW_LIMIT, rediscoverSeed)
       setWorthRow(worthItems.length > 0 ? { items: worthItems } : null)
       setRows(displayRows)
+      let drawnTitles = rediscoverDrawn.get(userId)
+      if (!drawnTitles) {
+        const every = (view: Item | undefined, types: string) =>
+          view
+            ? settle(api.libraryItems(userId, view.Id, { types, sort: "SortName", order: "Ascending", start: 0, limit: 5000 }), { Items: [] as Item[] })
+            : Promise.resolve({ Items: [] as Item[] })
+        const [shows, films] = await Promise.all([every(showsView, "Series"), every(moviesView, "Movie")])
+        drawnTitles = rediscoverTitles(shows.Items || [], films.Items || [], rediscoverSeed, BROWSE_ROW_LIMIT)
+        if (drawnTitles.length > 0) rediscoverDrawn.set(userId, drawnTitles)
+      }
+      setRediscover(drawnTitles)
+      // Nothing new left unwatched: the feature turns through what Rediscover found unwatched. With
+      // none of those either it is left out, and the rows start at the top.
+      if (featuredNow.length === 0) setFeatured(drawnTitles.filter((item) => unwatched(item) && item.BackdropImageTags?.length).slice(0, 6))
     }
     run().catch((caught: unknown) => {
       setError(caught instanceof Error ? caught.message : "Could not load your libraries.")
       setStatus("error")
     })
   }
+
+  // Marking something watched takes it off the unwatched shelf at once.
+  useEffect(() => {
+    const onPlayed = () => load(true)
+    window.addEventListener("tuvo-played", onPlayed)
+    return () => window.removeEventListener("tuvo-played", onPlayed)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId])
 
   useEffect(() => {
     load()
@@ -380,7 +431,7 @@ export function HomePage() {
           // owns it, never from an episode still, and the viewer chooses wide key art or a poster.
           const resumeLayout = prefs.continueStyle === "poster" ? "poster" : "wide"
           return (
-            <Row key={section.id} className={`size-${size}`} layout={resumeLayout} shelf="continue" title="Continue watching">
+            <Row key={section.id} className={`size-${size}`} layout={resumeLayout} shelf="continue" title="Continue Watching">
               {/* One card per series. An in-progress episode plays from where it stopped; an
                   unwatched next episode plays from the start and carries the Up Next pill. The
                   key is the series, so a finished episode advances the same card in place. */}
@@ -409,7 +460,7 @@ export function HomePage() {
           // the server already answered with nothing when the library had no such shelf to offer.
           if (!worthRow || worthRow.items.length < 5) return null
           return (
-            <Row key={section.id} className={`size-${size}`} layout={layout} shelf="worth" title="Worth watching" href="/worth-watching">
+            <Row key={section.id} className={`size-${size}`} layout={layout} shelf="worth" title="Highly Rated" href="/worth-watching">
               {worthRow.items.map((item) => (
                 <PosterCard
                   key={item.Id}
@@ -419,6 +470,16 @@ export function HomePage() {
                   detail={worthDetail(item, prefs.ratings)}
                   href={itemCardHref(item)}
                 />
+              ))}
+            </Row>
+          )
+        }
+        if (section.id === "rediscover") {
+          if (rediscover.length === 0) return null
+          return (
+            <Row key={section.id} className={`size-${size}`} layout={layout} title="Rediscover">
+              {rediscover.map((item) => (
+                <PosterCard key={item.Id} item={item} layout={layout} size={size} href={itemCardHref(item)} />
               ))}
             </Row>
           )
@@ -448,6 +509,8 @@ export function HomePage() {
                 layout={layout}
                 size={size}
                 seriesArt={seriesArt}
+                heading={seriesArt ? item.SeriesName || item.Name || "" : undefined}
+                detail={seriesArt ? airedNotes[item.Id] : undefined}
                 href={itemCardHref(item)}
               />
             ))}

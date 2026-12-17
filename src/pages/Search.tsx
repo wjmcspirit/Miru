@@ -16,7 +16,7 @@ import { usePrefs, useSession } from "../session"
 
 const GROUPS: { title: string; types: string[] }[] = [
   { title: "Movies", types: ["Movie"] },
-  { title: "TV shows", types: ["Series"] },
+  { title: "TV Shows", types: ["Series"] },
   { title: "Episodes", types: ["Episode"] },
   { title: "Collections", types: ["BoxSet"] },
   { title: "People", types: ["Person"] },
@@ -392,7 +392,7 @@ export function SearchPage() {
         </div>
         {!term && shownPicks.length > 0 && (
           <section className="search-group">
-            <h2>From your library</h2>
+            <h2>From Your Library</h2>
             {/* The suggestions read the same poster size as every other surface: without the size
                 class they fell back to Medium whatever the viewer had chosen. */}
             <div className={`search-picks ${prefs.libraryStyle} size-${prefs.posterSize}`} ref={picksRef} style={{ "--pick-cols": shownPicks.length } as CSSProperties}>

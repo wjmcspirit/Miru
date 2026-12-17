@@ -2155,7 +2155,7 @@ function PersonBody({ person }: { person: Item }) {
             viewer can actually open are above it, and this one arrives whenever the lookup
             answers without pushing them anywhere. */}
         {elsewhere.length > 0 && (
-          <Row title="Also known for" className={`size-${prefs.posterSize}`}>
+          <Row title="Also Known For" className={`size-${prefs.posterSize}`}>
             {elsewhere.map((work) => (
               <KnownCard key={work.id} work={work} />
             ))}
@@ -2388,8 +2388,8 @@ function PersonCard({ credit }: { credit: Credit }) {
 
 const EXTRA_ORDER = ["DeletedScene", "BehindTheScenes", "Interview", "Featurette", "Scene", "Short", "Clip", "Trailer", "Sample", "ThemeVideo", "ThemeSong"]
 const EXTRA_LABELS: Record<string, string> = {
-  DeletedScene: "Deleted scenes",
-  BehindTheScenes: "Behind the scenes",
+  DeletedScene: "Deleted Scenes",
+  BehindTheScenes: "Behind the Scenes",
   Interview: "Interviews",
   Featurette: "Featurettes",
   Scene: "Scenes",
@@ -2397,8 +2397,8 @@ const EXTRA_LABELS: Record<string, string> = {
   Clip: "Clips",
   Trailer: "Trailers",
   Sample: "Samples",
-  ThemeVideo: "Theme videos",
-  ThemeSong: "Theme songs",
+  ThemeVideo: "Theme Videos",
+  ThemeSong: "Theme Songs",
 }
 
 function Extras({ itemId }: { itemId: string }) {
@@ -2472,7 +2472,7 @@ function Similar({ item }: { item: Item }) {
 
   if (items.length === 0) return null
   return (
-    <Row title={`If you liked ${liked}`} shelf="similar" className={`size-${prefs.posterSize}`}>
+    <Row title={`If You Liked ${liked}`} shelf="similar" className={`size-${prefs.posterSize}`}>
       {items.map((entry) => (
         <PosterCard key={entry.Id} item={entry} layout={prefs.libraryStyle === "landscape" ? "wide" : "poster"} size={prefs.posterSize} href={itemCardHref(entry)} />
       ))}

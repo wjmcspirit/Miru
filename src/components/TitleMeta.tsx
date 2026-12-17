@@ -47,7 +47,7 @@ export function EpisodeCastRow({ cast }: { cast?: { name: string; role?: string;
   return (
     <section className="people-row episode-cast">
       <div className="row-head">
-        <h2>Cast in this episode</h2>
+        <h2>Cast in This Episode</h2>
       </div>
       <div className="scroller">
         {list.map((person) => (
