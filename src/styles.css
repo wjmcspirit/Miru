@@ -11936,3 +11936,35 @@ html.television .shell .hero.plex .actions,
 html.television .shell .hero.plex .hero-actions { display: none !important; }
 html:not(.handheld) .home > .hero.plex { position: sticky; top: 0; z-index: 0; }
 html:not(.handheld) .home > :not(.hero) { position: relative; z-index: 1; }
+
+/* The feature stays above and the shelves scroll in their own space beneath it, as in Plex: the
+   picture and description never share a line with a row. Not for the handheld layout. */
+html:not(.handheld) .home > .hero.plex { position: relative; top: auto; flex: none; }
+html:not(.handheld) body.plex-home .home {
+  display: flex;
+  flex-direction: column;
+  height: var(--app-height, 100dvh);
+  overflow: hidden;
+}
+html:not(.handheld) body.plex-home .home > .home-rows {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  position: relative;
+  z-index: 1;
+  scroll-padding-block: 24px;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 28px);
+  mask-image: linear-gradient(180deg, transparent 0, #000 28px);
+  scrollbar-width: none;
+}
+html:not(.handheld) body.plex-home .home > .home-rows::-webkit-scrollbar { display: none; }
+/* The colour of the picture is the page: stronger than the first try, and it runs behind the shelves. */
+html:not(.handheld) .shell .hero.plex::before {
+  background: linear-gradient(
+    180deg,
+    rgba(var(--hero-glow, 24, 28, 60), 0.9) 0%,
+    rgba(var(--hero-glow, 24, 28, 60), 0.62) 45%,
+    rgba(var(--hero-glow, 24, 28, 60), 0.18) 100%
+  );
+}
