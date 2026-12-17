@@ -229,7 +229,9 @@ export function HeroCopy({
     return (
       <div className="hero-copy hero-copy-plain hero-copy-tv">
         {title}
-        {episode && item.Name ? <p className="tv-episode-name">{item.Name}</p> : null}
+        {/* The slot is always there, so the facts, synopsis and button sit at the same height for a
+            film as for an episode and do not move when the hero turns. */}
+        <p className="tv-episode-name">{episode ? item.Name : ""}</p>
         {episode ? <TvEpisodeFacts item={item} /> : <SplitMeta item={item} fallback={under} />}
         {item.Overview ? <Synopsis text={item.Overview} title={item.Name || "Description"} /> : null}
         {actions}

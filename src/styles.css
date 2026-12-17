@@ -11975,3 +11975,18 @@ html.television .shell .hero.plex .hero-copy-tv .overview {
   color: #f3f5fb;
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7);
 }
+
+/* TV hero: fixed slots, so the facts, synopsis, button and dots stay put from title to title. */
+html.television .shell .hero.plex .hero-copy-tv { justify-content: flex-start; }
+html.television .shell .hero.plex .hero-copy-tv .hero-title { height: 120px; min-height: 120px; align-items: flex-end; }
+html.television .shell .hero.plex .hero-copy-tv .tv-episode-name { min-height: 40px; }
+html.television .shell .hero.plex .hero-copy-tv .tv-episode-name:empty { display: block; }
+html.television .shell .hero.plex .hero-copy-tv .hero-split-meta { min-height: 36px; }
+html.television .shell .hero.plex .hero-copy-tv .hero-synopsis,
+html.television .shell .hero.plex .hero-copy-tv .overview { min-height: calc(2 * 1.45em); }
+/* A title with no backdrop paints its poster: full height from the top edge, to the right, with
+   the same fades, instead of a small centred picture that leaves a dark strip under the menu. */
+html.television .shell .hero.plex .plex-art.poster-art {
+  background-size: auto 100%;
+  background-position: right top;
+}
