@@ -12346,3 +12346,22 @@ html.television .shell .favorites-page .favorites-filter button.dpad-focus {
   box-shadow: 0 0 14px rgba(255, 107, 0, 0.3);
 }
 html.television .shell .favorites-page .favorites-filter { background: none; border: 0; padding: 0; gap: 12px; }
+
+/* TV libraries and Favorites: the toolbar sits clear below the framed picture on plain dark. The
+   feature moves up a little to pay for the space, and its glow and the page's colour wash stop short
+   of the buttons. */
+html.television .shell .library-page .library-hero,
+html.television .shell .favorites-page .library-hero { margin-top: -11px; }
+html.television .shell .library-page .library-head,
+html.television .shell .favorites-page .favorites-head { margin-top: 20px; margin-bottom: 20px; }
+html.television .shell .library-page .hero.plex .plex-art-window,
+html.television .shell .favorites-page .hero.plex .plex-art-window {
+  box-shadow:
+    0 0 16px -3px rgba(var(--hero-glow, 0, 229, 255), 0.45),
+    0 0 8px -1px rgba(var(--hero-glow, 0, 229, 255), 0.3);
+}
+html.television .shell:has(.library-page:not(.live-page))::before,
+html.television .shell:has(.favorites-page)::before {
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 26%, rgba(0, 0, 0, 0.5) 42%, transparent 53%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 26%, rgba(0, 0, 0, 0.5) 42%, transparent 53%);
+}
