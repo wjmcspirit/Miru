@@ -140,7 +140,9 @@ export function HeroCopy({
   )
   const favoriteLabel = favorited ? "Remove from Favorites" : "Add to Favorites"
   const watchedLabel = isWatched ? "Mark as Unwatched" : "Mark as Watched"
-  const actions = (
+  // On a television the feature carries no buttons, as in Plex and Wholphin; titles open from the shelves.
+  const tvHero = document.documentElement.classList.contains("television")
+  const actions = tvHero ? null : (
     <div className="actions" data-nav-flow={flow}>
       {/* The one filled button: the title's primary action, with the play mark and bold ink. */}
       <Link className="btn btn-primary" to={href} aria-label={label}>
