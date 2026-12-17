@@ -11889,3 +11889,5 @@ html.phone-portrait .shell > .topnav .rail-brand.dpad-focus { outline: none; box
 .shell .hero.plex .hero-stop.dpad-focus,
 .shell .hero.plex .hero-stop:focus-visible { outline: none; box-shadow: inset 0 0 0 4px var(--focus); }
 .shell .hero.plex .carousel-slide[aria-hidden="true"] .hero-stop { visibility: hidden; }
+/* With the feature as one stop, its buttons live on the title's page: none are drawn here. */
+html.television .shell .home .hero.plex .hero-copy .actions { display: none; }

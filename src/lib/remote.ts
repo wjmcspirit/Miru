@@ -368,11 +368,6 @@ function menuOptions(pop: HTMLElement) {
   return [...pop.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(visible)
 }
 
-/** Move the remote's ring to a control a component names. */
-export function focusControl(node: HTMLElement) {
-  focusNode(node)
-}
-
 /** The television's one stop for the whole feature on Home, when this page draws one. */
 function heroStop() {
   return document.querySelector<HTMLElement>('.home .carousel-slide[aria-hidden="false"] .hero-stop')

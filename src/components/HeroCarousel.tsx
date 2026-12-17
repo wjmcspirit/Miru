@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react"
+import { useNavigate } from "react-router-dom"
 import { paletteFromImage, rememberedPalette, rememberPalette } from "../lib/artPalette"
 import { CAROUSEL_DWELL_MS } from "../lib/heroDeck"
 import { heroArt, loadImage, primarySrc } from "../lib/images"
-import { focusControl, ownArrows } from "../lib/remote"
+import { ownArrows } from "../lib/remote"
 import type { Item } from "../lib/types"
 import { HeroCopy } from "./HeroCopy"
 import { usePageVisible, useShellAmbient } from "./Stage"
@@ -62,6 +63,7 @@ export function HeroCarousel({
   const [leaving, setLeaving] = useState<number | null>(null)
   const [drag, setDrag] = useState(0)
   const [trailerOpen, setTrailerOpen] = useState(false)
+  const navigate = useNavigate()
   const root = useRef<HTMLElement>(null)
   const dragStart = useRef<{ x: number; y: number; live: boolean } | null>(null)
   const dragged = useRef(0)
@@ -216,7 +218,8 @@ export function HeroCarousel({
   // the first shelf. The description toggle and the secondary buttons are taken out of the remote's
   // reach (inert), so the ring never stops on them. Touch and pointer keep every control.
   useLayoutEffect(() => {
-    if (!document.documentElement.classList.contains("television")) return
+    // Home draws one stop over the artwork instead (`stop`), so none of this applies there.
+    if (stop || !document.documentElement.classList.contains("television")) return
     const node = root.current
     if (!node) return
     for (const slide of node.querySelectorAll<HTMLElement>(".carousel-slide")) {
@@ -412,11 +415,10 @@ export function HeroCarousel({
                         <button
                           type="button"
                           className="hero-stop"
-                          aria-label={`${item.Name || "Featured title"}: press OK for its buttons`}
-                          onClick={() => {
-                            const first = actionsOf(slot)[0]
-                            if (first) focusControl(first)
-                          }}
+                          aria-label={`Open ${item.Name || "the featured title"}`}
+                          // OK opens the title's own page, where Play and the rest of its
+                          // controls are, as other television apps do.
+                          onClick={() => navigate(`/item/${item.Id}`)}
                         />
                       )}
                     </div>
