@@ -472,6 +472,23 @@ public class NativePlayerPlugin extends Plugin {
         selectTrack(call, C.TRACK_TYPE_TEXT, ordinal);
     }
 
+    /** Whether Dolby Digital goes straight to the television (for a soundbar) instead of being decoded here. */
+    @PluginMethod
+    public void getPassthrough(PluginCall call) {
+        boolean on = getContext().getSharedPreferences("tuvo_player", Context.MODE_PRIVATE).getBoolean("passthrough", false);
+        JSObject result = new JSObject();
+        result.put("enabled", on);
+        call.resolve(result);
+    }
+
+    /** Choose Dolby passthrough; it takes effect the next time something starts playing. */
+    @PluginMethod
+    public void setPassthrough(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+        getContext().getSharedPreferences("tuvo_player", Context.MODE_PRIVATE).edit().putBoolean("passthrough", on).apply();
+        call.resolve();
+    }
+
     /** Whether a hardware or software decoder on this device advertises H.265 (video/hevc). */
     @PluginMethod
     public void hevcSupported(PluginCall call) {

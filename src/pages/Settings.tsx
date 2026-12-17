@@ -11,6 +11,7 @@ import { brandServerName } from "../lib/brand"
 import { isPhoneScreen } from "../lib/device"
 import { CARD_SIZES, CARD_STYLES, isLiveTvLibrary, mergeHomeRows } from "../lib/homeLayout"
 import { noteBackKeydown, ownBack, placeFocus } from "../lib/remote"
+import { nativePlayer } from "../lib/nativePlayer"
 import { QUALITY_CHOICES } from "../lib/quality"
 import { clearStartupProblem, startupDiagnostics } from "../lib/startup"
 import type { Preferences, SegmentType, SkipMode } from "../lib/types"
@@ -622,6 +623,11 @@ function AppearanceSection() {
 /** Player controls for skipping, subtitles and picture quality. */
 function PlaybackSection() {
   const { prefs, setPrefs } = usePrefs()
+  const [passthrough, setPassthrough] = useState<boolean | null>(null)
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return
+    void nativePlayer.getPassthrough().then((result) => setPassthrough(result.enabled)).catch(() => setPassthrough(null))
+  }, [])
   return (
     <>
       <section className="settings-section" aria-labelledby="playback-heading">
@@ -641,6 +647,21 @@ function PlaybackSection() {
             onChange={(autoplayNext) => setPrefs({ autoplayNext })}
           />
         </SettingsRow>
+        {passthrough !== null && (
+          <SettingsRow
+            title="Dolby sound to soundbar"
+            hint="On sends Dolby Digital straight to your soundbar or receiver. Off lets this device decode it as stereo, which avoids a freeze after skipping on some TVs. Applies from the next video."
+          >
+            <Switch
+              label="Dolby sound to soundbar"
+              checked={passthrough}
+              onChange={(enabled) => {
+                setPassthrough(enabled)
+                void nativePlayer.setPassthrough({ enabled })
+              }}
+            />
+          </SettingsRow>
+        )}
       </section>
 
       <section className="settings-section" aria-labelledby="controls-heading">
