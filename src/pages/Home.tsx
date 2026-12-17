@@ -53,6 +53,8 @@ async function settle<T>(work: Promise<T>, fallback: T) {
 
 /** How many of each library's newest titles the Home rows draw. */
 const HOME_ROW_LIMIT = 16
+/** How many of the newest films are read to fill the film row with unwatched ones. */
+const HOME_MOVIE_SCAN_LIMIT = 200
 /** How many recent episodes to scan to find enough distinct shows for the Home shelf. */
 const HOME_EPISODE_SCAN_LIMIT = 200
 /** The Recently added episodes shelf only includes episodes added during this rolling window. */
@@ -177,7 +179,16 @@ export function HomePage() {
                       .then((result) => result.Items || []),
                     [],
                   )
-                : await settle(api.latest(userId, view.Id, HOME_ROW_LIMIT), [])
+                : isMovieLibrary(view)
+                  ? // The film row is what is new and not yet watched, newest first: read well past the
+                    // row's length, so it still fills once the watched ones are taken out.
+                    await settle(
+                      api
+                        .latest(userId, view.Id, HOME_MOVIE_SCAN_LIMIT)
+                        .then((list) => list.filter((item) => !item.UserData?.Played).slice(0, HOME_ROW_LIMIT)),
+                      [],
+                    )
+                  : await settle(api.latest(userId, view.Id, HOME_ROW_LIMIT), [])
             return { view, items }
           }),
         ),
