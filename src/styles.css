@@ -12298,7 +12298,8 @@ html.television .shell .home .hero.plex { height: calc(var(--app-height, 100vh) 
 html.television .shell .home .hero.plex .carousel-slide { padding-bottom: 20px; }
 html.television .shell .home .hero.plex .plex-art-stage { top: calc(var(--header-h) - 1px); }
 html.television .home .row-head { margin-bottom: 0; }
-html.television .home .row .scroller { padding-top: 5px; }
+/* The selected poster grows: the strip keeps room for that above itself without moving the row. */
+html.television .home .row .scroller { padding-top: 14px; margin-top: -9px; }
 html.television .home .row .card-title {
   margin-top: 0;
   display: block;
