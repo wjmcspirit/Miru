@@ -11881,3 +11881,297 @@ html.television .shell .hero.plex .actions .btn-primary {
   padding: 0 28px;
 }
 html.television .shell .hero.plex .actions .btn-primary .btn-label { display: inline; }
+
+/* ---- TV backdrop, step 1 (television only) -------------------------------------------------
+   The framed 16:9 card becomes a Plex-style backdrop: top aligned to the screen edge, running to
+   the right edge, melting into the page on the left and at the bottom, over a stronger colour
+   wash taken from the same picture. Copy, buttons and dots are untouched. The hero reaches up
+   under the menu and out over the page padding by the same amounts its own padding gives back,
+   so the copy stays where it was. */
+html.television .shell .hero.plex {
+  margin: calc(-1 * var(--header-h)) -24px 0 -24px;
+  height: calc(var(--hero-card-w) * 9 / 16 + 96px + var(--header-h));
+}
+html.television .shell .hero.plex .carousel-slide {
+  position: relative;
+  padding: calc(24px + var(--header-h)) 48px 24px 48px;
+}
+html.television .shell .hero.plex .plex-art-stage {
+  /* An absolute child of a grid sits in its grid area, inside the slide's padding, unless its
+     placement is auto: then it is placed against the slide's whole box, which is what is wanted. */
+  grid-column: auto;
+  grid-row: auto;
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 68%;
+  height: 100%;
+  padding: 0;
+}
+html.television .shell .hero.plex .plex-art-window {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 42%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 42%);
+}
+html.television .shell .hero.plex .plex-art {
+  border-radius: 0;
+  background-position: center top;
+  -webkit-mask-image: linear-gradient(to top, transparent 0%, #000 38%);
+  mask-image: linear-gradient(to top, transparent 0%, #000 38%);
+}
+html.television .shell .hero.plex .plex-art.poster-art { background-color: transparent; }
+/* The colour wash: the same picture, blurred, much stronger than on other screens and fading out
+   toward the bottom of the page, so it sits behind the rows as well as the hero. */
+html.television .shell::before {
+  opacity: 0.6;
+  filter: blur(70px) saturate(1.7);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 55%, rgba(0, 0, 0, 0.6) 80%, rgba(0, 0, 0, 0.35) 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 55%, rgba(0, 0, 0, 0.6) 80%, rgba(0, 0, 0, 0.35) 100%);
+}
+
+/* ---- TV hero text, Plex's order (television only) ------------------------------------------
+   Logo, episode name, one facts line, a two-line synopsis about half the screen wide, one button.
+   The art no longer needs its own grid column, so the copy takes the width and is held to half. */
+html.television .shell .hero.plex .carousel-slide { grid-template-columns: minmax(0, 1fr); }
+html.television .shell .hero.plex .hero-copy-tv { max-width: 52%; gap: 12px; }
+html.television .shell .hero.plex .hero-copy-tv .tv-episode-name {
+  margin: 0;
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: #fff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+}
+html.television .shell .hero.plex .hero-copy-tv .hero-split-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 22px;
+  margin: 0;
+  font-size: 23px;
+  font-weight: 500;
+  color: #eef1f8;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.75);
+}
+html.television .shell .hero.plex .hero-copy-tv .tv-rating {
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 6px;
+  padding: 0 8px;
+  font-size: 19px;
+  line-height: 1.5;
+}
+html.television .shell .hero.plex .hero-copy-tv .hero-synopsis .overview,
+html.television .shell .hero.plex .hero-copy-tv .overview {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  max-height: calc(2 * 1.45em);
+  font-size: 27px;
+  color: #f3f5fb;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7);
+}
+
+/* TV hero: fixed slots, so the facts, synopsis, button and dots stay put from title to title. */
+html.television .shell .hero.plex .hero-copy-tv { justify-content: flex-start; }
+html.television .shell .hero.plex .hero-copy-tv .hero-title { height: 120px; min-height: 120px; align-items: flex-end; }
+html.television .shell .hero.plex .hero-copy-tv .tv-episode-name { min-height: 40px; }
+html.television .shell .hero.plex .hero-copy-tv .tv-episode-name:empty { display: block; }
+html.television .shell .hero.plex .hero-copy-tv .hero-split-meta { min-height: 36px; }
+html.television .shell .hero.plex .hero-copy-tv .hero-synopsis,
+html.television .shell .hero.plex .hero-copy-tv .overview { min-height: calc(2 * 1.45em); }
+/* A title with no backdrop paints its poster: full height from the top edge, to the right, with
+   the same fades, instead of a small centred picture that leaves a dark strip under the menu. */
+html.television .shell .hero.plex .plex-art.poster-art {
+  background-size: auto 100%;
+  background-position: right top;
+}
+
+/* TV hero: the logo stands at the left edge of the copy, as it always did. The fixed-height box
+   would otherwise centre a logo that is narrower than it. */
+html.television .shell .hero.plex .hero-copy-tv .hero-title {
+  justify-content: flex-start;
+  text-align: left;
+}
+html.television .shell .hero.plex .hero-copy-tv .hero-title .title-logo,
+html.television .shell .hero.plex .hero-copy-tv .hero-title .logo-title,
+html.television .shell .hero.plex .hero-copy-tv .hero-title img {
+  margin: 0 auto 0 0;
+  object-fit: contain;
+  object-position: left bottom;
+}
+
+/* TV hero: a title drawn in type (no logo art) is left aligned too. */
+html.television .shell .hero.plex .hero-copy-tv .hero-title h1,
+html.television .shell .hero.plex .hero-copy-tv .hero-title .title-text {
+  margin: 0 auto 0 0;
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+}
+
+/* TV hero: a title with no synopsis keeps the two lines it would have used, and a title in type
+   sits on the bottom of the logo's box so there is no gap above the facts line. */
+html.television .shell .hero.plex .hero-copy-tv .tv-synopsis-slot { min-height: 78px; }
+html.television .shell .hero.plex .hero-copy-tv .hero-title h1 {
+  align-self: flex-end;
+  min-height: 0;
+  height: auto;
+  margin-top: auto;
+  line-height: 1.05;
+}
+
+/* TV hero: the logo is big, as in Plex. Its box is exactly as tall as the logo is allowed to be and
+   the logo sits on the bottom of it, so a short logo leaves no gap above the line under it. */
+html.television .shell .hero.plex .hero-copy-tv { max-width: 56%; }
+html.television .shell .hero.plex .hero-copy-tv .hero-title { height: 150px; min-height: 150px; max-height: 150px; }
+html.television .shell .hero.plex .hero-copy-tv .hero-title .title-logo,
+html.television .shell .hero.plex .hero-copy-tv .hero-title .logo-title,
+html.television .shell .hero.plex .hero-copy-tv .hero-title img {
+  height: 150px;
+  max-height: 150px;
+  width: auto;
+  max-width: 100%;
+  object-position: left bottom;
+}
+
+/* TV hero: the one button wears the brand's cyan, the colour the type pill used to have. */
+html.television .shell .hero.plex .actions .btn-primary,
+html.television .shell .hero.plex .actions .btn-primary:hover,
+html.television .shell .hero.plex .actions .btn-primary:focus,
+html.television .shell .hero.plex .actions .btn-primary:focus-visible,
+html.television .shell .hero.plex .actions .btn-primary.dpad-focus {
+  background: var(--brand-blue);
+  color: #04141c;
+  border-color: transparent;
+  box-shadow: 0 8px 22px rgba(var(--brand-blue-rgb), 0.35);
+}
+html.television .shell .hero.plex .actions .btn-primary svg { color: #04141c; }
+
+/* TV hero: a film has no episode name, so its slot is gone and the logo sits right on the facts line.
+   The copy is anchored to the bottom, so the facts, synopsis, button and dots keep their place and
+   it is the top of the copy that moves between a film and an episode. */
+html.television .shell .hero.plex .hero-copy-tv { justify-content: flex-end; }
+html.television .shell .hero.plex .hero-copy-tv .tv-episode-name:empty { display: none; min-height: 0; }
+
+/* TV hero button: a cyan button needs a white ring and a little lift to read as selected. */
+html.television .shell .hero.plex .actions .btn-primary:focus,
+html.television .shell .hero.plex .actions .btn-primary:focus-visible,
+html.television .shell .hero.plex .actions .btn-primary.dpad-focus {
+  outline: 4px solid #fff;
+  outline-offset: 3px;
+  transform: scale(1.06);
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35), 0 10px 28px rgba(var(--brand-blue-rgb), 0.5);
+}
+
+/* TV hero: the copy is a grid item that was centred in the slide, so its bottom edge moved with its
+   height. Anchoring it to the bottom of the slide keeps the button and dots in one place. */
+html.television .shell .hero.plex .hero-copy-tv { align-self: end; height: auto; }
+
+/* ---- TV hero, shorter: the whole first row shows under it, as in Plex (television only) ------
+   The hero is about half the screen. The picture still runs behind the first row's heading, since
+   it is a fade, and the copy is tighter: a smaller logo box, a smaller button, no dots. */
+html.television .shell .hero.plex { height: calc(var(--app-height, 100vh) * 0.52); }
+html.television .shell .hero.plex .carousel-slide { padding-bottom: 12px; }
+html.television .shell .hero.plex .plex-pager { display: none; }
+html.television .shell .hero.plex .hero-copy-tv { gap: 8px; }
+html.television .shell .hero.plex .hero-copy-tv .hero-title { height: 100px; min-height: 100px; max-height: 100px; }
+html.television .shell .hero.plex .hero-copy-tv .hero-title .title-logo,
+html.television .shell .hero.plex .hero-copy-tv .hero-title .logo-title,
+html.television .shell .hero.plex .hero-copy-tv .hero-title img { height: 100px; max-height: 100px; }
+html.television .shell .hero.plex .hero-copy-tv .tv-episode-name { font-size: 32px; min-height: 36px; }
+html.television .shell .hero.plex .hero-copy-tv .hero-split-meta { font-size: 22px; min-height: 30px; }
+html.television .shell .hero.plex .hero-copy-tv .hero-synopsis .overview,
+html.television .shell .hero.plex .hero-copy-tv .overview { font-size: 25px; max-height: calc(2 * 1.4em); line-height: 1.4; }
+html.television .shell .hero.plex .hero-copy-tv .tv-synopsis-slot { min-height: 70px; }
+html.television .shell .hero.plex .actions .btn-primary { min-height: 44px; height: 44px; padding: 0 22px; font-size: 20px; }
+
+/* Less cramped: a little more hero, real air under the button, and a looser copy. The whole poster
+   row still fits; only its captions are below the fold. */
+html.television .shell .hero.plex { height: calc(var(--app-height, 100vh) * 0.58); }
+html.television .shell .hero.plex .carousel-slide { padding-bottom: 40px; }
+html.television .shell .hero.plex .hero-copy-tv { gap: 10px; }
+html.television .shell .hero.plex .hero-copy-tv .hero-title { margin-bottom: 4px; }
+
+/* ---- TV hero: the picture goes back in its rounded frame on the right (television only) -------
+   The colour wash over the whole screen and the tighter copy stay. The frame is the desktop's own:
+   a 16:9 card in full colour with the glow taken from the picture, sized to fit between the menu
+   and the first row so the whole row still shows. */
+html.television .shell .hero.plex .plex-art-stage {
+  top: var(--header-h);
+  right: 48px;
+  bottom: auto;
+  width: auto;
+  height: calc(var(--app-height, 100vh) * 0.58 - var(--header-h) - 56px);
+  aspect-ratio: 16 / 9;
+  padding: 0;
+}
+html.television .shell .hero.plex .plex-art-window {
+  width: 100%;
+  height: 100%;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 20px;
+  background: #0c0c0e;
+  box-shadow:
+    0 0 38px 0 rgba(var(--hero-glow, 0, 229, 255), 0.5),
+    0 0 14px 0 rgba(var(--hero-glow, 0, 229, 255), 0.34),
+    0 0 22px rgba(0, 0, 0, 0.4);
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+html.television .shell .hero.plex .plex-art {
+  border-radius: inherit;
+  background-position: center;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+html.television .shell .hero.plex .plex-art.poster-art {
+  background-size: contain;
+  background-position: center;
+  background-color: #0c0c0e;
+}
+html.television .shell .hero.plex .hero-copy-tv { max-width: 50%; }
+
+/* ---- TV hero, half and half (television only) ------------------------------------------------
+   The logo and copy take the left half and the framed picture takes almost the right half, a little
+   wider than tall so it fits between the menu and the first row. Home's posters are smaller, so the
+   first row shows whole with the names under it. The menu stays where it is. */
+html.television .shell .hero.plex .hero-copy-tv { max-width: 47%; }
+html.television .shell .hero.plex .hero-copy-tv .hero-title { height: 130px; min-height: 130px; max-height: 130px; }
+html.television .shell .hero.plex .hero-copy-tv .hero-title .title-logo,
+html.television .shell .hero.plex .hero-copy-tv .hero-title .logo-title,
+html.television .shell .hero.plex .hero-copy-tv .hero-title img { height: 130px; max-height: 130px; }
+html.television .shell .hero.plex .plex-art-stage {
+  top: calc(var(--header-h) + 8px);
+  right: 48px;
+  width: calc(var(--app-width, 100vw) * 0.47);
+  height: calc(var(--app-height, 100vh) * 0.58 - var(--header-h) - 28px);
+  aspect-ratio: auto;
+}
+html.television .shell .hero.plex .plex-art:not(.poster-art) { background-position: center 25%; }
+html.television .home .row {
+  --poster-w: 184px;
+  --card-w-wide: calc(var(--poster-w) * 1.78);
+}
+
+/* A touch smaller posters so the second caption line clears the bottom edge, and a little more air
+   between the menu and the frame. */
+html.television .home .row { --poster-w: 176px; }
+html.television .shell .hero.plex .plex-art-stage {
+  top: calc(var(--header-h) + 16px);
+  height: calc(var(--app-height, 100vh) * 0.58 - var(--header-h) - 36px);
+}
+
+/* TV Home captions: the second line stays on one row and ends in an ellipsis, so a long show name
+   never makes a third line that the bottom edge cuts off. */
+html.television .home .card-sub {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}

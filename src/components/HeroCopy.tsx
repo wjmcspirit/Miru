@@ -2,7 +2,7 @@ import { Fragment, useRef, useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
 import * as api from "../lib/api"
 import { collectionSizeLabel } from "../lib/collections"
-import { canMarkWatched, episodeCode, isInProgress } from "../lib/format"
+import { canMarkWatched, episodeCode, formatRuntime, isInProgress } from "../lib/format"
 import { openLabel } from "../lib/heroDeck"
 import { itemCardHref } from "../lib/seasons"
 import { usePrefs, useSession } from "../session"
@@ -222,6 +222,24 @@ export function HeroCopy({
   // The open copy: the badge, the title, one fact line, the description and the buttons. It is a
   // single column on the page's own ink - no floating block above a pane and no pane at all - and
   // a series' season count joins the fact line rather than standing on a line of its own.
+  // The television's open copy, in Plex's order: the title's logo, an episode's own name, one line
+  // of facts, a short synopsis, then the one button. There is no pill saying Movie or Series; the
+  // picture and the shelf already say what it is.
+  if (plain && tvHero) {
+    return (
+      <div className="hero-copy hero-copy-plain hero-copy-tv">
+        {title}
+        {/* The slot is always there, so the facts, synopsis and button sit at the same height for a
+            film as for an episode and do not move when the hero turns. */}
+        <p className="tv-episode-name">{episode ? item.Name : ""}</p>
+        {episode ? <TvEpisodeFacts item={item} /> : <SplitMeta item={item} fallback={under} />}
+        {item.Overview ? <Synopsis text={item.Overview} title={item.Name || "Description"} /> : <div className="tv-synopsis-slot" aria-hidden="true" />}
+        {actions}
+        {pager}
+      </div>
+    )
+  }
+
   if (plain) {
     return (
       <div className="hero-copy hero-copy-plain">
@@ -264,6 +282,24 @@ export function HeroCopy({
         {actions}
       </div>
     </div>
+  )
+}
+
+/** An episode's fact line on the television: season and episode, air date, length, certificate. */
+function TvEpisodeFacts({ item }: { item: Item }) {
+  const code = [item.ParentIndexNumber, item.IndexNumber].every((n) => n != null) ? `S${item.ParentIndexNumber} • E${item.IndexNumber}` : episodeCode(item)
+  const aired = item.PremiereDate ? new Date(item.PremiereDate) : null
+  const date = aired && !Number.isNaN(aired.getTime()) ? aired.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : ""
+  const length = formatRuntime(item.RunTimeTicks)
+  const fields = [code, date, length].filter(Boolean)
+  if (!fields.length && !item.OfficialRating) return null
+  return (
+    <p className="kicker hero-split-meta tv-episode-facts">
+      {fields.map((text, index) => (
+        <span key={index}>{text}</span>
+      ))}
+      {item.OfficialRating ? <span className="tv-rating">{item.OfficialRating}</span> : null}
+    </p>
   )
 }
 
