@@ -12004,3 +12004,12 @@ html.television .shell .hero.plex .hero-copy-tv .hero-title img {
   object-fit: contain;
   object-position: left bottom;
 }
+
+/* TV hero: a title drawn in type (no logo art) is left aligned too. */
+html.television .shell .hero.plex .hero-copy-tv .hero-title h1,
+html.television .shell .hero.plex .hero-copy-tv .hero-title .title-text {
+  margin: 0 auto 0 0;
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+}
