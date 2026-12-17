@@ -12051,3 +12051,9 @@ html.television .shell .hero.plex .actions .btn-primary.dpad-focus {
   box-shadow: 0 8px 22px rgba(var(--brand-blue-rgb), 0.35);
 }
 html.television .shell .hero.plex .actions .btn-primary svg { color: #04141c; }
+
+/* TV hero: a film has no episode name, so its slot is gone and the logo sits right on the facts line.
+   The copy is anchored to the bottom, so the facts, synopsis, button and dots keep their place and
+   it is the top of the copy that moves between a film and an episode. */
+html.television .shell .hero.plex .hero-copy-tv { justify-content: flex-end; }
+html.television .shell .hero.plex .hero-copy-tv .tv-episode-name:empty { display: none; min-height: 0; }
