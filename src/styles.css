@@ -12038,3 +12038,16 @@ html.television .shell .hero.plex .hero-copy-tv .hero-title img {
   max-width: 100%;
   object-position: left bottom;
 }
+
+/* TV hero: the one button wears the brand's cyan, the colour the type pill used to have. */
+html.television .shell .hero.plex .actions .btn-primary,
+html.television .shell .hero.plex .actions .btn-primary:hover,
+html.television .shell .hero.plex .actions .btn-primary:focus,
+html.television .shell .hero.plex .actions .btn-primary:focus-visible,
+html.television .shell .hero.plex .actions .btn-primary.dpad-focus {
+  background: var(--brand-blue);
+  color: #04141c;
+  border-color: transparent;
+  box-shadow: 0 8px 22px rgba(var(--brand-blue-rgb), 0.35);
+}
+html.television .shell .hero.plex .actions .btn-primary svg { color: #04141c; }
