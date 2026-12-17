@@ -12294,4 +12294,4 @@ html.television .shell .hero.plex .actions .btn-primary:active svg { color: #fff
 
 /* TV Home: a few pixels out of the feature's bottom spacing (the framed picture keeps its size), so the
    outline of a selected poster in the first row clears the bottom of the screen at rest. */
-html.television .shell .home .hero.plex { height: calc(var(--app-height, 100vh) * 0.58 - 14px); }
+html.television .shell .home .hero.plex { height: calc(var(--app-height, 100vh) * 0.58 - 10px); }
