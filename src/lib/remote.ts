@@ -177,7 +177,12 @@ export function pageIsDrawing() {
 export function landingControl(nodes: HTMLElement[]): HTMLElement | null {
   const controls = nodes.filter((node) => !node.closest(".topnav") && !isTextField(node))
   const shown = controls.filter(onScreen)
-  const primary = shown.find((node) => node.closest(".hero .btn-primary, .detail-hero .btn-primary"))
+  // On a television the feature's own button is where the remote opens, even before it has been
+  // measured on screen: the posters under a full-screen feature are below the fold.
+  const tv = document.documentElement.classList.contains("television")
+  const primary =
+    shown.find((node) => node.closest(".hero .btn-primary, .detail-hero .btn-primary")) ||
+    (tv ? controls.find((node) => node.closest(".hero .btn-primary")) : undefined)
   if (primary) return primary
   // The page is still reading something of its own: the row the viewer came for may be to come,
   // so no row of cards is the landing yet. The navigation holds the remote in the meantime.
@@ -1816,6 +1821,16 @@ export function moveFocus(key: string) {
       return
     }
     return
+  }
+  // On a television the feature fills the first screen, so a library's toolbar (View, Sort, Filter)
+  // is below the fold when Down is pressed from it. It is still the next stop, as it is on every
+  // other screen: go to it, and the page parks it under the menu with the posters below it.
+  if (key === "ArrowDown" && document.documentElement.classList.contains("television") && current.node.closest(".hero .actions")) {
+    const stop = document.querySelector<HTMLElement>(".library-icons button, .library-icons a")
+    if (stop && !stop.hasAttribute("disabled")) {
+      focusNode(stop)
+      return
+    }
   }
   const band = containerOf(current.node)
   const inside = band ? main.filter((item) => band.contains(item.node)) : []
