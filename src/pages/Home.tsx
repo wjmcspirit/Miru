@@ -13,7 +13,7 @@ import { isCollectionsLibrary } from "../lib/collections"
 import { resumeCardDetail, resumeCardTitle, upNextCardDetail, worthDetail } from "../lib/format"
 
 import { itemCardHref } from "../lib/seasons"
-import { FEATURED_LIMIT, featuredTitles } from "../lib/heroDeck"
+import { featuredTitles } from "../lib/heroDeck"
 import {
   isLiveTvLibrary,
   isMovieLibrary,
@@ -53,6 +53,11 @@ async function settle<T>(work: Promise<T>, fallback: T) {
 
 /** How many of each library's newest titles the Home rows draw. */
 const HOME_ROW_LIMIT = 16
+/** How many of the newest films and shows are read to fill the feature with unwatched ones. */
+const HOME_HERO_SCAN_LIMIT = 200
+
+const unwatched = (item: Item) => !item.UserData?.Played
+
 /** How many of the newest films are read to fill the film row with unwatched ones. */
 const HOME_MOVIE_SCAN_LIMIT = 200
 /** How many recent episodes to scan to find enough distinct shows for the Home shelf. */
@@ -163,7 +168,8 @@ export function HomePage() {
                       minDateCreated: recentEpisodeCutoff,
                       includeAllImages: true,
                     })
-                    .then((result) => oneEpisodePerSeries(result.Items || []).slice(0, HOME_ROW_LIMIT)),
+                    // Unwatched only: these episodes take turns in the television's feature.
+                    .then((result) => oneEpisodePerSeries((result.Items || []).filter(unwatched)).slice(0, HOME_ROW_LIMIT)),
                   [],
               )
               : isCollectionsLibrary(view)
@@ -221,16 +227,19 @@ export function HomePage() {
       // These reads do not depend on each other, so do them together while the first shelves
       // are already usable. The series read adds show artwork to episode cards.
       const [recent, recentShows] = await Promise.all([
-        settle(api.recentTitles(userId, FEATURED_LIMIT * 3), { Items: [] as Item[] }),
+        settle(api.recentTitles(userId, HOME_HERO_SCAN_LIMIT), { Items: [] as Item[] }),
         showsView
           ? settle(api.seriesByRecentEpisodes(userId, showsView.Id, undefined, HOME_ROW_LIMIT), { Items: [] as Item[] })
           : Promise.resolve({ Items: [] as Item[] }),
       ])
-      let featuredNow = featuredTitles(recent.Items || [])
+      // The feature shows nothing already watched: no watched film, and no show with every episode
+      // watched.
+      const fresh = (recent.Items || []).filter(unwatched)
+      let featuredNow = featuredTitles(fresh)
       // On a television the feature turns through the six newest additions, films and episodes taking
       // turns: three films, then three episodes of the newest shows, each with its artwork.
       if (document.documentElement.classList.contains("television")) {
-        const films = featuredTitles(recent.Items || [], 30).filter((item) => item.Type === "Movie").slice(0, 3)
+        const films = featuredTitles(fresh, 30).filter((item) => item.Type === "Movie").slice(0, 3)
         const filmIds = new Set(films.map((item) => item.Id))
         const episodes = latestRows
           .filter((row) => isShowLibrary(row.view))
@@ -294,6 +303,9 @@ export function HomePage() {
         if (drawnTitles.length > 0) rediscoverDrawn.set(userId, drawnTitles)
       }
       setRediscover(drawnTitles)
+      // Nothing new left unwatched: the feature turns through what Rediscover found unwatched. With
+      // none of those either it is left out, and the rows start at the top.
+      if (featuredNow.length === 0) setFeatured(drawnTitles.filter((item) => unwatched(item) && item.BackdropImageTags?.length).slice(0, 6))
     }
     run().catch((caught: unknown) => {
       setError(caught instanceof Error ? caught.message : "Could not load your libraries.")
