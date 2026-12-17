@@ -13,7 +13,7 @@ import { isCollectionsLibrary } from "../lib/collections"
 import { resumeCardDetail, resumeCardTitle, upNextCardDetail, worthDetail } from "../lib/format"
 
 import { itemCardHref } from "../lib/seasons"
-import { featuredTitles } from "../lib/heroDeck"
+import { FEATURED_LIMIT, featuredTitles } from "../lib/heroDeck"
 import {
   isLiveTvLibrary,
   isMovieLibrary,
@@ -24,7 +24,7 @@ import {
   oneEpisodePerSeries,
   rowSize,
 } from "../lib/homeLayout"
-import { airedDetail, airedShows, drawOrder, highlyRated, rediscoverTitles } from "../lib/airedRows"
+import { AIRED_WINDOW_DAYS, airedDetail, airedShows, drawOrder, highlyRated, rediscoverTitles } from "../lib/airedRows"
 import type { Item } from "../lib/types"
 import { usePrefs, useSession } from "../session"
 
@@ -161,8 +161,7 @@ export function HomePage() {
                       minDateCreated: recentEpisodeCutoff,
                       includeAllImages: true,
                     })
-                    // Unwatched only: these episodes take turns in the television's feature.
-                    .then((result) => oneEpisodePerSeries((result.Items || []).filter(unwatched)).slice(0, HOME_ROW_LIMIT)),
+                    .then((result) => oneEpisodePerSeries(result.Items || []).slice(0, HOME_ROW_LIMIT)),
                   [],
               )
               : isCollectionsLibrary(view)
@@ -226,29 +225,26 @@ export function HomePage() {
           ? settle(api.seriesByRecentEpisodes(userId, showsView.Id, undefined, HOME_ROW_LIMIT), { Items: [] as Item[] })
           : Promise.resolve({ Items: [] as Item[] }),
       ])
-      // The feature shows nothing already watched: no watched film, and no show with every episode
-      // watched.
+      // The feature holds two things only, taking turns: unwatched films added in the last month, and
+      // unwatched episodes that aired in it (one per show, newest first). When those do not fill it,
+      // the film window widens, newest added first, so the feature is always there. Episodes older
+      // than the month never enter.
+      const addedSince = Date.now() - AIRED_WINDOW_DAYS * 24 * 60 * 60 * 1000
       const fresh = (recent.Items || []).filter(unwatched)
-      let featuredNow = featuredTitles(fresh)
-      // On a television the feature turns through the six newest additions, films and episodes taking
-      // turns: three films, then three episodes of the newest shows, each with its artwork.
-      if (document.documentElement.classList.contains("television")) {
-        const films = featuredTitles(fresh, 30).filter((item) => item.Type === "Movie").slice(0, 3)
-        const filmIds = new Set(films.map((item) => item.Id))
-        const episodes = latestRows
-          .filter((row) => isShowLibrary(row.view))
-          .flatMap((row) => oneEpisodePerSeries(row.items))
-          .filter((item) => item.Type === "Episode" && item.Id)
-          .slice(0, 3)
-        const turns: Item[] = []
-        for (let i = 0; i < 3; i += 1) {
-          if (films[i]) turns.push(films[i])
-          if (episodes[i]) turns.push(episodes[i])
-        }
-        const more = featuredNow.filter((item) => !filmIds.has(item.Id) && !turns.some((turn) => turn.Id === item.Id))
-        const deck = [...turns, ...more].slice(0, 6)
-        if (deck.length > 0) featuredNow = deck
+      const everyFilm = featuredTitles(fresh, HOME_HERO_SCAN_LIMIT).filter((item) => item.Type === "Movie")
+      const films = everyFilm.filter((item) => Date.parse(item.DateCreated || "") >= addedSince)
+      const episodes = [...aired.values()]
+        .flat()
+        .map((show) => show.item)
+        .sort((a, b) => Date.parse(b.PremiereDate || "") - Date.parse(a.PremiereDate || ""))
+      const turns: Item[] = []
+      for (let i = 0; turns.length < FEATURED_LIMIT && (i < films.length || i < episodes.length); i += 1) {
+        if (films[i]) turns.push(films[i])
+        if (episodes[i] && turns.length < FEATURED_LIMIT) turns.push(episodes[i])
       }
+      // The list is newest added first, so taking from its front widens the window only as far as needed.
+      const older = everyFilm.filter((item) => !films.includes(item))
+      const featuredNow = [...turns, ...older].slice(0, FEATURED_LIMIT)
       setFeatured(featuredNow)
       const seriesById = new Map((recentShows.Items || []).filter((item) => item.Id).map((item) => [item.Id, item]))
       const displayRows = shownRows(latestRows).map((row) => {
@@ -291,9 +287,6 @@ export function HomePage() {
         if (drawnTitles.length > 0) rediscoverDrawn.set(userId, drawnTitles)
       }
       setRediscover(drawnTitles)
-      // Nothing new left unwatched: the feature turns through what Rediscover found unwatched. With
-      // none of those either it is left out, and the rows start at the top.
-      if (featuredNow.length === 0) setFeatured(drawnTitles.filter((item) => unwatched(item) && item.BackdropImageTags?.length).slice(0, 6))
     }
     run().catch((caught: unknown) => {
       setError(caught instanceof Error ? caught.message : "Could not load your libraries.")
