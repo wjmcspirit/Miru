@@ -12203,9 +12203,14 @@ html.television .shell > .topnav .nav.active .nav-label {
   color: #fff;
 }
 html.television .shell > .topnav .nav.active {
-  background: #ff6b00;
-  border: 2px solid #ff6b00;
+  background: var(--brand-blue);
+  border: 2px solid var(--brand-blue);
   box-shadow: none;
+}
+html.television .shell > .topnav .nav.active svg,
+html.television .shell > .topnav .nav.active .nav-label {
+  color: #07101c;
+  -webkit-text-fill-color: #07101c;
 }
 /* Hover/focus: one solid blue outline. */
 html.television .shell > .topnav .nav:focus,
@@ -12213,8 +12218,9 @@ html.television .shell > .topnav .nav:focus-visible,
 html.television .shell > .topnav .nav.dpad-focus,
 html.television .shell > .topnav .nav.active:focus,
 html.television .shell > .topnav .nav.active.dpad-focus {
-  outline: none;
-  border: 2px solid #00b7ff;
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+  border-color: var(--brand-blue);
   box-shadow: none;
 }
 
