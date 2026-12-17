@@ -108,7 +108,10 @@ export function Shell() {
     if (!bar) return
     const top = () => Math.max(window.scrollY, document.documentElement.scrollTop, ...Array.from(document.querySelectorAll<HTMLElement>(".main")).map((el) => el.scrollTop))
     const update = () => {
-      const away = document.documentElement.classList.contains("television") && top() > 40 && !bar.contains(document.activeElement)
+      // A page with a full-screen feature (Home and the libraries) keeps the bar on screen: its rows
+      // are parked just below it, one at a time. Other pages still let it slide away.
+      const kept = Boolean(document.querySelector(".hero.plex"))
+      const away = document.documentElement.classList.contains("television") && !kept && top() > 40 && !bar.contains(document.activeElement)
       bar.classList.toggle("topnav-away", away)
     }
     update()
