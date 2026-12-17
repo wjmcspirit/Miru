@@ -58,6 +58,8 @@ interface NativePlayerPlugin {
   next(): Promise<void>
   /** Whether the device's own decoder list has an HEVC decoder. */
   hevcSupported(): Promise<{ supported: boolean }>
+  getPassthrough(): Promise<{ enabled: boolean }>
+  setPassthrough(options: { enabled: boolean }): Promise<void>
   stop(): Promise<void>
   addListener(eventName: "state", listenerFunc: (event: NativePlaybackState) => void): Promise<PluginListenerHandle>
 }
