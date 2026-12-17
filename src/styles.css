@@ -12294,12 +12294,14 @@ html.television .shell .hero.plex .actions .btn-primary:active svg { color: #fff
 
 /* TV Home: the space around the feature is drawn in, so the names under the first row's posters are
    on screen at rest. The framed picture keeps its size and the posters follow the Settings size. */
-html.television .shell .home .hero.plex { height: calc(var(--app-height, 100vh) * 0.58 - 38px); }
+html.television .shell .home .hero.plex { height: calc(var(--app-height, 100vh) * 0.58 - 26px); }
 html.television .shell .home .hero.plex .carousel-slide { padding-bottom: 20px; }
 html.television .shell .home .hero.plex .plex-art-stage { top: calc(var(--header-h) - 1px); }
 html.television .home .row-head { margin-bottom: 0; }
 /* The selected poster grows: the strip keeps room for that above itself without moving the row. */
-html.television .home .row .scroller { padding-top: 14px; margin-top: -9px; }
+html.television .home .row .scroller { padding-top: 14px; }
+/* At rest the first row shows the names only; the line under them appears once the remote is in it. */
+html.television .home > .hero + .row:not(:focus-within) .card-sub { visibility: hidden; }
 html.television .home .row .card-title {
   margin-top: 0;
   display: block;
