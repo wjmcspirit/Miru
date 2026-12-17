@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useLocation, useNavigate, useNavigationType, useParams } from "react-router-dom"
 import { PosterCard } from "../components/Cards"
 import { HeroCarousel } from "../components/HeroCarousel"
+import { useFocusedItem } from "../lib/focusItems"
 import { SegmentedPills } from "../components/SegmentedPills"
 import { Loading, Problem } from "../components/Status"
 import { useCinemaStage, usePinnedArt, useStageActions } from "../components/Stage"
@@ -146,6 +147,7 @@ export function FavoritesPage() {
   // The categories this server can fill, and the one the address names. A URL naming nothing - or
   // one this shelf does not offer, such as People on a server that does not answer for people, or a
   // link from another version - is All, and the address is put right below.
+  const focusedTitle = useFocusedItem()
   const categories = useMemo(() => favoriteCategories(people), [people])
   const chosen = useMemo(
     () => (categories.some((option) => option.id === requested) ? (requested as FavoriteCategory) : "all"),
@@ -263,7 +265,7 @@ export function FavoritesPage() {
       {heroItem && (
         <div className="library-hero">
           <HeroCarousel
-            items={heroDeck}
+            items={focusedTitle ? [focusedTitle] : heroDeck}
             variant="plex"
             onActive={setHeroSlide}
             onTrailer={() => undefined}

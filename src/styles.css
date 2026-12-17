@@ -11968,3 +11968,11 @@ html:not(.handheld) .shell .hero.plex::before {
     rgba(var(--hero-glow, 24, 28, 60), 0.18) 100%
   );
 }
+
+/* Home keeps the top 46% for the feature, so a full shelf of posters fits under it. */
+html:not(.handheld) body.plex-home .shell .home > .hero.plex,
+html:not(.handheld) body.plex-home .shell .home > .hero.hero-carousel.plex {
+  height: calc(var(--app-height, 100dvh) * 0.46);
+  min-height: 0;
+  max-height: 460px;
+}

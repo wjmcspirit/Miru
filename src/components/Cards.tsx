@@ -1,5 +1,6 @@
 import { memo, useEffect, useState, type ReactNode } from "react"
 import { Link } from "react-router-dom"
+import { rememberCard } from "../lib/focusItems"
 import { criticLabel, episodeCode, isInProgress, progressPct, remainingLabel } from "../lib/format"
 import { artWidth, primarySrc, resumeArtwork, seriesPosterSrc, thumbSrc } from "../lib/images"
 import type { HomeCardSize, Item } from "../lib/types"
@@ -115,6 +116,7 @@ export const PosterCard = memo(function PosterCard({
     .filter(Boolean)
     .join("  ·  ")
 
+  rememberCard(item)
   return (
     <Link
       className={`card ${frame}${heading !== undefined ? " labeled" : ""}`}
@@ -189,6 +191,7 @@ export const ResumeCard = memo(function ResumeCard({
   const chosen = sources[Math.min(step, sources.length - 1)] || null
   const progress = progressPct(item)
   const showProgress = !upNext && isInProgress(item)
+  rememberCard(item)
   return (
     <Link className={`card ${layout} labeled resume`} data-stage="" data-item-id={item.Id} to={href}>
       <span className={chosen ? `card-art resume-art kind-${chosen.kind}` : "card-art resume-art"}>
