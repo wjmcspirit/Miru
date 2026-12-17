@@ -12365,3 +12365,22 @@ html.television .shell:has(.favorites-page)::before {
   -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 26%, rgba(0, 0, 0, 0.5) 42%, transparent 53%);
   mask-image: linear-gradient(to bottom, #000 0%, #000 26%, rgba(0, 0, 0, 0.5) 42%, transparent 53%);
 }
+
+/* The television's position dots sit inside the framed picture, centred just above its bottom edge,
+   on a faint dark pill so they read on a bright picture too. Other screens keep their own. */
+.art-dots { display: none; }
+html.television .shell .hero.plex .plex-art-window .art-dots {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: rgba(8, 12, 22, 0.45);
+}
+html.television .shell .hero.plex .art-dots span { width: 6px; height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.4); }
+html.television .shell .hero.plex .art-dots span.on { width: 16px; background: #00e5ff; }
