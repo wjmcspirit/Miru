@@ -737,6 +737,14 @@ public class NativePlayerPlugin extends Plugin {
     private void applyAspect() {
         if (view == null) return;
         view.setResizeMode(PlayerAspect.resizeMode(aspectMode));
+        // Zoom: a 4:3 show inside a widescreen stream has its black side bars baked into the video,
+        // so no resize mode can remove them. Enlarge the video surface alone (subtitles stay put).
+        View surface = view.getVideoSurfaceView();
+        if (surface != null) {
+            float zoom = PlayerAspect.zoomScale(aspectMode);
+            surface.setScaleX(zoom);
+            surface.setScaleY(zoom);
+        }
     }
 
     private void applyCueStyle() {

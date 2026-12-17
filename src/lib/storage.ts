@@ -310,7 +310,7 @@ const HOME_STYLES: HomeCardStyle[] = ["poster", "landscape"]
 const HOME_SIZES: HomeCardSize[] = ["small", "medium", "large"]
 const RATINGS: RatingsDisplay[] = ["both", "community", "critic", "none"]
 const REPEAT_MODES: RepeatMode[] = ["none", "one", "all"]
-const ASPECT_MODES: AspectMode[] = ["auto", "fit", "fill", "original", "16:9"]
+const ASPECT_MODES: AspectMode[] = ["auto", "fit", "fill", "zoom", "original", "16:9"]
 const TRANSCODE_CODECS: TranscodeCodec[] = ["auto", "hevc", "h264"]
 
 function repeatChoice(value: unknown): RepeatMode {

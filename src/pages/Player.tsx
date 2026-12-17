@@ -63,6 +63,7 @@ const ASPECT_CHOICES: { value: AspectMode; label: string }[] = [
   { value: "auto", label: "Auto" },
   { value: "fit", label: "Fit" },
   { value: "fill", label: "Fill" },
+  { value: "zoom", label: "Zoom (crop bars)" },
   { value: "original", label: "Original" },
   { value: "16:9", label: "16:9" },
 ]

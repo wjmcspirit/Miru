@@ -4644,6 +4644,7 @@ html.native-playing .player video { display: none; }
 .player.aspect-fit video { object-fit: contain; }
 .player.aspect-fill video { object-fit: cover; }
 .player.aspect-original video { object-fit: none; }
+.player.aspect-zoom video { object-fit: contain; transform: scale(1.3334); }
 .player.aspect-wide video {
   inset: auto;
   left: 50%;

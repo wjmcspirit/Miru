@@ -17,6 +17,11 @@ import androidx.media3.ui.AspectRatioFrameLayout;
 public final class PlayerAspect {
     private PlayerAspect() {}
 
+    /** Zoom enlarges a pillarboxed 4:3 picture inside a 16:9 frame until the side bars are gone. */
+    public static float zoomScale(String mode) {
+        return "zoom".equals(mode) ? 4f / 3f : 1f;
+    }
+
     public static int resizeMode(String mode) {
         if ("fill".equals(mode)) return AspectRatioFrameLayout.RESIZE_MODE_ZOOM;
         if ("16:9".equals(mode)) return AspectRatioFrameLayout.RESIZE_MODE_FILL;
