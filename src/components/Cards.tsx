@@ -119,6 +119,7 @@ export const PosterCard = memo(function PosterCard({
     <Link
       className={`card ${frame}${heading !== undefined ? " labeled" : ""}`}
       data-stage=""
+      data-item-id={item.Id}
       to={href}
     >
       <span className="card-art">
@@ -189,7 +190,7 @@ export const ResumeCard = memo(function ResumeCard({
   const progress = progressPct(item)
   const showProgress = !upNext && isInProgress(item)
   return (
-    <Link className={`card ${layout} labeled resume`} data-stage="" to={href}>
+    <Link className={`card ${layout} labeled resume`} data-stage="" data-item-id={item.Id} to={href}>
       <span className={chosen ? `card-art resume-art kind-${chosen.kind}` : "card-art resume-art"}>
         {/* The poster fallback is centred and cropped, never stretched, and a blurred copy of the
             same picture fills the frame behind it with the page's ink. */}

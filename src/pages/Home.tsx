@@ -322,6 +322,38 @@ export function HomePage() {
     return () => document.removeEventListener("focusin", onFocus)
   }, [])
 
+  // On a television the feature follows the first row: landing on one of its titles shows that
+  // title in the feature, and moving down to the later rows leaves it there. Landing on the menu or
+  // the feature itself gives the feature back to the newest additions. Other screens never pin.
+  const [pinned, setPinned] = useState<Item | null>(null)
+  const known = useMemo(() => {
+    const map = new Map<string, Item>()
+    for (const entry of continueEntries) if (entry.item.Id) map.set(entry.item.Id, entry.item)
+    for (const row of rows) for (const item of row.items) if (item.Id) map.set(item.Id, item)
+    for (const item of worthRow?.items || []) if (item.Id) map.set(item.Id, item)
+    return map
+  }, [continueEntries, rows, worthRow])
+  const knownRef = useRef(known)
+  knownRef.current = known
+  useEffect(() => {
+    if (!document.documentElement.classList.contains("television")) return
+    const onFocus = (event: FocusEvent) => {
+      const target = event.target
+      if (!(target instanceof Element)) return
+      if (target.closest(".topnav") || target.closest(".hero")) {
+        setPinned(null)
+        return
+      }
+      const card = target.closest<HTMLElement>("a.card[data-item-id]")
+      const firstRow = document.querySelector(".home .row")
+      if (!card || !firstRow || !firstRow.contains(card)) return
+      const item = knownRef.current.get(card.dataset.itemId || "")
+      if (item) setPinned(item)
+    }
+    document.addEventListener("focusin", onFocus)
+    return () => document.removeEventListener("focusin", onFocus)
+  }, [])
+
   if (status === "loading") return <Loading label="Opening your library" />
   if (status === "error") return <Problem message={error} onRetry={load} />
 
@@ -331,7 +363,7 @@ export function HomePage() {
   return (
     <div className={prefs.density === "compact" ? "home dense" : "home"}>
       {cinema && featured.length > 0 ? (
-        <HeroCarousel items={featured} variant="plex" onActive={setSlide} onTrailer={() => undefined} label="Featured on Home" />
+        <HeroCarousel items={pinned ? [pinned] : featured} variant="plex" onActive={setSlide} onTrailer={() => undefined} label="Featured on Home" />
       ) : null}
       {empty && (
         <div className="problem">
