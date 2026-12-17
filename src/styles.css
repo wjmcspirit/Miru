@@ -11880,10 +11880,10 @@ html.television .carousel-slide .actions { display: none; }
 /* ---- The television's feature as a Plex-style backdrop ---------------------------------------
    The picture is not a framed card: it fills the top of the screen, fades into the page on its left
    and bottom, and the page takes on the colour of the picture (`--hero-glow`, read from the art)
-   behind the shelves. The copy sits over the faded left side. Television only. */
-html.television .home { position: relative; isolation: isolate; }
-html.television .shell .hero.plex { position: relative; }
-html.television .shell .hero.plex::before {
+   behind the shelves. The copy sits over the faded left side. Television and desktop; the phone keeps its own layout. */
+html:not(.handheld) .home { position: relative; isolation: isolate; }
+html:not(.handheld) .shell .hero.plex { position: relative; }
+html:not(.handheld) .shell .hero.plex::before {
   content: "";
   position: absolute;
   z-index: -1;
@@ -11900,7 +11900,7 @@ html.television .shell .hero.plex::before {
   );
   transition: background 0.6s ease;
 }
-html.television .shell .hero.plex .plex-art-stage {
+html:not(.handheld) .shell .hero.plex .plex-art-stage {
   position: absolute;
   inset: 0;
   grid-column: auto;
@@ -11908,7 +11908,7 @@ html.television .shell .hero.plex .plex-art-stage {
   height: auto;
   padding: 0;
 }
-html.television .shell .hero.plex .plex-art-window {
+html:not(.handheld) .shell .hero.plex .plex-art-window {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -11919,12 +11919,12 @@ html.television .shell .hero.plex .plex-art-window {
   box-shadow: none;
   background: transparent;
 }
-html.television .shell .hero.plex .plex-art {
+html:not(.handheld) .shell .hero.plex .plex-art {
   background-position: 70% 20%;
   -webkit-mask-image: linear-gradient(90deg, transparent 12%, #000 58%), linear-gradient(180deg, #000 55%, transparent 100%);
   mask-image: linear-gradient(90deg, transparent 12%, #000 58%), linear-gradient(180deg, #000 55%, transparent 100%);
   -webkit-mask-composite: source-in;
   mask-composite: intersect;
 }
-html.television .shell .hero.plex .carousel-slide { position: relative; }
-html.television .shell .hero.plex .hero-copy { position: relative; z-index: 2; }
+html:not(.handheld) .shell .hero.plex .carousel-slide { position: relative; }
+html:not(.handheld) .shell .hero.plex .hero-copy { position: relative; z-index: 2; }
