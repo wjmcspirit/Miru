@@ -12251,3 +12251,17 @@ html.television .shell > .topnav.topnav-solid::before {
   height: calc(var(--app-height, 100vh) * 0.16);
   background: linear-gradient(180deg, #0b0f19 0%, #0b0f19 80%, rgba(11, 15, 25, 0) 100%);
 }
+
+/* TV: keep the glow around the hero card. The colour wash now ends before the first row's heading
+   and "See all", and the card's own glow is a little tighter and fainter, so the rows sit on clean
+   dark. */
+html.television .shell::before {
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 28%, rgba(0, 0, 0, 0.5) 46%, transparent 58%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 28%, rgba(0, 0, 0, 0.5) 46%, transparent 58%);
+}
+html.television .shell .hero.plex .plex-art-window {
+  box-shadow:
+    0 0 26px 0 rgba(var(--hero-glow, 0, 229, 255), 0.4),
+    0 0 10px 0 rgba(var(--hero-glow, 0, 229, 255), 0.28),
+    0 0 22px rgba(0, 0, 0, 0.4);
+}
