@@ -154,7 +154,7 @@ export function HeroCopy({
           row stays one clean line of marks on a television. Details is offered unless the primary
           action already opens it: a series' own button opens the series, so a second one saying
           the same thing is one stop too many for the remote. */}
-      {href !== detailsTo && (
+      {!tv && href !== detailsTo && (
         <Link className="btn action-circle" to={detailsTo} aria-label="Details">
           <InfoIcon size={20} />
           <span className="action-tooltip" aria-hidden="true">Details</span>
@@ -163,7 +163,7 @@ export function HeroCopy({
       {/* The phone's one-row design keeps an Info circle even when the primary action already
           opens the same page. It is hidden everywhere else, where a duplicate stop would only
           make the remote cross the same action twice. */}
-      {href === detailsTo && (
+      {!tv && href === detailsTo && (
         <Link className="btn action-circle hero-info-mobile" to={detailsTo} aria-label="Details">
           <InfoIcon size={20} />
           <span className="action-tooltip" aria-hidden="true">Details</span>
