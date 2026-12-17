@@ -11928,3 +11928,11 @@ html:not(.handheld) .shell .hero.plex .plex-art {
 }
 html:not(.handheld) .shell .hero.plex .carousel-slide { position: relative; }
 html:not(.handheld) .shell .hero.plex .hero-copy { position: relative; z-index: 2; }
+
+/* Fixes to the backdrop above: an older rule hides the hero's ::before, the buttons were still drawn
+   on a television, and the feature scrolled away with the rows instead of staying behind them. */
+html:not(.handheld) .shell .hero.plex.stage-copy::before { display: block; }
+html.television .shell .hero.plex .actions,
+html.television .shell .hero.plex .hero-actions { display: none !important; }
+html:not(.handheld) .home > .hero.plex { position: sticky; top: 0; z-index: 0; }
+html:not(.handheld) .home > :not(.hero) { position: relative; z-index: 1; }
