@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
+import { useNavigationType } from "react-router-dom"
 import { PosterCard, ResumeCard } from "../components/Cards"
 import { HeroCarousel } from "../components/HeroCarousel"
 import { LiveTvRow } from "../components/LiveTvRow"
@@ -61,7 +62,11 @@ function newWorthSeed() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
 }
 
+/** Where Home's column was when the viewer last left it, for a Back that returns to it. */
+let homeScroll = 0
+
 export function HomePage() {
+  const navigationType = useNavigationType()
   const { userId, userName, refreshLibraries } = useSession()
   const { prefs } = usePrefs()
   const [continueEntries, setContinueEntries] = useState<ContinueEntry[]>([])
@@ -295,6 +300,45 @@ export function HomePage() {
   const [slide, setSlide] = useState<Item | null>(null)
   const spot = slide && featured.some((item) => item.Id === slide.Id) ? slide : featured[0] || null
 
+  // On a television, Back to Home puts the column where it was. Home draws its shelves in turns, so
+  // the remembered place is put back as soon as the page is tall enough to hold it, and only while the
+  // viewer has not pressed anything since.
+  useEffect(() => {
+    if (!document.documentElement.classList.contains("television")) return
+    const main = document.querySelector<HTMLElement>(".main")
+    if (!main) return
+    const record = () => {
+      if (status === "ready") homeScroll = main.scrollTop
+    }
+    main.addEventListener("scroll", record, { passive: true })
+    return () => main.removeEventListener("scroll", record)
+  }, [status])
+  useEffect(() => {
+    if (!document.documentElement.classList.contains("television")) return
+    if (navigationType !== "POP" || homeScroll < 60 || status !== "ready") return
+    const target = homeScroll
+    let pressed = false
+    const press = () => {
+      pressed = true
+    }
+    window.addEventListener("keydown", press, true)
+    const started = performance.now()
+    const timer = window.setInterval(() => {
+      const main = document.querySelector<HTMLElement>(".main")
+      if (pressed || !main || performance.now() - started > 2500) {
+        window.clearInterval(timer)
+        return
+      }
+      const room = main.scrollHeight - main.clientHeight
+      if (room >= target - 4 && Math.abs(main.scrollTop - target) > 4) main.scrollTop = target
+    }, 120)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener("keydown", press, true)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status])
+
   // The featured title is drawn in the cinema layout only: the compact layout starts at the rows,
   // and a feature turned off stays off without changing the layout the viewer chose.
   const cinema = prefs.showHero && prefs.homeStyle !== "compact"
@@ -315,7 +359,14 @@ export function HomePage() {
     if (!document.documentElement.classList.contains("television")) return
     const onFocus = (event: FocusEvent) => {
       if (event.target instanceof Element && event.target.closest(".topnav")) {
-        document.querySelector<HTMLElement>(".main")?.scrollTo({ top: 0, behavior: "smooth" })
+        // Only if the remote is still on the menu a moment later: a Back that passes through the
+        // menu on its way to the card the viewer left must not throw Home back to its top.
+        window.setTimeout(() => {
+          const active = document.activeElement
+          if (active instanceof Element && active.closest(".topnav")) {
+            document.querySelector<HTMLElement>(".main")?.scrollTo({ top: 0, behavior: "smooth" })
+          }
+        }, 250)
       }
     }
     document.addEventListener("focusin", onFocus)

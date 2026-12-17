@@ -493,11 +493,22 @@ export function placeReveal(node: HTMLElement, column = true) {
   if (row) {
     // Full-bleed screens put the rail over the scroll column. Keep the row below the
     // rail's bottom edge so its heading and posters never slide underneath the tabs.
-    park(main, row, 8)
+    park(main, row, menuStays() ? 30 : 8)
+    return
+  }
+  // A library's toolbar (View, Sort, Filter) is the first stop under the feature: park it just
+  // under the menu with the posters below it, as every row is.
+  const toolbar = node.closest<HTMLElement>(".library-icons")
+  if (toolbar && menuStays()) {
+    park(main, toolbar, 30)
     return
   }
   const band = containerOf(node)
   if (band && kind(band) === "grid") {
+    if (menuStays()) {
+      park(main, node, 30)
+      return
+    }
     // On a television the menu has slid away by the time a grid is scrolled, so the row parks a
     // clean margin below the top edge; the row gap is wider than that margin (see styles), which
     // keeps the previous row's titles and years wholly off screen.
@@ -544,6 +555,11 @@ function placeWithin(main: HTMLElement, node: HTMLElement, pad = 16) {
  * screen pixels. It is measured from the pills themselves rather than the header's scrim, which is
  * taller and only shades the artwork.
  */
+/** A television page whose feature is drawn keeps the menu on screen, so rows park under it. */
+function menuStays() {
+  return document.documentElement.classList.contains("television") && Boolean(document.querySelector(".hero.plex"))
+}
+
 function navInset(top: number) {
   let bottom = 0
   for (const node of document.querySelectorAll<HTMLElement>(".topnav .nav-pill, .topnav .utility-pill, .topnav .rail-brand")) {

@@ -12175,3 +12175,9 @@ html.television .home .card-sub {
   text-overflow: ellipsis;
   max-width: 100%;
 }
+
+/* TV: "See all" reads from the couch (the heading beside it is 34px). */
+html.television .row-head .see-all {
+  font-size: 24px;
+  gap: 10px;
+}
