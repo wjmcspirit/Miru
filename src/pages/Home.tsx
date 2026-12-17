@@ -274,28 +274,7 @@ export function HomePage() {
   // The carousel's slide is the title on screen. Every part of the page that follows it - the theme
   // music - reads this one item, so nothing on Home can speak about a title that is not the slide.
   const [slide, setSlide] = useState<Item | null>(null)
-  // On a television the feature is display only, as in Plex and Wholphin: no buttons, not a stop for
-  // the remote, and it shows the title of the card the ring is on. Off a card it goes back to turning
-  // through the featured titles.
-  const television = document.documentElement.classList.contains("television")
-  const [focusedId, setFocusedId] = useState<string | null>(null)
-  useEffect(() => {
-    if (!television) return
-    let timer = 0
-    const onFocus = (event: FocusEvent) => {
-      const card = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-item-id]") : null
-      window.clearTimeout(timer)
-      timer = window.setTimeout(() => setFocusedId(card?.dataset.itemId || null), 250)
-    }
-    document.addEventListener("focusin", onFocus)
-    return () => {
-      window.clearTimeout(timer)
-      document.removeEventListener("focusin", onFocus)
-    }
-  }, [television])
-  const focusedItem = television && focusedId ? pool.find((item) => item.Id === focusedId) || null : null
-  const heroItems = focusedItem ? [focusedItem] : featured
-  const spot = slide && heroItems.some((item) => item.Id === slide.Id) ? slide : heroItems[0] || null
+  const spot = slide && featured.some((item) => item.Id === slide.Id) ? slide : featured[0] || null
 
   // The featured title is drawn in the cinema layout only: the compact layout starts at the rows,
   // and a feature turned off stays off without changing the layout the viewer chose.
@@ -321,7 +300,7 @@ export function HomePage() {
   return (
     <div className={prefs.density === "compact" ? "home dense" : "home"}>
       {cinema && featured.length > 0 ? (
-        <HeroCarousel items={heroItems} variant="plex" onActive={setSlide} onTrailer={() => undefined} label="Featured on Home" />
+        <HeroCarousel items={featured} variant="plex" onActive={setSlide} onTrailer={() => undefined} label="Featured on Home" />
       ) : null}
       {empty && (
         <div className="problem">
