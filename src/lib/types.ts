@@ -105,7 +105,7 @@ export type SkipMode = "ask" | "auto" | "off"
 export type RepeatMode = "none" | "one" | "all"
 
 /** How the picture is fitted to the screen. */
-export type AspectMode = "auto" | "fit" | "fill" | "original" | "16:9"
+export type AspectMode = "auto" | "fit" | "fill" | "zoom" | "original" | "16:9"
 
 export interface Item {
   Id: string
